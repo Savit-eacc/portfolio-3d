@@ -304,16 +304,31 @@ const zonesData = [
   { id: 'start', title: 'START RUNWAY', content: '', x: 0, z: 0, elevation: 0, angle: 0, waypoints: [] },
   { id: 'about', title: 'ABOUT_ME.TXT', content: portfolioContent.about, x: 0, z: -40000, elevation: 0, angle: 0, waypoints: [] },
   { id: 'education', title: 'EDUCATION.DAT', content: portfolioContent.education, x: -35000, z: -55000, elevation: 0, angle: Math.PI / 4, waypoints: [
-      {x: 0, z: -10000, alt: 1000}, {x: -15000, z: -25000, alt: 1000}, {x: -26161, z: -46161, alt: 1000}
+      { x: 0, z: -10000, alt: 1000 },
+      { x: -6716, z: -26716, alt: 1000 },
+      { x: -15201, z: -35201, alt: 750 },
+      { x: -20858, z: -40858, alt: 350 }
   ]},
   { id: 'experience', title: 'WORK_EXPERIENCE.EXE', content: portfolioContent.experience, x: -20000, z: -20000, elevation: 0, angle: Math.PI / 2, waypoints: [
-      {x: 0, z: -10000, alt: 1000}, {x: -7500, z: -20000, alt: 1000}
+      { x: 0, z: -8000, alt: 1000 },
+      { x: 12000, z: -14000, alt: 1000 },
+      { x: 20000, z: -20000, alt: 1000 },
+      { x: 8000, z: -20000, alt: 750 },
+      { x: 0, z: -20000, alt: 350 }
   ]},
   { id: 'projects', title: 'PROJECTS.BIN', content: portfolioContent.projects, x: 45000, z: -50000, elevation: 0, angle: -Math.PI / 4, waypoints: [
-      {x: 0, z: -10000, alt: 1000}, {x: 20000, z: -25000, alt: 1000}, {x: 36161, z: -41161, alt: 1000}
+      { x: 0, z: -10000, alt: 1000 },
+      { x: 8000, z: -16000, alt: 1000 },
+      { x: 16716, z: -21716, alt: 1000 },
+      { x: 25201, z: -30201, alt: 750 },
+      { x: 30858, z: -35858, alt: 350 }
   ]},
   { id: 'skills', title: 'SKILLS_MATRIX.SYS', content: portfolioContent.skills, x: 50000, z: -10000, elevation: 0, angle: -Math.PI / 2, waypoints: [
-      {x: 0, z: -5000, alt: 1000}, {x: 25000, z: -10000, alt: 1000}, {x: 37500, z: -10000, alt: 1000}
+      { x: 0, z: -6000, alt: 1000 },
+      { x: 5000, z: -8000, alt: 1000 },
+      { x: 10000, z: -10000, alt: 1000 },
+      { x: 22000, z: -10000, alt: 750 },
+      { x: 30000, z: -10000, alt: 350 }
   ]}
 ];
 
@@ -695,18 +710,21 @@ document.querySelectorAll('#corner-nav button').forEach(btn => {
     const zoneId = e.target.getAttribute('data-zone');
     const zoneData = zonesData.find(z => z.id === zoneId);
     if (zoneData) {
-      const appX1 = zoneData.x + Math.sin(zoneData.angle) * 8000;
-      const appZ1 = zoneData.z + Math.cos(zoneData.angle) * 8000;
-      const dist1 = Math.hypot(appX1 - playerGroup.position.x, appZ1 - playerGroup.position.z);
-      
-      const oppAngle = zoneData.angle + Math.PI;
-      const appX2 = zoneData.x + Math.sin(oppAngle) * 8000;
-      const appZ2 = zoneData.z + Math.cos(oppAngle) * 8000;
-      const dist2 = Math.hypot(appX2 - playerGroup.position.x, appZ2 - playerGroup.position.z);
-      
-      const approachAngle = dist1 < dist2 ? zoneData.angle : oppAngle;
+      const approachAngle = zoneData.angle;
       activeDestination = { ...zoneData, approachAngle };
-      currentWaypointIndex = 0;
+      
+      let bestWpIdx = 0;
+      if (zoneData.waypoints && zoneData.waypoints.length > 0) {
+        let minD = Infinity;
+        for (let i = 0; i < zoneData.waypoints.length; i++) {
+          const d = Math.hypot(zoneData.waypoints[i].x - playerGroup.position.x, zoneData.waypoints[i].z - playerGroup.position.z);
+          if (d < minD) {
+            minD = d;
+            bestWpIdx = i;
+          }
+        }
+      }
+      currentWaypointIndex = bestWpIdx;
       destCue.classList.add('hidden');
       
       navLockText.textContent = zoneData.title;
@@ -942,7 +960,7 @@ function update() {
       globalAlongTrack = alongTrack;
       globalCrossTrack = crossTrack;
       
-      const lookahead = Math.max(2000, Math.min(40000, Math.abs(alongTrack) * 0.5));
+      const lookahead = Math.max(1500, Math.min(30000, Math.abs(alongTrack) * 0.4));
       const targetAlongTrack = alongTrack + lookahead;
       
       // Target Touchdown Zone exactly 2000 units past threshold (alongTrack = -13000)
@@ -958,17 +976,17 @@ function update() {
            globalTargetAlt = wp.alt;
            
            // If we are close enough to the waypoint, sequence to the next one
-           if (Math.hypot(playerGroup.position.x - wp.x, playerGroup.position.z - wp.z) < 20000) {
+           if (Math.hypot(playerGroup.position.x - wp.x, playerGroup.position.z - wp.z) < 4000) {
              currentWaypointIndex++;
            }
         } else {
            // Passed all waypoints, track runway centerline
            globalTargetX = rx + targetAlongTrack * vx;
            globalTargetZ = rz + targetAlongTrack * vz;
-           globalTargetAlt = Math.max(1000, glideTargetAlt);
+           globalTargetAlt = glideTargetAlt;
            
            // Transition to APPROACH if we are getting close and aligned
-           if (alongTrack > -80000) {
+           if (alongTrack > -45000 && Math.abs(crossTrack) < 5000) {
              flightSequence = 'APPROACH';
              if (typeof apIndicator !== 'undefined' && autopilotEngaged) apIndicator.textContent = 'AP: APPROACH [F]';
            }
@@ -1013,8 +1031,11 @@ function update() {
         if (flightSequence === 'CRUISE') {
           targetX = globalTargetX;
           targetZ = globalTargetZ;
-          targetAlt = activeDestination.elevation + 1000;
-          if (Math.abs(globalCrossTrack) < 10000 && globalAlongTrack < -40000) flightSequence = 'APPROACH';
+          targetAlt = globalTargetAlt;
+          if (Math.abs(globalCrossTrack) < 5000 && globalAlongTrack > -45000) {
+            flightSequence = 'APPROACH';
+            if (typeof apIndicator !== 'undefined' && autopilotEngaged) apIndicator.textContent = 'AP: APPROACH [F]';
+          }
         } else if (flightSequence === 'APPROACH') {
           targetX = globalTargetX;
           targetZ = globalTargetZ;
@@ -1023,17 +1044,21 @@ function update() {
           let yawDiffLocal = Math.atan2(-(targetX - playerGroup.position.x), -(targetZ - playerGroup.position.z)) - physics.yaw;
           yawDiffLocal = Math.atan2(Math.sin(yawDiffLocal), Math.cos(yawDiffLocal));
           
-          if (Math.abs(yawDiffLocal) < 0.05 && Math.abs(globalCrossTrack) < 500) {
+          if (Math.abs(yawDiffLocal) < 0.05 && Math.abs(globalCrossTrack) < 300) {
             flightSequence = 'STABILIZED_APPROACH';
             if (typeof apIndicator !== 'undefined' && autopilotEngaged) apIndicator.textContent = 'AP: STABILIZED [F]';
-          } else if (globalDistToZone < 15000) {
+          } else if (globalAlongTrack > -15000) {
             flightSequence = 'LANDING';
+            if (typeof apIndicator !== 'undefined' && autopilotEngaged) apIndicator.textContent = 'AP: LANDING [F]';
           }
         } else if (flightSequence === 'STABILIZED_APPROACH') {
           targetX = globalTargetX;
           targetZ = globalTargetZ;
           targetAlt = globalTargetAlt;
-          if (globalDistToZone < 15000) flightSequence = 'LANDING';
+          if (globalAlongTrack > -15000) {
+            flightSequence = 'LANDING';
+            if (typeof apIndicator !== 'undefined' && autopilotEngaged) apIndicator.textContent = 'AP: LANDING [F]';
+          }
         } else if (flightSequence === 'LANDING') {
           targetX = globalTargetX;
           targetZ = globalTargetZ;
@@ -1047,7 +1072,7 @@ function update() {
           }
         } else {
           flightSequence = 'CRUISE';
-          targetX = globalTargetX; targetZ = globalTargetZ; targetAlt = activeDestination.elevation + 1000;
+          targetX = globalTargetX; targetZ = globalTargetZ; targetAlt = globalTargetAlt;
         }
       }
       
@@ -1061,7 +1086,7 @@ function update() {
       
       // Hard stop on aircraft's turning when aligned on final approach
       if (flightSequence === 'STABILIZED_APPROACH' || flightSequence === 'LANDING') {
-        if (Math.abs(yawDiff) < 0.02) {
+        if (Math.abs(yawDiff) < 0.02 && Math.abs(globalCrossTrack) < 100) {
           yawDiff = 0;
           physics.yaw = reqYaw; // Lock perfectly
           if (Math.abs(physics.roll) < 0.05) physics.roll = 0;
@@ -1069,17 +1094,18 @@ function update() {
       }
       
       // AP Bank (Smooth P-Controller to damp oscillation)
-      const Kp = (flightSequence === 'LANDING') ? 0.3 : ((flightSequence === 'APPROACH') ? 0.6 : 1.0);
-      const maxBank = (flightSequence === 'LANDING') ? Math.PI/12 : ((flightSequence === 'APPROACH') ? Math.PI/8 : Math.PI/4);
+      const Kp = (flightSequence === 'LANDING') ? 0.4 : ((flightSequence === 'APPROACH' || flightSequence === 'STABILIZED_APPROACH') ? 0.7 : 1.0);
+      const maxBank = (flightSequence === 'LANDING') ? Math.PI/10 : ((flightSequence === 'APPROACH' || flightSequence === 'STABILIZED_APPROACH') ? Math.PI/6 : Math.PI/4);
 
-      if (flightSequence === 'TAKEOFF' || targetDist < 300) {
+      if (flightSequence === 'TAKEOFF' || currentAlt <= zone.elevation + 1.0 || targetDist < 300) {
+        // Ground steering (nosewheel) or takeoff roll: steer directly with yaw!
         physics.roll *= 0.95;
-        physics.yaw += yawDiff * 2.0 * delta;
+        physics.yaw += yawDiff * 3.0 * delta;
       } else {
         let desiredRoll = yawDiff * Kp;
         desiredRoll = Math.max(-maxBank, Math.min(maxBank, desiredRoll));
         // Smoothly bank towards desired roll to prevent twitching and overcorrecting
-        physics.roll += (desiredRoll - physics.roll) * 1.5 * delta;
+        physics.roll += (desiredRoll - physics.roll) * 2.0 * delta;
       }
       
       // Auto-deploy gear
@@ -1353,12 +1379,12 @@ function update() {
           // Final Approach - draw boxes along the runway extended centerline
           for (let i = 0; i < 20; i++) {
             const box = approachBoxes[i];
-            const dist = (i + 1) * 4000 + 15000; // start 15000 from center
+            const dist = 13000 + (i + 1) * 1500; // starts at TDZ (13000) out to 43000
             const yTarget = activeDestination.elevation + Math.max(0, (dist - 13000) / 20000 * 1000);
             box.position.set(
-              activeDestination.x - Math.sin(activeDestination.approachAngle) * dist, 
+              activeDestination.x + Math.sin(activeDestination.approachAngle) * dist, 
               yTarget, 
-              activeDestination.z - Math.cos(activeDestination.approachAngle) * dist
+              activeDestination.z + Math.cos(activeDestination.approachAngle) * dist
             );
             box.rotation.y = activeDestination.approachAngle;
           }
