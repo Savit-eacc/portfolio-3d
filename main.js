@@ -96,19 +96,8 @@ btnFly.addEventListener('click', () => {
 });
 
 btnSeq.addEventListener('click', () => {
-  if (flightSequence === 'NONE' || flightSequence === 'LANDING') {
-    if (playerGroup.position.y <= 10) {
-      flightSequence = 'TAKEOFF';
-      autopilotEngaged = true;
-      btnSeq.textContent = 'CANCEL SEQUENCE';
-    } else if (activeDestination) {
-      flightSequence = 'CRUISE';
-      autopilotEngaged = true;
-      btnSeq.textContent = 'CANCEL SEQUENCE';
-    }
-  } else {
-    flightSequence = 'NONE';
-    autopilotEngaged = false;
+  if (!isPaused && !isCrashed) {
+    toggleAutopilot();
   }
 });
 
@@ -155,8 +144,11 @@ function toggleAutopilot() {
   }
   
   if (autopilotEngaged) {
-    if (flightSequence === 'NONE') {
-      flightSequence = (playerGroup.position.y <= 10 && !activeDestination) ? 'TAKEOFF' : 'CRUISE';
+    // If on or near ground, ALWAYS initiate TAKEOFF roll
+    if (playerGroup.position.y <= 15) {
+      flightSequence = 'TAKEOFF';
+    } else {
+      flightSequence = 'CRUISE';
     }
     btnSeq.textContent = 'CANCEL SEQUENCE';
     localizerEngaged = false;
@@ -168,7 +160,7 @@ function toggleAutopilot() {
     for (let k in keys) keys[k] = false;
   } else {
     flightSequence = 'NONE';
-    btnSeq.textContent = 'INITIATE ' + (playerGroup.position.y <= 10 ? 'TAKEOFF' : 'LANDING');
+    btnSeq.textContent = 'INITIATE ' + (playerGroup.position.y <= 15 ? 'TAKEOFF' : 'LANDING');
     apIndicator.textContent = 'AP: OFF [F]';
     apIndicator.classList.remove('ap-on');
     flightControls.style.display = 'block';
@@ -698,10 +690,6 @@ closeBtn.addEventListener('click', () => {
   clock.getDelta(); // Clear accumulated delta
   resetKeys();
   isPaused = false;
-  // Push player slightly forward and up so they don't immediately re-collide
-  physics.speed = 15;
-  physics.pitch = 0.2; 
-  playerGroup.position.y += 50;
 });
 
 // Corner Nav Links (Sets Destination)
@@ -1170,6 +1158,9 @@ function update() {
           if (physics.speed < 2 && globalAlongTrack >= 10000) {
             autopilotEngaged = false;
             flightSequence = 'NONE';
+            activeDestination = null;
+            navLockIndicator.classList.add('hidden');
+            destCue.classList.remove('hidden');
             btnSeq.textContent = 'INITIATE TAKEOFF';
             apIndicator.textContent = 'AP: OFF [F]';
             apIndicator.classList.remove('ap-on');
@@ -1226,8 +1217,8 @@ function update() {
         }
       }
       
-      if (keys[' ']) physics.speed = Math.min(currentMaxSpeed, physics.speed + 10 * delta);
-      if (keys.Shift) physics.speed = Math.max(physics.minSpeed, physics.speed - 10 * delta);
+      if (keys[' ']) physics.speed = Math.min(currentMaxSpeed, physics.speed + 25 * delta);
+      if (keys.Shift) physics.speed = Math.max(physics.minSpeed, physics.speed - 25 * delta);
       
       if (!keys.w && !keys.s) physics.pitch *= 0.98;
       if (!keys.a && !keys.d) physics.roll *= 0.98;
@@ -1302,25 +1293,30 @@ function update() {
         if (Math.abs(physics.roll) < 0.01) physics.roll = 0;
         
         // Manual braking on ground
-        if (keys.Shift) physics.speed = Math.max(0, physics.speed - 20 * delta);
+        if (keys.Shift) physics.speed = Math.max(0, physics.speed - 25 * delta);
         
         if (isOnRunway) {
-          if (physics.speed > 0) physics.speed = Math.max(0, physics.speed - 5 * delta); // normal friction
+          // Rolling friction when coasting on runway
+          if (!keys[' '] && physics.speed > 0) {
+            physics.speed = Math.max(0, physics.speed - 3 * delta);
+          }
           offRoadTimer = 0;
           surfaceIndicator.textContent = physics.speed > 2 ? '[SURFACE: RUNWAY] - ROLLING' : '[SURFACE: RUNWAY]';
           surfaceIndicator.style.color = '#00ff00';
           skidMat.color.setHex(0x111111); // Black tire marks
         } else {
-          // Off-road dirt/grass!
-          if (physics.speed > 0) physics.speed = Math.max(0, physics.speed - 15 * delta); // high friction
-          surfaceIndicator.textContent = physics.speed > 2 ? '[SURFACE: OFF-ROAD] - SKIDDING!' : '[SURFACE: OFF-ROAD]';
-          surfaceIndicator.style.color = '#ff4400';
+          // Off-road dirt/grass rolling friction when coasting
+          if (!keys[' '] && physics.speed > 0) {
+            physics.speed = Math.max(0, physics.speed - 6 * delta);
+          }
+          surfaceIndicator.textContent = physics.speed > 2 ? '[SURFACE: OFF-ROAD] - ROLLING' : '[SURFACE: OFF-ROAD]';
+          surfaceIndicator.style.color = '#ffaa00';
           skidMat.color.setHex(0x553311); // Brown dirt marks
           
-          if (physics.speed > 15) {
+          if (physics.speed > 35) {
             offRoadTimer += delta;
-            if (offRoadTimer > 1.5) {
-              triggerCrash(); // Fiery crash!
+            if (offRoadTimer > 3.0) {
+              triggerCrash(); // Only crash if recklessly speeding off-road
             }
           } else {
             offRoadTimer = Math.max(0, offRoadTimer - delta); // Cool down if slow
@@ -1417,10 +1413,10 @@ function update() {
         atcBox.style.boxShadow = 'var(--glow)';
         
         if (alt <= 5 && physics.speed < 25) {
-          if (activeDestination && globalAlongTrack > -15000 && globalAlongTrack < 15000) {
+          if (activeDestination && globalAlongTrack > -15000 && globalAlongTrack < 15000 && flightSequence === 'LANDING') {
              atcBox.innerHTML = `ATC: WELCOME TO ${activeDestination.id.toUpperCase()}. BRAKE (SHIFT) TO FULL STOP.`;
           } else {
-             atcBox.innerHTML = `ATC: THROTTLE UP (HOLD SPACE) TO 250 KTS`;
+             atcBox.innerHTML = `ATC: HOLD SPACE TO THROTTLE UP (ROTATE AT 250 KTS WITH S) | OR PRESS [F] FOR TAKEOFF`;
           }
         } else if (alt <= 5 && physics.speed >= 25) {
           atcBox.innerHTML = `ATC: ROTATE! PULL UP (HOLD S) TO TAKE OFF`;
