@@ -255,10 +255,15 @@ let trailIndex = 0;
 const skidCount = 200;
 const skidGeo = new THREE.BufferGeometry();
 const skidPos = new Float32Array(skidCount * 3);
+const skidColors = new Float32Array(skidCount * 3);
 // Initialize off-screen
-for (let i = 0; i < skidCount * 3; i++) skidPos[i] = -999999;
+for (let i = 0; i < skidCount * 3; i++) {
+  skidPos[i] = -999999;
+  skidColors[i] = 1.0; // default white
+}
 skidGeo.setAttribute('position', new THREE.BufferAttribute(skidPos, 3));
-const skidMat = new THREE.PointsMaterial({ color: 0x000000, size: 25, depthWrite: false, transparent: true, opacity: 0.8 });
+skidGeo.setAttribute('color', new THREE.BufferAttribute(skidColors, 3));
+const skidMat = new THREE.PointsMaterial({ vertexColors: true, size: 25, depthWrite: false, transparent: true, opacity: 0.85 });
 const skidPoints = new THREE.Points(skidGeo, skidMat);
 scene.add(skidPoints);
 let skidIndex = 0;
@@ -1311,7 +1316,6 @@ function update() {
           offRoadTimer = 0;
           surfaceIndicator.textContent = physics.speed > 2 ? '[SURFACE: RUNWAY] - ROLLING' : '[SURFACE: RUNWAY]';
           surfaceIndicator.style.color = '#00ff00';
-          skidMat.color.setHex(0x111111); // Black tire marks
         } else {
           // Off-road dirt/grass rolling friction when coasting
           if (!keys[' '] && physics.speed > 0) {
@@ -1319,7 +1323,6 @@ function update() {
           }
           surfaceIndicator.textContent = physics.speed > 2 ? '[SURFACE: OFF-ROAD] - ROLLING' : '[SURFACE: OFF-ROAD]';
           surfaceIndicator.style.color = '#ffaa00';
-          skidMat.color.setHex(0x553311); // Brown dirt marks
           
           if (physics.speed > 35) {
             offRoadTimer += delta;
@@ -1470,22 +1473,35 @@ function update() {
     // Update Skid Marks
     if (playerGroup.position.y <= groundElevation + 0.5 && physics.speed > 2) {
       const pArr = skidPoints.geometry.attributes.position.array;
+      const cArr = skidPoints.geometry.attributes.color.array;
       const leftWheel = new THREE.Vector3(-30, -5, 20).applyMatrix4(playerGroup.matrixWorld);
       const rightWheel = new THREE.Vector3(30, -5, 20).applyMatrix4(playerGroup.matrixWorld);
+      
+      // White for runway (1, 1, 1), brown/orange for off-road (0.8, 0.4, 0.1)
+      const r = isOnRunway ? 1.0 : 0.8;
+      const g = isOnRunway ? 1.0 : 0.4;
+      const b = isOnRunway ? 1.0 : 0.1;
       
       // Add left skid
       pArr[skidIndex * 3] = leftWheel.x;
       pArr[skidIndex * 3 + 1] = groundElevation + 1.5; // Always above surface
       pArr[skidIndex * 3 + 2] = leftWheel.z;
+      cArr[skidIndex * 3] = r;
+      cArr[skidIndex * 3 + 1] = g;
+      cArr[skidIndex * 3 + 2] = b;
       skidIndex = (skidIndex + 1) % skidCount;
       
       // Add right skid
       pArr[skidIndex * 3] = rightWheel.x;
       pArr[skidIndex * 3 + 1] = groundElevation + 1.5;
       pArr[skidIndex * 3 + 2] = rightWheel.z;
+      cArr[skidIndex * 3] = r;
+      cArr[skidIndex * 3 + 1] = g;
+      cArr[skidIndex * 3 + 2] = b;
       skidIndex = (skidIndex + 1) % skidCount;
       
       skidPoints.geometry.attributes.position.needsUpdate = true;
+      skidPoints.geometry.attributes.color.needsUpdate = true;
     }
     
     // Collision Detection
