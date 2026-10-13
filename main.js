@@ -876,21 +876,29 @@ function update() {
     // Calculate Dynamic Ground Elevation & Runway Surface Detection
     let groundElevation = 0;
     isOnRunway = false;
+    let closestZoneDist = Infinity;
     for (let z of zonesData) {
       const dx = playerGroup.position.x - z.x;
       const dz = playerGroup.position.z - z.z;
-      if (Math.hypot(dx, dz) < 30000) {
+      const dist = Math.hypot(dx, dz);
+      if (dist < closestZoneDist) {
+        closestZoneDist = dist;
         groundElevation = z.elevation;
-        
-        // Local coordinate check for runway boundaries (800x50000)
-        const cos = Math.cos(z.angle);
-        const sin = Math.sin(z.angle);
-        const localX = dx * cos + dz * sin;
-        const localZ = -dx * sin + dz * cos;
-        if (Math.abs(localX) < 400 && Math.abs(localZ) < 15000) {
-          isOnRunway = true;
-        }
-        break; // Assume only one zone overlap
+      }
+      
+      // Transform world offset (dx, dz) into runway local coordinate system
+      // group.rotation.y = z.angle, so local coordinates use inverse Y-rotation:
+      const cos = Math.cos(z.angle);
+      const sin = Math.sin(z.angle);
+      const localX = dx * cos - dz * sin;
+      const localZ = dx * sin + dz * cos;
+      
+      // Runway is 800 wide (half-width 400) and 30,000 long (half-length 15,000)
+      // Adding a generous 100-unit shoulder buffer (localX <= 500) and 500-unit threshold buffer (localZ <= 15500)
+      if (Math.abs(localX) <= 500 && Math.abs(localZ) <= 15500) {
+        isOnRunway = true;
+        groundElevation = z.elevation;
+        break; // Confirmed on this runway surface
       }
     }
     
@@ -1283,7 +1291,7 @@ function update() {
       offRoadTimer = 0;
     }
     
-    if (playerGroup.position.y <= groundElevation) {
+    if (playerGroup.position.y <= groundElevation + 0.5) {
       if (!gearDown || physics.speed > 60 || physics.pitch < -0.15 || Math.abs(physics.roll) > 0.2) {
         triggerCrash();
       } else {
