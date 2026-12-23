@@ -2,143 +2,297 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Savit Sharma - Portfolio</title>
-    <link rel="stylesheet" href="/style.css">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.0" />
+    <title>Savit Sharma — 3D Aerospace Flight Simulator &amp; Portfolio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
+    <!-- =====================================================
+         COLORFUL EXECUTIVE STANDARD PORTFOLIO VIEW
+         ===================================================== -->
     <div id="static-portfolio" class="hidden">
-      <div class="static-header">
-        <h1>Savit Sharma</h1>
-        <p>>_ PORTFOLIO DATA TERMINAL</p>
-        <button id="btn-back-to-fly" onclick="document.getElementById('static-portfolio').classList.add('hidden'); document.getElementById('static-portfolio').style.display='none'; document.getElementById('intro-screen').classList.remove('hidden'); document.getElementById('intro-screen').style.display='flex';">RETURN TO MAIN MENU</button>
+      <div class="static-shell">
+        <header class="static-header">
+          <div class="static-brand">
+            <span class="static-eyebrow">AEROSPACE ENGINEERING PORTFOLIO · MONTREAL, QC</span>
+            <h1>Savit Sharma</h1>
+            <p class="static-tagline">Gas Turbine Installation Aerodynamics · 3-D CFD · Propulsion &amp; Autonomous Wildfire UAS</p>
+          </div>
+          <div class="static-actions">
+            <button id="btn-back-to-fly" class="btn-primary">✈ LAUNCH 3D FLIGHT SIM</button>
+          </div>
+        </header>
+        <div id="static-content"></div>
       </div>
-      <div id="static-content"></div>
     </div>
+
+    <!-- =====================================================
+         3D FLIGHT SIMULATOR STAGE + STUDIO GLASS COCKPIT UI
+         ===================================================== -->
     <div id="game-container">
-    <canvas id="gameCanvas"></canvas>
-    
-    <div id="ui-layer">
-      <div id="intro-screen">
-        <h1>PORTFOLIO_SYSTEM.EXE</h1>
-        <p>AWAITING PILOT INPUT...</p>
-        <div id="mobile-warning" style="display: none; color: #ffaa00; font-family: 'Courier New', monospace; font-size: 0.9em; max-width: 80%; text-align: center; margin-top: 15px; border: 1px dashed #ffaa00; padding: 10px;">
-          ⚠ MOBILE DETECTED: PLEASE ZOOM OUT TO THE MAXIMUM LEVEL FOR THE BEST FLIGHT EXPERIENCE.
-        </div>
-        <div class="mode-select" style="display: flex; gap: 20px; margin-top: 30px;">
-          <button id="btn-static" class="mission-btn">STANDARD PORTFOLIO</button>
-          <button id="btn-fly" class="mission-btn" style="color: #00ffff; border-color: #00ffff; box-shadow: 0 0 10px #00ffff;">LET US FLY CAPTAIN!!</button>
-        </div>
-      </div>
+      <canvas id="gameCanvas"></canvas>
 
+      <div id="ui-layer">
+        <!-- FLOATING 3D AIRPORT MARKERS -->
+        <div id="waypoints-container"></div>
 
-      <div id="ui-overlay" class="hidden">
-        <div id="terminal-window">
-          <div class="terminal-header">
-            <span class="terminal-title">system_info.exe</span>
-            <button id="close-btn">[X]</button>
-          </div>
-          <div id="terminal-content" class="terminal-body">
-            <!-- Content injected here -->
-          </div>
-        </div>
-      </div>
+        <!-- LIVE 3D HANGAR INTRO OVERLAY -->
+        <div id="intro-screen">
+          <div class="intro-card">
+            <div class="intro-top">
+              <span class="intro-badge">INTERACTIVE 3D FLIGHT SIMULATOR</span>
+              <h1>SAVIT SHARMA</h1>
+              <p class="intro-sub">Aerospace Engineer · Gas Turbine Aerodynamics, CFD &amp; Autonomous UAS Portfolio</p>
+            </div>
 
-      <div id="radar-overlay" class="hidden" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 20, 0, 0.9); z-index: 9000; display: flex; flex-direction: column; align-items: center; justify-content: center; backdrop-filter: blur(5px);">
-        <div style="width: 80vw; height: 80vh; border: 2px solid #00ff00; box-shadow: 0 0 20px #00ff00; position: relative;">
-          <div class="terminal-header" style="background: #003300; border-bottom: 2px solid #00ff00; padding: 10px;">
-            <span class="terminal-title" style="color: #00ff00;">GLOBAL_RADAR_SYS.exe</span>
-            <button id="close-radar-btn" style="float: right; background: none; border: none; color: #00ff00; cursor: pointer; font-family: 'Courier New', monospace; font-weight: bold; font-size: 1.2rem;">[X]</button>
-          </div>
-          <canvas id="radar-canvas" style="width: 100%; height: calc(100% - 40px); background: #001100;"></canvas>
-        </div>
-      </div>
-      <div id="crash-screen" class="hidden">
-        <h1>SYSTEM FAILURE</h1>
-        <p>CATASTROPHIC AIRFRAME DAMAGE DETECTED</p>
-        <p style="color: #ffaa00; font-family: 'Fira Code', monospace; margin-top: 20px;">SYSTEM REBOOTING...</p>
-      </div>
+            <div id="mobile-warning" class="mobile-banner hidden">
+              ⚠ Mobile detected: Rotate to landscape or zoom out to the maximum level for the full glass-cockpit view.
+            </div>
 
-      <div id="atc-box">
-        ATC: SELECT DESTINATION (TOP RIGHT) THEN PRESS [F] OR INITIATE TAKEOFF
-      </div>
-      <div id="dest-cue" class="hidden">SELECT DESTINATION ↗</div>
-      <nav id="corner-nav">
-        <button data-zone="about">ABOUT_ME</button>
-        <button data-zone="education">EDUCATION</button>
-        <button data-zone="experience">EXPERIENCE</button>
-        <button data-zone="projects">PROJECTS</button>
-        <button data-zone="skills">SKILLS</button>
-        <button id="radar-nav-btn" style="color: #ffaa00; border-color: #ffaa00;">[RADAR NAV]</button>
-        <button id="fast-forward-btn" style="color: #00ffff; border-color: #00ffff;">TIME 1x</button>
-      </nav>
-      <div id="hud">
-        <div id="gforce-meter">G-LD: <span id="gforce-text">1.0</span> G</div>
-        <div id="ap-indicator">AP: OFF [F]</div>
-        <div id="loc-indicator">LOC: OFF [L]</div>
-        <div id="gear-indicator">GEAR: <span id="gear-text" style="color: #00ff00;">DOWN [G]</span></div>
-        <div id="surface-indicator" style="color: #00ff00; font-weight: bold; margin-top: 5px;">[SURFACE: AIRBORNE]</div>
-        <button id="btn-seq" class="mission-btn" style="margin-top: 10px; padding: 10px; font-size: 0.9em; display: block; border-color: #00ffff; color: #00ffff; box-shadow: 0 0 10px rgba(0, 255, 255, 0.3);">INITIATE TAKEOFF</button>
-      </div>
-      <div id="stall-warning" class="hidden">STALL WARNING</div>
-      <div id="gpws-alert" class="hidden">TERRAIN PULL UP</div>
+            <!-- 3D AIRCRAFT HANGAR SELECTOR -->
+            <div class="intro-group">
+              <div class="intro-label">SELECT 3D AIRCRAFT (LIVE HANGAR PREVIEW)</div>
+              <div class="hangar-grid" id="intro-hangar-grid">
+                <button class="hangar-card active" data-aircraft="a220">
+                  <div class="hangar-tag" style="color:#38bdf8">COMMERCIAL TWINJET</div>
+                  <div class="hangar-name">A220-300</div>
+                  <div class="hangar-stats">35m Span · 430 kts · Silky Handling</div>
+                </button>
+                <button class="hangar-card" data-aircraft="b2">
+                  <div class="hangar-tag" style="color:#c084fc">STEALTH FLYING WING</div>
+                  <div class="hangar-name">B-2 Spirit</div>
+                  <div class="hangar-stats">52m Span · High L/D · Split Rudders</div>
+                </button>
+                <button class="hangar-card" data-aircraft="fighter">
+                  <div class="hangar-tag" style="color:#fb923c">SUPERSONIC FIGHTER</div>
+                  <div class="hangar-name">F-22 Raptor</div>
+                  <div class="hangar-stats">Mach 1.6 · Afterburners · 9G Agile</div>
+                </button>
+              </div>
+            </div>
 
-      <div id="flight-controls">
-        <p>>_ MANUAL OVERRIDE</p>
-        <p>[W/S] PITCH DOWN / UP</p>
-        <p>[A/D] BANK LEFT / RIGHT</p>
-        <p>[SPACE] THROTTLE UP</p>
-        <p>[SHIFT] THROTTLE DOWN</p>
-      </div>
-      <div id="waypoints-container"></div>
-      
-      <div id="nav-lock-indicator" class="hidden">
-        [ NAV-LOCK ACQUIRED: <span id="nav-lock-text">NONE</span> ]
-      </div>
+            <!-- ATMOSPHERE / LIGHTING TOGGLE -->
+            <div class="intro-group">
+              <div class="intro-label">3D ATMOSPHERE &amp; LIGHTING</div>
+              <div class="atmo-row">
+                <button class="atmo-pill active" data-atmo="sunset">🌅 Golden Hour Sunset</button>
+                <button class="atmo-pill" data-atmo="daylight">☀ Crisp Daylight Test Range</button>
+              </div>
+            </div>
 
-      <div id="cockpit-panel" class="hidden">
-        <div class="dial" id="dial-speed">
-          <div class="dial-bg"></div>
-          <div class="dial-needle" id="needle-speed"></div>
-          <div class="dial-readout">
-            <span class="dial-val" id="dial-speed-val">0</span>
-            <span class="dial-unit">KTS</span>
+            <!-- LAUNCH ACTIONS -->
+            <div class="intro-actions">
+              <button id="btn-fly" class="btn-launch">✈ LET'S FLY CAPTAIN</button>
+              <button id="btn-static" class="btn-secondary">📄 STANDARD PORTFOLIO</button>
+            </div>
+
+            <div class="intro-footnote">
+              Fly manually or engage Autopilot <strong>[F]</strong> to land at any portfolio airfield · Drag mouse to orbit 3D camera
+            </div>
           </div>
         </div>
-        <div class="dial" id="dial-heading">
-          <div class="dial-bg compass-bg"></div>
-          <div class="dial-needle compass-needle" id="needle-heading"></div>
-          <div class="dial-readout">
-            <span class="dial-val" id="dial-heading-val">000</span>
-            <span class="dial-unit">HDG</span>
+
+        <!-- IN-FLIGHT TOP TOOLBAR & ATC BANNER -->
+        <header id="top-bar" class="hidden">
+          <div id="atc-box">
+            <span class="atc-dot"></span>
+            <span id="atc-text">ATC: SELECT DESTINATION (RIGHT) THEN PRESS [F] FOR AUTOPILOT OR HOLD [SPACE] TO TAKE OFF</span>
+          </div>
+
+          <div class="toolbar-cluster">
+            <button id="btn-aircraft-cycle" class="tool-chip" title="Switch 3D Aircraft">✈ A220</button>
+            <button id="btn-cam-cycle" class="tool-chip" title="Cycle Camera [C]">🎥 CHASE</button>
+            <button id="btn-atmo-toggle" class="tool-chip" title="Switch Atmosphere [T]">🌅 GOLDEN HOUR</button>
+            <button id="fast-forward-btn" class="tool-chip" title="Simulation Speed">⏱ 1x</button>
+            <button id="btn-audio-toggle" class="tool-chip" title="Toggle Sound [M]">🔊 AUDIO</button>
+            <button id="radar-nav-btn" class="tool-chip chip-accent" title="Open Tactical Radar [R]">📡 RADAR</button>
+            <button id="btn-reset-rwy" class="tool-chip" title="Reset to Home Runway">↺ RESET</button>
+            <button id="btn-open-static" class="tool-chip chip-gold" title="View Standard Portfolio">📄 CV</button>
+          </div>
+        </header>
+
+        <!-- ACTIVE NAV LOCK BANNER -->
+        <div id="nav-lock-indicator" class="hidden">
+          ILS NAV LOCK · <span id="nav-lock-text">NONE</span>
+        </div>
+
+        <!-- LANDING RATING / ARRIVAL TOAST -->
+        <div id="toast-banner" class="hidden"></div>
+
+        <!-- RIGHT SIDEBAR: PORTFOLIO DESTINATION AIRFIELDS -->
+        <nav id="corner-nav" class="hidden">
+          <div class="nav-title">FLIGHT DESTINATIONS</div>
+          <div class="nav-item">
+            <button class="dest-btn" data-zone="about" style="--accent:#06b6d4">
+              <span class="dest-icao">CYAB</span>
+              <span class="dest-label">ABOUT ME</span>
+            </button>
+            <button class="quick-read-btn" data-read="about" title="Read directly">↗</button>
+          </div>
+          <div class="nav-item">
+            <button class="dest-btn" data-zone="education" style="--accent:#a855f7">
+              <span class="dest-icao">CYED</span>
+              <span class="dest-label">EDUCATION</span>
+            </button>
+            <button class="quick-read-btn" data-read="education" title="Read directly">↗</button>
+          </div>
+          <div class="nav-item">
+            <button class="dest-btn" data-zone="experience" style="--accent:#3b82f6">
+              <span class="dest-icao">CYEX</span>
+              <span class="dest-label">EXPERIENCE</span>
+            </button>
+            <button class="quick-read-btn" data-read="experience" title="Read directly">↗</button>
+          </div>
+          <div class="nav-item">
+            <button class="dest-btn" data-zone="projects" style="--accent:#f97316">
+              <span class="dest-icao">CYPR</span>
+              <span class="dest-label">PROJECTS &amp; UAS</span>
+            </button>
+            <button class="quick-read-btn" data-read="projects" title="Read directly">↗</button>
+          </div>
+          <div class="nav-item">
+            <button class="dest-btn" data-zone="skills" style="--accent:#10b981">
+              <span class="dest-icao">CYSK</span>
+              <span class="dest-label">SKILLS</span>
+            </button>
+            <button class="quick-read-btn" data-read="skills" title="Read directly">↗</button>
+          </div>
+        </nav>
+
+        <!-- LEFT TELEMETRY & FLIGHT SYSTEMS PANEL -->
+        <aside id="hud" class="hidden">
+          <div class="hud-panel-title">AERO TELEMETRY</div>
+          <div class="telemetry-grid">
+            <div class="tele-cell">
+              <span>AoA &alpha;</span>
+              <strong id="aoa-text">0.0°</strong>
+            </div>
+            <div class="tele-cell">
+              <span>G-LOAD</span>
+              <strong id="gforce-text">1.0 G</strong>
+            </div>
+            <div class="tele-cell">
+              <span>L/D RATIO</span>
+              <strong id="ld-text">0.0</strong>
+            </div>
+            <div class="tele-cell">
+              <span>AGL</span>
+              <strong id="agl-text">0 FT</strong>
+            </div>
+          </div>
+
+          <div class="throttle-block">
+            <div class="throttle-head">
+              <span>THRUST / N1</span>
+              <strong id="throttle-text">0%</strong>
+            </div>
+            <div class="throttle-track">
+              <div id="throttle-fill"></div>
+            </div>
+          </div>
+
+          <div class="sys-status-list">
+            <div class="sys-row" id="ap-indicator"><span>AUTOPILOT</span><strong>OFF [F]</strong></div>
+            <div class="sys-row" id="loc-indicator"><span>ILS LOC</span><strong>OFF [L]</strong></div>
+            <div class="sys-row" id="gear-indicator"><span>GEAR</span><strong id="gear-text">DOWN [G]</strong></div>
+            <div class="sys-row" id="flaps-indicator"><span>FLAPS</span><strong id="flaps-text">0° [V]</strong></div>
+            <div class="sys-row" id="surface-indicator"><span>SURFACE</span><strong id="surface-text">RUNWAY</strong></div>
+          </div>
+
+          <button id="btn-seq" class="btn-ap-action">INITIATE TAKEOFF</button>
+        </aside>
+
+        <!-- FLIGHT SAFETY WARNINGS -->
+        <div id="stall-warning" class="alert-banner hidden">STALL · PITCH DOWN</div>
+        <div id="gpws-alert" class="alert-banner alert-gpws hidden">TERRAIN · PULL UP</div>
+        <div id="overspeed-alert" class="alert-banner alert-amber hidden">OVERSPEED · REDUCE THRUST</div>
+
+        <!-- BOTTOM GLASS-COCKPIT PFD DOCK -->
+        <section id="cockpit-panel" class="hidden">
+          <div class="mini-radar-box" id="mini-radar-box" title="Click to open Tactical Radar">
+            <canvas id="mini-radar-canvas" width="150" height="150"></canvas>
+            <span class="mini-radar-label">MAP [R]</span>
+          </div>
+
+          <div class="pfd-shell">
+            <canvas id="pfd-canvas" width="320" height="170"></canvas>
+          </div>
+
+          <div class="cockpit-right">
+            <div class="ap-master-box">
+              <span class="ap-label">AUTOPILOT</span>
+              <button id="btn-ap-toggle" class="ap-switch">OFF</button>
+            </div>
+            <div id="flight-controls" class="controls-legend">
+              <div><kbd>W/S</kbd> Pitch · <kbd>A/D</kbd> Bank · <kbd>Q/E</kbd> Rudder</div>
+              <div><kbd>SPC</kbd> Thrust · <kbd>SHF</kbd> Idle/Brake · <kbd>B</kbd> Airbrake</div>
+              <div><kbd>F</kbd> AP · <kbd>G</kbd> Gear · <kbd>V</kbd> Flaps · <kbd>C</kbd> Cam · <kbd>T</kbd> Sky</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RESPONSIVE MOBILE TOUCH CONTROLS (VISIBLE ON SMALL TOUCH SCREENS) -->
+        <div id="mobile-controls" class="hidden">
+          <div class="touch-pad">
+            <button class="touch-btn" data-key="w">▲</button>
+            <div class="touch-row">
+              <button class="touch-btn" data-key="a">◀</button>
+              <button class="touch-btn" data-key="s">▼</button>
+              <button class="touch-btn" data-key="d">▶</button>
+            </div>
+          </div>
+          <div class="touch-thr">
+            <button class="touch-btn touch-wide" data-key=" ">THR +</button>
+            <button class="touch-btn touch-wide" data-key="Shift">BRK -</button>
           </div>
         </div>
-        <div class="dial" id="dial-alt">
-          <div class="dial-bg"></div>
-          <div class="dial-needle" id="needle-alt-100"></div>
-          <div class="dial-needle dial-needle-short" id="needle-alt-1000"></div>
-          <div class="dial-readout">
-            <span class="dial-val" id="dial-alt-val">0</span>
-            <span class="dial-unit">FT</span>
+
+        <!-- PORTFOLIO ARRIVAL MODAL -->
+        <div id="ui-overlay" class="hidden">
+          <div id="terminal-window">
+            <div class="terminal-header">
+              <div class="modal-title-group">
+                <span class="modal-dot"></span>
+                <span class="terminal-title">PORTFOLIO DOSSIER</span>
+              </div>
+              <button id="close-btn">✕ RESUME FLIGHT</button>
+            </div>
+            <div id="terminal-content" class="terminal-body"></div>
           </div>
         </div>
-        
-        <div id="ap-master-container">
-          <div id="ap-master-label">AUTOPILOT</div>
-          <button id="btn-ap-toggle">OFF</button>
+
+        <!-- FULLSCREEN INTERACTIVE TOPOGRAPHIC RADAR OVERLAY -->
+        <div id="radar-overlay" class="hidden">
+          <div class="radar-modal">
+            <div class="radar-header">
+              <div>
+                <span class="radar-title">TACTICAL VALLEY RADAR · CLICK ANY AIRFIELD TO SET DESTINATION</span>
+              </div>
+              <button id="close-radar-btn">✕ CLOSE</button>
+            </div>
+            <canvas id="radar-canvas"></canvas>
+          </div>
+        </div>
+
+        <!-- CRASH RECOVERY OVERLAY -->
+        <div id="crash-screen" class="hidden">
+          <div class="crash-card">
+            <span class="crash-kicker">FLIGHT SAFETY SYSTEM</span>
+            <h1>AIRFRAME IMPACT</h1>
+            <p id="crash-reason">HARD IMPACT DETECTED</p>
+            <div class="crash-sub">Resetting aircraft to Mirabel Flight Test Base...</div>
+          </div>
         </div>
       </div>
-
-    </div> <!-- End UI Layer -->
     </div>
-    
+
     <script type="module" src="/main.js"></script>
-    <script>
-      // Display mobile warning if screen is small
-      if (window.innerWidth < 768) {
-        document.getElementById('mobile-warning').style.display = 'block';
-      }
-    </script>
   </body>
 </html>
