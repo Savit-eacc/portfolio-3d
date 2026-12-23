@@ -18,19 +18,37 @@
          EXECUTIVE SWISS-EDITORIAL STANDARD PORTFOLIO
          ===================================================== -->
     <div id="static-portfolio" class="hidden">
+      <!-- Cinematic Scroll-Crossfading Starship Aerospace Photography Backdrop -->
+      <div class="ed-bg-stage" aria-hidden="true">
+        <div class="ed-bg-slide ed-bg-1 active" data-slide="0"></div>
+        <div class="ed-bg-slide ed-bg-2" data-slide="1"></div>
+        <div class="ed-bg-slide ed-bg-3" data-slide="2"></div>
+        <div class="ed-bg-scrim"></div>
+      </div>
+
+      <!-- Subtle Interactive Backdrop Switcher (Auto-syncs with scroll!) -->
+      <div class="ed-bg-switcher" aria-label="Background photography scene">
+        <button class="ed-bg-dot active" data-bg-idx="0" title="Starship Mechazilla Catch · Sunset">01</button>
+        <button class="ed-bg-dot" data-bg-idx="1" title="Starship Full-Stack Liftoff">02</button>
+        <button class="ed-bg-dot" data-bg-idx="2" title="Raptor Mach-Diamond Catch">03</button>
+      </div>
+
       <header class="ed-topbar">
         <div class="ed-topbar-inner">
-          <a href="#ed-top" class="ed-brand">
-            <span class="ed-monogram">SS</span>
-            <span class="ed-brand-name">Savit Sharma</span>
-          </a>
-          <nav class="ed-nav" aria-label="Portfolio sections">
-            <a href="#sec-about">Overview</a>
-            <a href="#sec-experience">Experience</a>
-            <a href="#sec-projects">Projects</a>
-            <a href="#sec-education">Education</a>
-            <a href="#sec-skills">Capabilities</a>
-          </nav>
+          <div class="ed-topbar-left">
+            <a href="#ed-top" class="ed-brand">
+              <span class="ed-monogram">SS</span>
+              <span class="ed-brand-name">Savit Sharma</span>
+            </a>
+            <span class="ed-top-divider" aria-hidden="true"></span>
+            <nav class="ed-nav" aria-label="Resume sections">
+              <a href="#sec-about" class="active">Overview</a>
+              <a href="#sec-experience">Experience</a>
+              <a href="#sec-projects">Projects</a>
+              <a href="#sec-education">Education</a>
+              <a href="#sec-skills">Capabilities</a>
+            </nav>
+          </div>
           <div class="ed-topbar-actions">
             <a href="mailto:savitsharma19@gmail.com" class="ed-link-subtle">Contact</a>
             <button id="btn-back-to-fly" class="btn-solid-light btn-sm">
@@ -92,6 +110,29 @@
           </div>
         </footer>
       </main>
+    </div>
+
+    <!-- INTERACTIVE VECTOR FIGURE MAGNIFIER LIGHTBOX -->
+    <div id="figure-lightbox" class="hidden" role="dialog" aria-modal="true" aria-label="Magnified engineering figure">
+      <div class="fig-lb-card">
+        <div class="fig-lb-head">
+          <div class="fig-lb-meta">
+            <span id="fig-lb-num" class="ed-fig-num">FIG. 01</span>
+            <span id="fig-lb-title" class="fig-lb-title">Engineering Benchmark Figure</span>
+          </div>
+          <div class="fig-lb-tools">
+            <button id="fig-zoom-out" class="fig-tool-btn" title="Zoom Out (-)">&minus;</button>
+            <span id="fig-zoom-pct" class="fig-zoom-pct">135%</span>
+            <button id="fig-zoom-in" class="fig-tool-btn" title="Zoom In (+)">+</button>
+            <button id="fig-zoom-reset" class="fig-tool-btn" title="Reset Zoom">Reset</button>
+            <button id="fig-lb-close" class="btn-ghost-sm">Close</button>
+          </div>
+        </div>
+        <div id="fig-lb-stage" class="fig-lb-stage">
+          <div id="fig-lb-canvas" class="fig-lb-canvas"></div>
+        </div>
+        <div class="fig-lb-hint">Scroll to zoom · Drag to pan · Press ESC to close</div>
+      </div>
     </div>
 
     <!-- =====================================================

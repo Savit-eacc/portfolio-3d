@@ -3,7 +3,10 @@ import {
   buildLoftedAirfoilSurface,
   buildLoftedFuselage,
   buildLoftedVerticalFin,
-  createHingedSurface
+  buildSurfaceStrut,
+  createHingedSurface,
+  createTaperedHingedRudder,
+  evalFuselagePoint
 } from './cadLofter.js';
 import { buildVirtualCockpit3D } from './cockpit.js';
 import { tryLoadExternalAircraftGLB } from './gltfLoader.js';
@@ -194,6 +197,53 @@ function createB2RamTextures() {
   return { map, bumpMap };
 }
 
+function createA220TailTexture() {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+
+  // Deep Airbus cobalt fin base
+  const g = ctx.createLinearGradient(0, size, 0, 0);
+  g.addColorStop(0.0, '#0a1f52');
+  g.addColorStop(0.55, '#0f2d6e');
+  g.addColorStop(1.0, '#163d8f');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+
+  // Swept cyan-silver geometric aerospace livery swoosh painted flush on skin (zero protruding boxes!)
+  ctx.fillStyle = '#0ea5e9';
+  ctx.beginPath();
+  ctx.moveTo(0, size * 0.62);
+  ctx.quadraticCurveTo(size * 0.45, size * 0.44, size, size * 0.22);
+  ctx.lineTo(size, size * 0.36);
+  ctx.quadraticCurveTo(size * 0.48, size * 0.58, 0, size * 0.78);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.90)';
+  ctx.beginPath();
+  ctx.moveTo(0, size * 0.78);
+  ctx.quadraticCurveTo(size * 0.48, size * 0.58, size, size * 0.36);
+  ctx.lineTo(size, size * 0.40);
+  ctx.quadraticCurveTo(size * 0.48, size * 0.62, 0, size * 0.82);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle composite panel seam lines
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.lineWidth = 1.5;
+  for (let y = 64; y < size; y += 80) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(size, y); ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 16;
+  return tex;
+}
+
 function createWingSkinTexture() {
   const size = 512;
   const c = document.createElement('canvas');
@@ -338,6 +388,7 @@ function createCadA220Model() {
 
   const { map: skinMap, bumpMap: skinBump } = createA220SkinTextures();
   const wingTex = createWingSkinTexture();
+  const tailTex = createA220TailTexture();
 
   const fuselageMat = new THREE.MeshStandardMaterial({
     map: skinMap,
@@ -346,76 +397,137 @@ function createCadA220Model() {
     roughness: 0.24,
     metalness: 0.20
   });
+  const cabinLinerMat = new THREE.MeshStandardMaterial({
+    color: 0x101620,
+    roughness: 0.92,
+    metalness: 0.05,
+    side: THREE.BackSide
+  });
   const wingMat = new THREE.MeshStandardMaterial({
     map: wingTex,
     roughness: 0.26,
     metalness: 0.32
   });
+  const tailMat = new THREE.MeshStandardMaterial({
+    map: tailTex,
+    roughness: 0.22,
+    metalness: 0.34
+  });
   const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf5f7fa, roughness: 0.24, metalness: 0.20 });
   const cobaltMat = new THREE.MeshStandardMaterial({ color: 0x0f2d6e, roughness: 0.22, metalness: 0.38 });
-  const cyanMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.20, metalness: 0.42 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.12, metalness: 0.94 });
   const titaniumMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.30, metalness: 0.85 });
   const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x161d29, roughness: 0.42, metalness: 0.78 });
+  const windowFrameMat = new THREE.MeshStandardMaterial({ color: 0x111722, roughness: 0.32, metalness: 0.55 });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x081322,
-    roughness: 0.06,
-    metalness: 0.25,
+    color: 0x0b2238,
+    roughness: 0.04,
+    metalness: 0.14,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
+    clearcoatRoughness: 0.03,
     transparent: true,
-    opacity: 0.78
+    opacity: 0.34,
+    side: THREE.DoubleSide,
+    depthWrite: false
   });
 
-  // 1A. 17-Station Lofted Double-Bubble Fuselage (exact z = -19.00 .. +19.55, APU tip at +19.71 -> 38.71 m exact!)
+  // 1A. 19-Station Lofted Double-Bubble Fuselage with REAL Physical Cockpit Window Cutout!
+  // Stations placed strictly at window lower sill (-16.65), mid-glass (-15.75), upper brow (-14.85) & side-window aft post (-13.95)!
   const fuselageStations = [
     { z: -19.00, w: 0.02, hTop: 0.02, hBot: 0.02, cy: -0.36, expTop: 2.0, expBot: 2.0 },
-    { z: -18.65, w: 0.40, hTop: 0.38, hBot: 0.35, cy: -0.33, expTop: 2.0, expBot: 2.0 },
-    { z: -18.00, w: 0.82, hTop: 0.72, hBot: 0.66, cy: -0.24, expTop: 2.0, expBot: 2.0 },
-    { z: -17.00, w: 1.22, hTop: 1.02, hBot: 1.00, cy: -0.12, expTop: 2.0, expBot: 2.1 },
-    { z: -15.85, w: 1.50, hTop: 1.30, hBot: 1.30, cy:  0.00, expTop: 2.1, expBot: 2.2 },
-    { z: -14.55, w: 1.68, hTop: 1.72, hBot: 1.54, cy:  0.16, expTop: 2.2, expBot: 2.3 },
-    { z: -13.00, w: 1.75, hTop: 1.90, hBot: 1.70, cy:  0.25, expTop: 2.2, expBot: 2.35 },
-    { z:  -8.50, w: 1.75, hTop: 1.92, hBot: 1.74, cy:  0.26, expTop: 2.2, expBot: 2.35 },
-    { z:  -4.20, w: 1.82, hTop: 1.92, hBot: 1.96, cy:  0.26, expTop: 2.2, expBot: 2.55 },
-    { z:   0.50, w: 1.90, hTop: 1.92, hBot: 2.08, cy:  0.26, expTop: 2.2, expBot: 2.65 },
-    { z:   4.60, w: 1.82, hTop: 1.92, hBot: 1.92, cy:  0.26, expTop: 2.2, expBot: 2.50 },
-    { z:   7.80, w: 1.75, hTop: 1.92, hBot: 1.74, cy:  0.26, expTop: 2.2, expBot: 2.35 },
-    { z:  10.80, w: 1.64, hTop: 1.80, hBot: 1.48, cy:  0.42, expTop: 2.15, expBot: 2.2 },
-    { z:  13.60, w: 1.36, hTop: 1.48, hBot: 1.10, cy:  0.68, expTop: 2.1, expBot: 2.1 },
-    { z:  16.30, w: 0.92, hTop: 1.00, hBot: 0.70, cy:  0.96, expTop: 2.0, expBot: 2.0 },
-    { z:  18.40, w: 0.44, hTop: 0.48, hBot: 0.36, cy:  1.16, expTop: 2.0, expBot: 2.0 },
-    { z:  19.50, w: 0.19, hTop: 0.20, hBot: 0.19, cy:  1.24, expTop: 2.0, expBot: 2.0 }
+    { z: -18.65, w: 0.42, hTop: 0.38, hBot: 0.35, cy: -0.33, expTop: 2.0, expBot: 2.0 },
+    { z: -17.95, w: 0.86, hTop: 0.72, hBot: 0.68, cy: -0.24, expTop: 2.0, expBot: 2.0 },
+    { z: -17.15, w: 1.18, hTop: 0.96, hBot: 0.98, cy: -0.14, expTop: 2.0, expBot: 2.1 },
+    { z: -16.65, w: 1.34, hTop: 1.10, hBot: 1.14, cy: -0.06, expTop: 2.05, expBot: 2.15 }, // Cockpit lower windshield sill!
+    { z: -15.75, w: 1.54, hTop: 1.52, hBot: 1.36, cy:  0.06, expTop: 2.15, expBot: 2.25 }, // Mid windshield pane!
+    { z: -14.85, w: 1.67, hTop: 1.80, hBot: 1.54, cy:  0.17, expTop: 2.20, expBot: 2.30 }, // Upper windshield eyebrow brow!
+    { z: -13.95, w: 1.73, hTop: 1.88, hBot: 1.66, cy:  0.23, expTop: 2.20, expBot: 2.35 }, // Aft edge of side cockpit windows!
+    { z: -12.80, w: 1.75, hTop: 1.91, hBot: 1.72, cy:  0.25, expTop: 2.20, expBot: 2.35 },
+    { z:  -8.50, w: 1.75, hTop: 1.92, hBot: 1.74, cy:  0.26, expTop: 2.20, expBot: 2.35 },
+    { z:  -4.20, w: 1.82, hTop: 1.92, hBot: 1.96, cy:  0.26, expTop: 2.20, expBot: 2.55 },
+    { z:   0.50, w: 1.90, hTop: 1.92, hBot: 2.08, cy:  0.26, expTop: 2.20, expBot: 2.65 },
+    { z:   4.60, w: 1.82, hTop: 1.92, hBot: 1.92, cy:  0.26, expTop: 2.20, expBot: 2.50 },
+    { z:   7.80, w: 1.75, hTop: 1.92, hBot: 1.74, cy:  0.26, expTop: 2.20, expBot: 2.35 },
+    { z:  10.80, w: 1.64, hTop: 1.80, hBot: 1.48, cy:  0.42, expTop: 2.15, expBot: 2.20 },
+    { z:  13.60, w: 1.36, hTop: 1.48, hBot: 1.10, cy:  0.68, expTop: 2.10, expBot: 2.10 },
+    { z:  16.30, w: 0.92, hTop: 1.00, hBot: 0.70, cy:  0.96, expTop: 2.00, expBot: 2.00 },
+    { z:  18.40, w: 0.44, hTop: 0.48, hBot: 0.36, cy:  1.16, expTop: 2.00, expBot: 2.00 },
+    { z:  19.50, w: 0.19, hTop: 0.20, hBot: 0.19, cy:  1.24, expTop: 2.00, expBot: 2.00 }
   ];
-  const fuselage = new THREE.Mesh(buildLoftedFuselage(fuselageStations, 44), fuselageMat);
+
+  // Real Physical A220 6-Pane Wrap-Around Windshield Cutout (front panoramic bay + trapezoidal port/starboard side windows!)
+  const a220WindowCutout = (zMid, uMid) => {
+    // Front panoramic bay (z in [-16.65, -14.85], u in [0.328, 0.672] around crown u=0.50!)
+    if (zMid > -16.64 && zMid < -14.86 && uMid > 0.328 && uMid < 0.672) return true;
+    // Aft side sliding cockpit windows (z in [-14.85, -13.95], starboard u in [0.281, 0.359] & port u in [0.641, 0.719])
+    if (zMid > -14.84 && zMid < -13.96 && ((uMid > 0.281 && uMid < 0.359) || (uMid > 0.641 && uMid < 0.719))) return true;
+    return false;
+  };
+
+  // Opaque outer fuselage skin WITH physical cockpit window aperture cut open!
+  const fuselage = new THREE.Mesh(buildLoftedFuselage(fuselageStations, 64, a220WindowCutout, false, 0), fuselageMat);
   fuselage.castShadow = true;
   fuselage.receiveShadow = true;
   body.add(fuselage);
+
+  // Dark inner flight-deck structural liner shell (seals cabin interior when looking through the real windows!)
+  const noseLinerStations = fuselageStations.slice(3, 9);
+  const cabinLiner = new THREE.Mesh(buildLoftedFuselage(noseLinerStations, 64, a220WindowCutout, false, -0.055), cabinLinerMat);
+  body.add(cabinLiner);
+
+  // Flush-fitted curved laminated cockpit windshield glass (recessed 14 mm inside exact fuselage loft!)
+  const cockpitGlass = new THREE.Mesh(buildLoftedFuselage(fuselageStations, 64, a220WindowCutout, true, -0.014), glassMat);
+  cockpitGlass.renderOrder = 3;
+  body.add(cockpitGlass);
+
+  // 1B. Precision Flush-Fitted A220 Charcoal Window Mask, Center V-Post, A-Pillars, Side Mullions & Wipers!
+  const frameGroup = new THREE.Group();
+  const sampleRing = (z, uStart, uEnd, steps = 12, off = 0.006) => {
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      pts.push(evalFuselagePoint(fuselageStations, z, THREE.MathUtils.lerp(uStart, uEnd, i / steps), off));
+    }
+    return pts;
+  };
+  const sampleMeridian = (u, zStart, zEnd, steps = 6, off = 0.006) => {
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      pts.push(evalFuselagePoint(fuselageStations, THREE.MathUtils.lerp(zStart, zEnd, i / steps), u, off));
+    }
+    return pts;
+  };
+
+  // Front windshield lower sill & upper brow perimeter frames
+  frameGroup.add(buildSurfaceStrut(sampleRing(-16.65, 0.328, 0.672, 18, 0.008), 0.042, windowFrameMat));
+  frameGroup.add(buildSurfaceStrut(sampleRing(-14.85, 0.328, 0.672, 18, 0.008), 0.042, windowFrameMat));
+
+  // Center V-Post (u=0.50), Captain/FO A-Pillars (0.414, 0.586), and Outer Front Posts (0.328, 0.672)
+  [0.328, 0.414, 0.500, 0.586, 0.672].forEach((uPillar) => {
+    const rad = uPillar === 0.500 ? 0.044 : 0.036;
+    frameGroup.add(buildSurfaceStrut(sampleMeridian(uPillar, -16.65, -14.85, 6, 0.008), rad, windowFrameMat));
+  });
+
+  // Starboard & Port Aft Side Window Perimeter Frames
+  [[0.281, 0.359], [0.641, 0.719]].forEach(([uA, uB]) => {
+    frameGroup.add(buildSurfaceStrut(sampleRing(-14.85, uA, uB, 6, 0.008), 0.034, windowFrameMat));
+    frameGroup.add(buildSurfaceStrut(sampleRing(-13.95, uA, uB, 6, 0.008), 0.034, windowFrameMat));
+    frameGroup.add(buildSurfaceStrut(sampleMeridian(uA, -14.85, -13.95, 4, 0.008), 0.034, windowFrameMat));
+    frameGroup.add(buildSurfaceStrut(sampleMeridian(uB, -14.85, -13.95, 4, 0.008), 0.034, windowFrameMat));
+  });
+
+  // Dual Windshield Wiper Arms parked cleanly at lower sill of main Captain/FO panes!
+  [0.455, 0.545].forEach((uW) => {
+    const pBase = evalFuselagePoint(fuselageStations, -16.58, uW, 0.025);
+    const pTip = evalFuselagePoint(fuselageStations, -16.12, uW + (uW < 0.5 ? -0.055 : 0.055), 0.025);
+    frameGroup.add(buildSurfaceStrut([pBase, pTip], 0.012, darkMetalMat));
+  });
+  body.add(frameGroup);
 
   // APU Exhaust Pipe ending strictly at z = +19.71 m (Length = 19.71 - (-19.00) = 38.71 m exact!)
   const apuPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.21, 0.42, 16), titaniumMat);
   apuPipe.rotation.x = Math.PI / 2;
   apuPipe.position.set(0, 1.24, 19.50);
   body.add(apuPipe);
-
-  // 1B. Wrap-Around 6-Pane A220 Windshield + Live 3D Virtual Flight Deck
-  const cockpitWinGroup = new THREE.Group();
-  cockpitWinGroup.position.set(0, 1.18, -15.05);
-  [
-    { ang: -0.96, w: 0.56, h: 0.48, r: 1.43, zOff: 0.84 },
-    { ang: -0.56, w: 0.60, h: 0.52, r: 1.45, zOff: 0.80 },
-    { ang: -0.19, w: 0.64, h: 0.56, r: 1.47, zOff: 0.76 },
-    { ang:  0.19, w: 0.64, h: 0.56, r: 1.47, zOff: 0.76 },
-    { ang:  0.56, w: 0.60, h: 0.52, r: 1.45, zOff: 0.80 },
-    { ang:  0.96, w: 0.56, h: 0.48, r: 1.43, zOff: 0.84 }
-  ].forEach((ps) => {
-    const pane = new THREE.Mesh(new THREE.BoxGeometry(ps.w, ps.h, 0.05), glassMat);
-    pane.position.set(Math.sin(ps.ang) * ps.r, 0, -Math.cos(ps.ang) * ps.r + ps.zOff);
-    pane.rotation.y = -ps.ang;
-    pane.rotation.x = 0.46;
-    cockpitWinGroup.add(pane);
-  });
-  body.add(cockpitWinGroup);
 
   const cockpit = buildVirtualCockpit3D('a220');
   body.add(cockpit.group);
@@ -616,29 +728,29 @@ function createCadA220Model() {
     body.add(eng);
   });
 
-  // 1F. NACA Empennage — Vertical Fin Top strictly at y = +8.05 m (Height = 8.05 - (-3.45) = 11.50 m exact!)
+  // 1F. Seamless NACA Vertical Stabilizer + Exact Flush-Swept Tapered NACA Hinged Rudder!
+  // Fixed fin ends cleanly along the exact swept rudder hinge line: (y=2.25, z=16.75) -> (y=8.05, z=17.75)!
+  // Peak strictly at y = +8.05 m (Height = 8.05 - (-3.45) = 11.50 m exact!)
   const vFin = new THREE.Mesh(
     buildLoftedVerticalFin([
-      { y: 1.62, z: 10.75, chord: 6.65, thickness: 0.105 },
-      { y: 2.30, z: 12.15, chord: 5.35, thickness: 0.100 },
-      { y: 5.25, z: 14.30, chord: 3.50, thickness: 0.094 },
-      { y: 8.05, z: 16.35, chord: 2.05, thickness: 0.086 }
+      { y: 1.58, z: 10.60, chord: 6.20, thickness: 0.088 }, // Dorsal fuselage fillet
+      { y: 2.25, z: 12.10, chord: 4.65, thickness: 0.095 }, // Fin root (hinge z = 16.75)
+      { y: 5.15, z: 14.30, chord: 2.95, thickness: 0.092 }, // Mid fin  (hinge z = 17.25)
+      { y: 8.05, z: 16.45, chord: 1.30, thickness: 0.084 }  // Fin tip  (hinge z = 17.75)
     ], 14),
-    cobaltMat
+    tailMat
   );
   vFin.castShadow = true;
+  vFin.receiveShadow = true;
   body.add(vFin);
 
-  const tailStripe = new THREE.Mesh(new THREE.BoxGeometry(0.30, 3.1, 1.28), cyanMat);
-  tailStripe.position.set(0, 4.95, 15.45);
-  tailStripe.rotation.x = -0.58;
-  body.add(tailStripe);
-
-  // Leading-edge hinged Rudder (yawCmd > 0 -> rotation.y > 0 -> TE swings RIGHT!)
+  // Flush-Fitted Tapered Airfoil Hinged Rudder aligned strictly along the exact +9.73° aft hinge line!
+  // Δy = 5.77 m (2.25 -> 8.02), Δz = +0.99 m (16.75 -> 17.74) => sweep angle = +atan2(0.99, 5.77) = +0.1699 rad!
   const rudderHolder = new THREE.Group();
-  rudderHolder.position.set(0, 5.10, 17.55);
-  rudderHolder.rotation.x = -0.50;
-  const rudder = createHingedSurface(5.2, 0.16, 1.05, cobaltMat, true);
+  rudderHolder.position.set(0, 5.135, 17.245);
+  rudderHolder.rotation.x = Math.atan2(0.99, 5.77); // +0.1699 rad aft sweep matches fin TE to 0.000 m!
+  const rudderSpan = Math.hypot(5.77, 0.99);
+  const rudder = createTaperedHingedRudder(rudderSpan, 1.48, 0.78, 0.145, 0.055, cobaltMat);
   rudderHolder.add(rudder.pivot);
   body.add(rudderHolder);
 
@@ -809,15 +921,22 @@ function createCadB2Model() {
   const darkRamMat = new THREE.MeshStandardMaterial({ color: 0x141820, roughness: 0.54, metalness: 0.42 });
   const heatTileMat = new THREE.MeshStandardMaterial({ color: 0x2d2a2e, roughness: 0.72, metalness: 0.55 });
   const goldCanopyMat = new THREE.MeshPhysicalMaterial({
-    color: 0x2c251c,
-    emissive: 0x451a03,
-    emissiveIntensity: 0.14,
-    roughness: 0.06,
-    metalness: 0.55,
+    color: 0x3b2f1c,
+    emissive: 0x3d2306,
+    emissiveIntensity: 0.12,
+    roughness: 0.04,
+    metalness: 0.35,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
+    clearcoatRoughness: 0.03,
     transparent: true,
-    opacity: 0.84
+    opacity: 0.38,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const b2LinerMat = new THREE.MeshStandardMaterial({
+    color: 0x0b0e14,
+    roughness: 0.94,
+    side: THREE.BackSide
   });
 
   // 2A. Continuous 19-Station Reflexed-Airfoil Flying Wing
@@ -848,22 +967,52 @@ function createCadB2Model() {
   b2Wing.receiveShadow = true;
   body.add(b2Wing);
 
-  // 2B. Faceted 4-Pane Gold-Iridium Stealth Canopy + Live 3D Stealth Flight Deck (Peak y = 2.30 m -> Height = 5.18 m exact!)
-  const canopyGroup = new THREE.Group();
-  canopyGroup.position.set(0, 1.72, -6.20);
-  [
-    { x: -0.90, z:  0.22, w: 0.82, h: 0.50, ry:  0.58, rx: 0.56 },
-    { x: -0.35, z: -0.22, w: 0.76, h: 0.54, ry:  0.22, rx: 0.62 },
-    { x:  0.35, z: -0.22, w: 0.76, h: 0.54, ry: -0.22, rx: 0.62 },
-    { x:  0.90, z:  0.22, w: 0.82, h: 0.50, ry: -0.58, rx: 0.56 }
-  ].forEach((bp) => {
-    const pane = new THREE.Mesh(new THREE.BoxGeometry(bp.w, bp.h, 0.05), goldCanopyMat);
-    pane.position.set(bp.x, 0, bp.z);
-    pane.rotation.y = bp.ry;
-    pane.rotation.x = bp.rx;
-    canopyGroup.add(pane);
+  // 2B. Sculpted Flush-Cut Faceted 4-Pane Gold-Iridium Stealth Canopy + Real 3D Stealth Flight Deck!
+  // Peak (including 34 mm bezel strut) strictly at y = 2.30 m -> Height = 2.30 - (-2.88) = 5.18 m exact!
+  const b2CanopyStations = [
+    { z: -8.95, w: 0.18, hTop: 0.10, hBot: 0.06, cy: 1.04, expTop: 2.2, expBot: 2.0 },
+    { z: -7.55, w: 1.25, hTop: 0.42, hBot: 0.12, cy: 1.18, expTop: 2.4, expBot: 2.0 }, // Lower stealth sill!
+    { z: -6.70, w: 1.56, hTop: 0.84, hBot: 0.16, cy: 1.23, expTop: 2.6, expBot: 2.0 }, // Mid 4-pane windshield!
+    { z: -5.85, w: 1.72, hTop: 1.00, hBot: 0.16, cy: 1.25, expTop: 2.6, expBot: 2.0 }, // Canopy crown peak y=2.25 + strut = 2.29 m exact!
+    { z: -3.80, w: 1.62, hTop: 0.86, hBot: 0.14, cy: 1.18, expTop: 2.4, expBot: 2.0 },
+    { z: -1.60, w: 1.18, hTop: 0.34, hBot: 0.10, cy: 0.96, expTop: 2.1, expBot: 2.0 }
+  ];
+  const b2WindowCutout = (zMid, uMid) => {
+    return zMid > -7.54 && zMid < -5.86 && uMid > 0.34 && uMid < 0.66;
+  };
+
+  // Opaque RAM stealth canopy fairing WITH real 4-pane windshield aperture cut open!
+  const b2Fairing = new THREE.Mesh(buildLoftedFuselage(b2CanopyStations, 32, b2WindowCutout, false, 0), ramMat);
+  b2Fairing.castShadow = true;
+  b2Fairing.receiveShadow = true;
+  body.add(b2Fairing);
+
+  const b2Liner = new THREE.Mesh(buildLoftedFuselage(b2CanopyStations, 32, b2WindowCutout, false, -0.045), b2LinerMat);
+  body.add(b2Liner);
+
+  // Flush recessed gold-iridium stealth glazing (shows dark stealth flight deck & glowing glass screens inside!)
+  const b2Glass = new THREE.Mesh(buildLoftedFuselage(b2CanopyStations, 32, b2WindowCutout, true, -0.012), goldCanopyMat);
+  b2Glass.renderOrder = 3;
+  body.add(b2Glass);
+
+  // Faceted Radar-Absorbent Titanium Stealth Window Frame & 4-Pane Mullions
+  const b2FrameGroup = new THREE.Group();
+  const sampleB2Ring = (z, uA, uB, n = 10) => {
+    const pts = [];
+    for (let i = 0; i <= n; i++) pts.push(evalFuselagePoint(b2CanopyStations, z, THREE.MathUtils.lerp(uA, uB, i / n), 0.008));
+    return pts;
+  };
+  const sampleB2Mer = (u, zA, zB, n = 5) => {
+    const pts = [];
+    for (let i = 0; i <= n; i++) pts.push(evalFuselagePoint(b2CanopyStations, THREE.MathUtils.lerp(zA, zB, i / n), u, 0.008));
+    return pts;
+  };
+  b2FrameGroup.add(buildSurfaceStrut(sampleB2Ring(-7.55, 0.34, 0.66, 12), 0.036, darkRamMat));
+  b2FrameGroup.add(buildSurfaceStrut(sampleB2Ring(-5.85, 0.34, 0.66, 12), 0.036, darkRamMat));
+  [0.34, 0.42, 0.50, 0.58, 0.66].forEach((uP) => {
+    b2FrameGroup.add(buildSurfaceStrut(sampleB2Mer(uP, -7.55, -5.85, 5), uP === 0.50 ? 0.040 : 0.032, darkRamMat));
   });
-  body.add(canopyGroup);
+  body.add(b2FrameGroup);
 
   const cockpit = buildVirtualCockpit3D('b2');
   body.add(cockpit.group);
@@ -918,20 +1067,20 @@ function createCadB2Model() {
   beaverTail.pivot.position.set(0, 0.24, 5.95);
   body.add(elevonL.pivot, elevonR.pivot, beaverTail.pivot);
 
-  // Wingtip Clamshell Split Drag-Rudders (hinged strictly at LE! Top opens UP [rx<0], Bot opens DOWN [rx>0]!)
-  const dragLTop = createHingedSurface(3.6, 0.10, 0.88, darkRamMat);
-  dragLTop.pivot.position.set(-22.2, 0.12, 8.70);
-  dragLTop.pivot.rotation.y = 0.56;
-  const dragLBot = createHingedSurface(3.6, 0.10, 0.88, darkRamMat);
-  dragLBot.pivot.position.set(-22.2, -0.06, 8.70);
-  dragLBot.pivot.rotation.y = 0.56;
+  // Wingtip Clamshell Split Drag-Rudders (aligned cleanly along 27° trailing-edge sweep, exact 21.03 m length!)
+  const dragLTop = createHingedSurface(3.6, 0.10, 0.90, darkRamMat);
+  dragLTop.pivot.position.set(-22.2, 0.12, 8.88);
+  dragLTop.pivot.rotation.y = 0.47;
+  const dragLBot = createHingedSurface(3.6, 0.10, 0.90, darkRamMat);
+  dragLBot.pivot.position.set(-22.2, -0.06, 8.88);
+  dragLBot.pivot.rotation.y = 0.47;
 
-  const dragRTop = createHingedSurface(3.6, 0.10, 0.88, darkRamMat);
-  dragRTop.pivot.position.set(22.2, 0.12, 8.70);
-  dragRTop.pivot.rotation.y = -0.56;
-  const dragRBot = createHingedSurface(3.6, 0.10, 0.88, darkRamMat);
-  dragRBot.pivot.position.set(22.2, -0.06, 8.70);
-  dragRBot.pivot.rotation.y = -0.56;
+  const dragRTop = createHingedSurface(3.6, 0.10, 0.90, darkRamMat);
+  dragRTop.pivot.position.set(22.2, 0.12, 8.88);
+  dragRTop.pivot.rotation.y = -0.47;
+  const dragRBot = createHingedSurface(3.6, 0.10, 0.90, darkRamMat);
+  dragRBot.pivot.position.set(22.2, -0.06, 8.88);
+  dragRBot.pivot.rotation.y = -0.47;
   body.add(dragLTop.pivot, dragLBot.pivot, dragRTop.pivot, dragRBot.pivot);
 
   // 2E. Heavy 4-Wheel Main Bogie Gear + Twin Nose Gear (bottomY = -2.88 m exact -> Height = 5.18 m!)

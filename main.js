@@ -217,14 +217,154 @@ function closeDossierModal() {
   }
 }
 
+let activePortfolioSlide = 0;
+let manualPortfolioSlideLock = false;
+
+function setPortfolioBgSlide(idx) {
+  activePortfolioSlide = idx;
+  document.querySelectorAll('.ed-bg-slide').forEach((s) => {
+    s.classList.toggle('active', Number(s.dataset.slide) === idx);
+  });
+  document.querySelectorAll('.ed-bg-dot').forEach((d) => {
+    d.classList.toggle('active', Number(d.dataset.bgIdx) === idx);
+  });
+}
+
+document.querySelectorAll('.ed-bg-dot').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    manualPortfolioSlideLock = true;
+    setPortfolioBgSlide(Number(btn.dataset.bgIdx));
+  });
+});
+
+// Smoothly crossfade across all 3 Starship photographs + highlight active left-aligned resume nav link on scroll!
+els.staticPortfolio?.addEventListener('scroll', () => {
+  const sp = els.staticPortfolio;
+  if (!manualPortfolioSlideLock) {
+    const maxScroll = Math.max(1, sp.scrollHeight - sp.clientHeight);
+    const ratio = sp.scrollTop / maxScroll;
+    const idx = ratio < 0.30 ? 0 : ratio < 0.70 ? 1 : 2;
+    if (idx !== activePortfolioSlide) setPortfolioBgSlide(idx);
+  }
+  // Highlight current section in the top left resume ribbon
+  const sections = ['sec-about', 'sec-experience', 'sec-projects', 'sec-education', 'sec-skills'];
+  let activeId = 'sec-about';
+  for (const id of sections) {
+    const sec = document.getElementById(id);
+    if (sec && sec.getBoundingClientRect().top <= 140) activeId = id;
+  }
+  document.querySelectorAll('.ed-nav a').forEach((a) => {
+    a.classList.toggle('active', a.getAttribute('href') === `#${activeId}`);
+  });
+}, { passive: true });
+
+// =========================================================================
+// INTERACTIVE VECTOR FIGURE MAGNIFIER LIGHTBOX (CLICK ANY FIG. 01–03 TO ZOOM!)
+// =========================================================================
+const figLightbox = document.getElementById('figure-lightbox');
+const figLbNum = document.getElementById('fig-lb-num');
+const figLbTitle = document.getElementById('fig-lb-title');
+const figLbStage = document.getElementById('fig-lb-stage');
+const figLbCanvas = document.getElementById('fig-lb-canvas');
+const figZoomPct = document.getElementById('fig-zoom-pct');
+let figScale = 1.35;
+let figPanX = 0;
+let figPanY = 0;
+let figDragging = false;
+let figDragStartX = 0;
+let figDragStartY = 0;
+
+function applyFigTransform() {
+  if (!figLbCanvas) return;
+  figLbCanvas.style.transform = `translate(${figPanX}px, ${figPanY}px) scale(${figScale})`;
+  if (figZoomPct) figZoomPct.textContent = `${Math.round(figScale * 100)}%`;
+}
+
+function openFigureLightbox(figEl) {
+  if (!figLightbox || !figEl) return;
+  const svg = figEl.querySelector('svg');
+  if (!svg) return;
+  const numText = figEl.querySelector('.ed-fig-num')?.textContent || 'FIG';
+  const titleText = figEl.querySelector('.ed-fig-title')?.textContent || 'Engineering Figure';
+  if (figLbNum) figLbNum.textContent = numText;
+  if (figLbTitle) figLbTitle.textContent = titleText;
+  figLbCanvas.innerHTML = '';
+  figLbCanvas.appendChild(svg.cloneNode(true));
+  figScale = 1.35;
+  figPanX = 0;
+  figPanY = 0;
+  applyFigTransform();
+  figLightbox.classList.remove('hidden');
+}
+
+function closeFigureLightbox() {
+  figLightbox?.classList.add('hidden');
+}
+
+// Event delegation handles magnifiable figures in BOTH Standard Portfolio AND In-Flight Dossier Modal!
+document.addEventListener('click', (e) => {
+  const fig = e.target.closest('.ed-figure-zoomable');
+  if (fig) {
+    openFigureLightbox(fig);
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && figLightbox && !figLightbox.classList.contains('hidden')) {
+    closeFigureLightbox();
+  } else if (e.key === 'Enter' && document.activeElement?.classList.contains('ed-figure-zoomable')) {
+    openFigureLightbox(document.activeElement);
+  }
+});
+
+document.getElementById('fig-lb-close')?.addEventListener('click', closeFigureLightbox);
+figLightbox?.addEventListener('click', (e) => {
+  if (e.target === figLightbox) closeFigureLightbox();
+});
+document.getElementById('fig-zoom-in')?.addEventListener('click', () => {
+  figScale = Math.min(3.5, figScale + 0.25);
+  applyFigTransform();
+});
+document.getElementById('fig-zoom-out')?.addEventListener('click', () => {
+  figScale = Math.max(0.75, figScale - 0.25);
+  applyFigTransform();
+});
+document.getElementById('fig-zoom-reset')?.addEventListener('click', () => {
+  figScale = 1.35;
+  figPanX = 0;
+  figPanY = 0;
+  applyFigTransform();
+});
+figLbStage?.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  figScale = THREE.MathUtils.clamp(figScale - e.deltaY * 0.0015, 0.75, 3.5);
+  applyFigTransform();
+}, { passive: false });
+figLbStage?.addEventListener('mousedown', (e) => {
+  figDragging = true;
+  figDragStartX = e.clientX - figPanX;
+  figDragStartY = e.clientY - figPanY;
+});
+window.addEventListener('mousemove', (e) => {
+  if (!figDragging) return;
+  figPanX = e.clientX - figDragStartX;
+  figPanY = e.clientY - figDragStartY;
+  applyFigTransform();
+});
+window.addEventListener('mouseup', () => { figDragging = false; });
+
 function openStandardPortfolio() {
   els.staticPortfolio.classList.remove('hidden');
   els.staticPortfolio.scrollTop = 0;
+  manualPortfolioSlideLock = false;
+  setPortfolioBgSlide(0);
   inputManager.setEnabled(false);
+  // Immediately silence all 3D simulator audio & GPWS speech when entering Standard Portfolio!
+  spatialAudio.setExternalMute(true);
 }
 
 function closeStandardPortfolio() {
   els.staticPortfolio.classList.add('hidden');
+  spatialAudio.setExternalMute(false);
   if (gameStarted) inputManager.setEnabled(true);
 }
 
@@ -651,7 +791,7 @@ let simClock = 0;
 let lastFrameMs = performance.now();
 
 function stepPhysics(dt) {
-  if (!gameStarted || modalOpen || crashTimer > 0) return;
+  if (!gameStarted || modalOpen || crashTimer > 0 || !els.staticPortfolio.classList.contains('hidden')) return;
 
   const pilotInput = inputManager.sample(fdm.throttle, dt);
   // If user applies strong manual stick input while AP is active, smoothly disengage AP like a real airliner!

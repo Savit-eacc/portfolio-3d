@@ -37,10 +37,14 @@ const CAPSTONE_BENCHMARK_CHARTS = `
 
   <div class="ed-charts-grid">
     <!-- FIGURE 1: Edge Inference Latency (Tufte / Aerospace Technical Publication Style) -->
-    <figure class="ed-figure">
+    <figure class="ed-figure ed-figure-zoomable" tabindex="0" title="Click to magnify figure">
       <figcaption class="ed-fig-cap">
         <span class="ed-fig-num">FIG. 01</span>
         <span class="ed-fig-title">Edge AI Inference Latency on Jetson Orin Nano (Lower is Better)</span>
+        <span class="ed-fig-zoom-cue" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/></svg>
+          <span>Magnify</span>
+        </span>
       </figcaption>
       <svg viewBox="0 0 460 184" class="ed-svg-chart" role="img" aria-label="Edge AI Inference Latency Benchmark">
         <line x1="146" y1="26" x2="146" y2="148" stroke="#334155" stroke-width="1"/>
@@ -78,10 +82,14 @@ const CAPSTONE_BENCHMARK_CHARTS = `
     </figure>
 
     <!-- FIGURE 2: Multi-Scenario Detection & Lock Rates -->
-    <figure class="ed-figure">
+    <figure class="ed-figure ed-figure-zoomable" tabindex="0" title="Click to magnify figure">
       <figcaption class="ed-fig-cap">
         <span class="ed-fig-num">FIG. 02</span>
         <span class="ed-fig-title">Perception Accuracy Across 3,695 Real-World Frames (%)</span>
+        <span class="ed-fig-zoom-cue" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/></svg>
+          <span>Magnify</span>
+        </span>
       </figcaption>
       <svg viewBox="0 0 460 184" class="ed-svg-chart" role="img" aria-label="Wildfire Vision Benchmark Scores">
         <line x1="158" y1="18" x2="158" y2="154" stroke="#334155" stroke-width="1"/>
@@ -115,10 +123,14 @@ const CAPSTONE_BENCHMARK_CHARTS = `
     </figure>
 
     <!-- FIGURE 3: Propulsion & Mission Margins vs Spec -->
-    <figure class="ed-figure ed-figure-wide">
+    <figure class="ed-figure ed-figure-wide ed-figure-zoomable" tabindex="0" title="Click to magnify figure">
       <figcaption class="ed-fig-cap">
         <span class="ed-fig-num">FIG. 03</span>
         <span class="ed-fig-title">UAS Propulsion Sizing &amp; Airworthiness Compliance Margin vs. Baseline Spec</span>
+        <span class="ed-fig-zoom-cue" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/></svg>
+          <span>Magnify</span>
+        </span>
       </figcaption>
       <svg viewBox="0 0 720 112" class="ed-svg-chart" role="img" aria-label="UAS Propulsion and Mission Sizing Margins">
         <g transform="translate(8, 10)">

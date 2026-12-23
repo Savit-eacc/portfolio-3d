@@ -262,7 +262,7 @@ export const AIRCRAFT_SPECS = {
 
     // Camera Anchors (Body Frame)
     cameras: {
-      cockpitEye: [-0.46, 1.24, -15.15], // Captain left seat eye point!
+      cockpitEye: [-0.44, 1.38, -14.78], // Captain left seat eye point looking cleanly out real curved glazing!
       cockpitLookOffset: [0, -0.06, -40],
       chaseOffset: [0, 9.5, 44],
       wingViewPos: [-2.15, 0.72, -4.6], // Over-wing window looking aft at PW1500G & winglet!
@@ -524,7 +524,7 @@ export const AIRCRAFT_SPECS = {
     },
 
     cameras: {
-      cockpitEye: [-0.42, 1.72, -5.85],
+      cockpitEye: [-0.42, 1.72, -5.52],
       cockpitLookOffset: [0, -0.05, -40],
       chaseOffset: [0, 10.5, 50],
       wingViewPos: [-4.8, 1.45, -2.5],

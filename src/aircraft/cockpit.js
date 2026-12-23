@@ -10,14 +10,14 @@ export function buildVirtualCockpit3D(aircraftId = 'a220') {
   const isB2 = aircraftId === 'b2';
   const group = new THREE.Group();
 
-  // Position cleanly inside the aircraft nose flight deck
+  // Position cleanly inside the aircraft nose flight deck directly behind the real cut-out windshield!
   if (isB2) {
-    group.position.set(0, 1.48, -5.85);
+    group.position.set(0, 1.56, -5.65);
   } else {
-    group.position.set(0, 1.05, -15.15);
+    group.position.set(0, 1.24, -14.95);
   }
 
-  const width = isB2 ? 2.25 : 2.55;
+  const width = isB2 ? 2.15 : 2.48;
   const dashMat = new THREE.MeshStandardMaterial({
     color: isB2 ? 0x11151d : 0x1b2330,
     roughness: 0.88,
@@ -34,9 +34,31 @@ export function buildVirtualCockpit3D(aircraftId = 'a220') {
     metalness: 0.85
   });
   const seatMat = new THREE.MeshStandardMaterial({
-    color: 0x1e2530,
-    roughness: 0.92
+    color: 0x232b38,
+    roughness: 0.90
   });
+  const cushionMat = new THREE.MeshStandardMaterial({
+    color: isB2 ? 0x2a303a : 0x384457,
+    roughness: 0.95
+  });
+
+  // Sealed Dark Flight-Deck Floor & Aft Cockpit Bulkhead Door (sized strictly inside nose/canopy height!)
+  const floorDeck = new THREE.Mesh(new THREE.BoxGeometry(width * 1.04, 0.08, 2.2), dashMat);
+  floorDeck.position.set(0, -0.78, -0.10);
+  group.add(floorDeck);
+
+  const bulkH = isB2 ? 0.94 : 1.28;
+  const rearBulkhead = new THREE.Mesh(new THREE.BoxGeometry(width * 1.06, bulkH, 0.12), dashMat);
+  rearBulkhead.position.set(0, -0.26, 0.88);
+  group.add(rearBulkhead);
+
+  // Subtle ambient instrument bounce light inside the real cockpit so seats & screens glow softly through windows!
+  const cabinGlow = new THREE.Mesh(
+    new THREE.BoxGeometry(width * 0.72, 0.03, 0.08),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+  );
+  cabinGlow.position.set(0, -0.25, -0.74);
+  group.add(cabinGlow);
 
   // Live CanvasTextures for 3D PFD (left & right) and 3D MFD / ECAM (center)
   const pfdCanvas = document.createElement('canvas');
@@ -107,31 +129,30 @@ export function buildVirtualCockpit3D(aircraftId = 'a220') {
   });
   group.add(throttlePivot);
 
-  // Dual Pilot Seat Backs & Headrests (visible through windshield externally!)
-  [-0.46, 0.46].forEach((sx) => {
-    const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.56, 0.10), seatMat);
-    seatBack.position.set(sx, -0.26, 0.26);
-    const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.09), seatMat);
-    headrest.position.set(sx, 0.12, 0.26);
-    group.add(seatBack, headrest);
+  // Dual Sculpted Pilot Seats + Headrests + Sidestick Controllers (clearly visible through real cockpit glazing!)
+  [-0.44, 0.44].forEach((sx) => {
+    const seatBase = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.46), cushionMat);
+    seatBase.position.set(sx, -0.52, 0.06);
+    const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.62, 0.11), seatMat);
+    seatBack.position.set(sx, -0.22, 0.26);
+    seatBack.rotation.x = -0.10;
+    const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.48, 0.05), cushionMat);
+    cushion.position.set(sx, -0.22, 0.20);
+    cushion.rotation.x = -0.10;
+    const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.19, 0.10), cushionMat);
+    headrest.position.set(sx, 0.16, 0.29);
+    // Side console & Airbus sidestick
+    const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.95), dashMat);
+    consoleBox.position.set(sx + Math.sign(sx) * 0.46, -0.54, -0.25);
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.18, 8), frameMat);
+    stick.position.set(sx + Math.sign(sx) * 0.42, -0.32, -0.32);
+    group.add(seatBase, seatBack, cushion, headrest, consoleBox, stick);
   });
 
-  // Structural Windshield Pillars + Overhead Panel Brow
-  const centerPost = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.78, 0.06), frameMat);
-  centerPost.position.set(0, 0.14, -0.96);
-  centerPost.rotation.x = -0.44;
-  group.add(centerPost);
-
-  [-width * 0.44, width * 0.44].forEach((px) => {
-    const sidePost = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.78, 0.06), frameMat);
-    sidePost.position.set(px, 0.14, -0.76);
-    sidePost.rotation.x = -0.38;
-    sidePost.rotation.y = px < 0 ? 0.36 : -0.36;
-    group.add(sidePost);
-  });
-
-  const overheadBrow = new THREE.Mesh(new THREE.BoxGeometry(width * 0.92, 0.12, 0.46), frameMat);
-  overheadBrow.position.set(0, 0.48, -0.58);
+  // Overhead Control Panel Brow with subtle backlit annunciator strip
+  const overheadBrow = new THREE.Mesh(new THREE.BoxGeometry(width * 0.78, 0.10, 0.56), frameMat);
+  overheadBrow.position.set(0, 0.48, -0.28);
+  overheadBrow.rotation.x = 0.18;
   group.add(overheadBrow);
 
   // Collimated Semi-Transparent Captain HUD Combiner Glass (Directly in front of Left Seat!)

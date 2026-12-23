@@ -74,9 +74,13 @@ for (const id of ['a220', 'b2']) {
   let meshCount = 0;
   let nanCount = 0;
   let triCount = 0;
+  let transparentGlassCount = 0;
   model.root.traverse((obj) => {
     if (obj.isMesh && obj.geometry) {
       meshCount++;
+      if (obj.material && obj.material.transparent && obj.material.opacity <= 0.45 && obj.material.clearcoat >= 0.9) {
+        transparentGlassCount++;
+      }
       const pos = obj.geometry.attributes.position;
       const nrm = obj.geometry.attributes.normal;
       for (let i = 0; i < pos.array.length; i++) {
@@ -91,6 +95,7 @@ for (const id of ['a220', 'b2']) {
     }
   });
   assert(nanCount === 0 && meshCount > 20, `Mesh integrity: ${meshCount} parts, ${Math.round(triCount)} triangles, ${nanCount} NaN values`);
+  assert(transparentGlassCount >= 1, `Real see-through curved/faceted cockpit glass glazing verified (${transparentGlassCount} mesh)`);
 
   // 3. 5-Camera Framing Audit (Top, Left, Front, 3/4, Cockpit)
   const camAngles = [

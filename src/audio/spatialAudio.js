@@ -13,6 +13,7 @@ export class SpatialAudioEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.externalMuted = false; // Auto-mutes when viewing Standard Portfolio without overwriting user toggle!
     this.initialized = false;
 
     this._lastFlaps = 0;
@@ -122,11 +123,34 @@ export class SpatialAudioEngine {
     }
   }
 
+  get isSilenced() {
+    return this.muted || this.externalMuted;
+  }
+
+  _syncMasterGain() {
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.isSilenced ? 0 : 0.42, this.ctx.currentTime, 0.03);
+    }
+    if (this.isSilenced && this._speechAvailable) {
+      try { window.speechSynthesis.cancel(); } catch {}
+    }
+  }
+
+  setExternalMute(flag) {
+    this.externalMuted = Boolean(flag);
+    this._syncMasterGain();
+    if (this.ctx) {
+      if (this.externalMuted && this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      } else if (!this.isSilenced && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    }
+  }
+
   toggleMute() {
     this.muted = !this.muted;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.42, this.ctx.currentTime, 0.05);
-    }
+    this._syncMasterGain();
     return !this.muted;
   }
 
@@ -134,7 +158,7 @@ export class SpatialAudioEngine {
    * Play crisp tire touchdown chirp + landing strut thump!
    */
   playTouchdown(sinkMps = 1.5) {
-    if (!this.initialized || this.muted || !this.ctx) return;
+    if (!this.initialized || this.isSilenced || !this.ctx) return;
     const now = this.ctx.currentTime;
     const vol = THREE.MathUtils.clamp(0.14 + sinkMps * 0.08, 0.12, 0.45);
 
@@ -167,7 +191,7 @@ export class SpatialAudioEngine {
    * Play Cockpit Master Chime (AP disconnect / Arrival / Warning)
    */
   playChime(freq = 880, dur = 0.18) {
-    if (!this.initialized || this.muted || !this.ctx) return;
+    if (!this.initialized || this.isSilenced || !this.ctx) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -184,7 +208,7 @@ export class SpatialAudioEngine {
    * Speak authentic cockpit GPWS / V-Speed callouts (500, 400, 300, 200, 100, 50, 40, 30, 20, 10, RETARD, V1, ROTATE)
    */
   triggerCallout(text) {
-    if (this.muted || !text) return;
+    if (this.isSilenced || !text) return;
     if (text === 'RETARD') this.playChime(520, 0.22);
     else if (text === 'V1' || text === 'ROTATE') this.playChime(740, 0.12);
 
@@ -203,8 +227,8 @@ export class SpatialAudioEngine {
   }
 
   update(dt, fdm, isInterior = false, distanceToCamM = 45) {
-    if (!this.initialized || !this.ctx) return;
-    if (this.ctx.state === 'suspended' && !this.muted) {
+    if (!this.initialized || !this.ctx || this.isSilenced) return;
+    if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
     const now = this.ctx.currentTime;

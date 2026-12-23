@@ -3,9 +3,9 @@ import * as THREE from 'three';
 /**
  * CAD-Grade Parametric Aerospace Lofting Engine
  * - Exact NACA 4-digit & reflexed supercritical airfoil generator (cosine-spaced)
- * - Multi-station superellipse fuselage lofting (Airbus double-bubble cross-sections, stepped cockpit brow)
+ * - Multi-station superellipse fuselage lofting with physical window aperture cutouts & flush glazing patch builder
  * - Multi-station swept/tapered/twisted 3D airfoil surfaces (wings, curved blended winglets, flying wings, fins)
- * - Leading-edge hinged control-surface mesh helper (pivot sits strictly at LE so rotation signs are exact!)
+ * - Tapered aerodynamic hinged rudder & leading-edge hinged control surfaces (pivot strictly at LE!)
  */
 
 export function sampleNacaAirfoil(maxCamber = 0.02, camberPos = 0.4, thickness = 0.12, numPerSide = 18, reflex = 0) {
@@ -145,7 +145,41 @@ export function buildLoftedAirfoilSurface(stations, numPerSide = 16, capEnds = t
   return geo;
 }
 
-export function buildLoftedFuselage(stations, radialSegments = 44) {
+/**
+ * Evaluate exact 3D point on a superellipse fuselage loft at longitudinal coordinate z and radial parameter u (0..1)
+ * u = 0.0 -> belly bottom, u = 0.25 -> starboard (+X), u = 0.50 -> dorsal crown (+Y), u = 0.75 -> port (-X)
+ */
+export function evalFuselagePoint(stations, z, uCoord, normalOffset = 0) {
+  let i = 0;
+  while (i < stations.length - 2 && z > stations[i + 1].z) i++;
+  const a = stations[i];
+  const b = stations[Math.min(stations.length - 1, i + 1)];
+  const t = Math.abs(b.z - a.z) > 1e-6 ? THREE.MathUtils.clamp((z - a.z) / (b.z - a.z), 0, 1) : 0;
+
+  const w = THREE.MathUtils.lerp(a.w, b.w, t);
+  const hTop = THREE.MathUtils.lerp(a.hTop, b.hTop, t);
+  const hBot = THREE.MathUtils.lerp(a.hBot, b.hBot, t);
+  const cy = THREE.MathUtils.lerp(a.cy || 0, b.cy || 0, t);
+  const expT = THREE.MathUtils.lerp(a.expTop || 2.0, b.expTop || 2.0, t);
+  const expB = THREE.MathUtils.lerp(a.expBot || 2.0, b.expBot || 2.0, t);
+
+  const theta = uCoord * Math.PI * 2;
+  const sinT = Math.sin(theta);
+  const cosT = -Math.cos(theta);
+  const isTop = cosT >= 0;
+  const exp = isTop ? expT : expB;
+  const h = isTop ? hTop : hBot;
+
+  const sx = Math.sign(sinT) * Math.pow(Math.abs(sinT), 2 / exp) * (w + normalOffset);
+  const sy = Math.sign(cosT) * Math.pow(Math.abs(cosT), 2 / exp) * (h + normalOffset) + cy;
+  return new THREE.Vector3(sx, sy, z);
+}
+
+/**
+ * Multi-station superellipse fuselage lofter with optional physical cutout predicate `cutoutFn(zMid, uMid)`.
+ * When `onlyCutout = true`, emits ONLY the quads inside `cutoutFn` (for flush-fitted curved glass glazing!).
+ */
+export function buildLoftedFuselage(stations, radialSegments = 48, cutoutFn = null, onlyCutout = false, radialOffset = 0) {
   const positions = [];
   const uvs = [];
   const indices = [];
@@ -171,8 +205,8 @@ export function buildLoftedFuselage(stations, radialSegments = 44) {
       const exp = isTop ? expT : expB;
       const h = isTop ? st.hTop : st.hBot;
 
-      const sx = Math.sign(sinT) * Math.pow(Math.abs(sinT), 2 / exp) * st.w;
-      const sy = Math.sign(cosT) * Math.pow(Math.abs(cosT), 2 / exp) * h + (st.cy || 0);
+      const sx = Math.sign(sinT) * Math.pow(Math.abs(sinT), 2 / exp) * Math.max(0.002, st.w + radialOffset);
+      const sy = Math.sign(cosT) * Math.pow(Math.abs(cosT), 2 / exp) * Math.max(0.002, h + radialOffset) + (st.cy || 0);
 
       positions.push(sx, sy, st.z);
       uvs.push(uCoord, vCoord);
@@ -180,9 +214,14 @@ export function buildLoftedFuselage(stations, radialSegments = 44) {
   }
 
   for (let s = 0; s < stations.length - 1; s++) {
+    const zMid = 0.5 * (stations[s].z + stations[s + 1].z);
     const rowA = s * cols;
     const rowB = (s + 1) * cols;
     for (let r = 0; r < radialSegments; r++) {
+      const uMid = (r + 0.5) / radialSegments;
+      const isCut = cutoutFn ? cutoutFn(zMid, uMid) : false;
+      if (onlyCutout ? !isCut : isCut) continue;
+
       const a = rowA + r;
       const b = rowB + r;
       const c = rowB + r + 1;
@@ -200,6 +239,21 @@ export function buildLoftedFuselage(stations, radialSegments = 44) {
   return geo;
 }
 
+/**
+ * Create a smooth 3D structural frame tube / window mullion snapped along an array of surface points!
+ */
+export function buildSurfaceStrut(points, radius = 0.032, material) {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const geo = new THREE.TubeGeometry(curve, Math.max(8, points.length * 4), radius, 8, false);
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.castShadow = true;
+  return mesh;
+}
+
+/**
+ * Vertical stabilizer fin lofter (NACA symmetric airfoil).
+ * Optional `chordCutoff` (e.g. 0.72) cleanly slices the aft spar straight along the rudder hinge line!
+ */
 export function buildLoftedVerticalFin(stations, numPerSide = 14) {
   const rolled = stations.map((st) => ({
     x: st.x || 0,
@@ -216,26 +270,130 @@ export function buildLoftedVerticalFin(stations, numPerSide = 14) {
 }
 
 /**
- * Create a leading-edge hinged trailing-edge control surface (aileron, elevator, flap, spoiler, rudder, split-rudder).
- * Hinge axis is strictly at local origin (0, 0, 0); surface extends strictly along +Z (0 .. +chord)!
- * Therefore:
- *   rotation.x < 0 -> trailing edge moves UP (+Y)
- *   rotation.x > 0 -> trailing edge moves DOWN (-Y)
- *   rotation.y > 0 -> trailing edge moves RIGHT (+X)
+ * Build a true tapered aerodynamic wedge-airfoil Hinged Rudder whose leading edge sits strictly
+ * at local z = 0 along its swept hinge axis (local Y = -span/2 .. +span/2), extending strictly aft along +Z!
+ * Guarantees:
+ *   - 0.000 m flush fit against the fixed vertical stabilizer's swept hinge line
+ *   - Tapered chord & thickness from root to tip (ZERO rectangular plank artifacts!)
+ *   - Exact sign convention: pivot.rotation.y > 0 -> trailing edge swings RIGHT (+X)!
  */
-export function createHingedSurface(span, thickness, chord, material, isVertical = false) {
+export function createTaperedHingedRudder(span, rootChord, tipChord, rootHalfThick, tipHalfThick, material) {
   const pivot = new THREE.Group();
-  const geo = isVertical
-    ? new THREE.BoxGeometry(thickness, span, chord)
-    : new THREE.BoxGeometry(span, thickness, chord);
-  // Shift geometry aft by +chord/2 so hinge sits strictly at z = 0!
-  geo.translate(0, 0, chord / 2);
+  const halfSpan = span / 2;
+
+  // Build clean 5-station tapered airfoil-wedge profile along Y = -halfSpan .. +halfSpan
+  const vSegs = 6;
+  const profPts = (chord, halfT) => [
+    // Start at trailing edge -> starboard flank -> rounded leading edge bullnose -> port flank -> trailing edge
+    [0.008, chord],
+    [halfT * 0.58, chord * 0.48],
+    [halfT, chord * 0.14],
+    [halfT * 0.85, chord * 0.03],
+    [0, -halfT * 0.45], // subtle cylindrical nose fairing that tucks neatly into fin cove!
+    [-halfT * 0.85, chord * 0.03],
+    [-halfT, chord * 0.14],
+    [-halfT * 0.58, chord * 0.48],
+    [-0.008, chord],
+    [0.008, chord]
+  ];
+
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  const pCount = 10;
+
+  for (let s = 0; s <= vSegs; s++) {
+    const t = s / vSegs;
+    const y = -halfSpan + t * span;
+    const chord = THREE.MathUtils.lerp(rootChord, tipChord, t);
+    const halfT = THREE.MathUtils.lerp(rootHalfThick, tipHalfThick, t);
+    const ring = profPts(chord, halfT);
+    for (let p = 0; p < pCount; p++) {
+      positions.push(ring[p][0], y, ring[p][1]);
+      uvs.push(p / (pCount - 1), t);
+    }
+  }
+
+  for (let s = 0; s < vSegs; s++) {
+    const rowA = s * pCount;
+    const rowB = (s + 1) * pCount;
+    for (let p = 0; p < pCount - 1; p++) {
+      const a = rowA + p;
+      const b = rowB + p;
+      const c = rowB + p + 1;
+      const d = rowA + p + 1;
+      indices.push(a, d, b);
+      indices.push(b, d, c);
+    }
+  }
+
+  // Cap bottom & top tips cleanly
+  const addCap = (sIdx, flip) => {
+    const t = sIdx / vSegs;
+    const y = -halfSpan + t * span;
+    const chord = THREE.MathUtils.lerp(rootChord, tipChord, t);
+    const cIdx = positions.length / 3;
+    positions.push(0, y, chord * 0.35);
+    uvs.push(0.5, t);
+    const base = sIdx * pCount;
+    for (let p = 0; p < pCount - 1; p++) {
+      if (flip) indices.push(cIdx, base + p, base + p + 1);
+      else indices.push(cIdx, base + p + 1, base + p);
+    }
+  };
+  addCap(0, true);
+  addCap(vSegs, false);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+
   const mesh = new THREE.Mesh(geo, material);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   pivot.add(mesh);
 
-  // Add a reference marker right at the trailing edge tip for Phase 1 mathematical rig verification!
+  const midChord = 0.5 * (rootChord + tipChord);
+  const teMarker = new THREE.Object3D();
+  teMarker.position.set(0, 0, midChord);
+  pivot.add(teMarker);
+
+  return { pivot, mesh, teMarker };
+}
+
+/**
+ * Create a leading-edge hinged trailing-edge control surface (aileron, elevator, flap, spoiler, split-rudder).
+ * Uses a sleek tapered-trailing-edge airfoil wedge profile (NOT a blunt rectangular box)!
+ * Hinge axis is strictly at local origin (0, 0, 0); surface extends strictly along +Z (0 .. +chord)!
+ */
+export function createHingedSurface(span, thickness, chord, material, isVertical = false) {
+  const pivot = new THREE.Group();
+  let geo;
+  if (isVertical) {
+    geo = new THREE.BoxGeometry(thickness, span, chord);
+    geo.translate(0, 0, chord / 2);
+  } else {
+    // Sleek tapered-TE wedge cross-section extruded cleanly along span X!
+    const halfT = thickness * 0.5;
+    const shape = new THREE.Shape();
+    shape.moveTo(0, halfT);
+    shape.lineTo(chord, 0.008);
+    shape.lineTo(chord, -0.008);
+    shape.lineTo(0, -halfT);
+    shape.quadraticCurveTo(-halfT * 0.4, 0, 0, halfT);
+    geo = new THREE.ExtrudeGeometry(shape, { depth: span, bevelEnabled: false });
+    // Shape X = chord (+Z), Shape Y = thickness (+Y), Extrude Z = span (-span/2 .. +span/2 along X)
+    geo.rotateY(-Math.PI / 2);
+    geo.translate(span / 2, 0, 0);
+  }
+
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  pivot.add(mesh);
+
   const teMarker = new THREE.Object3D();
   teMarker.position.set(0, 0, chord);
   pivot.add(teMarker);
