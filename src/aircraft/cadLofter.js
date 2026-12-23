@@ -1,28 +1,21 @@
 import * as THREE from 'three';
 
 /**
- * CAD-Grade Parametric Aerospace Geometry Engine
- * - Exact NACA 4-digit & supercritical-cambered airfoil coordinate solver
- * - Multi-station superellipse fuselage lofting (double-bubble airliners, stepped cockpit nose)
- * - Multi-station swept/tapered/twisted 3D airfoil lofting (wings, blended winglets, flying wings, fins)
- * - Exact smooth vertex normals and arc-length UV mapping
+ * CAD-Grade Parametric Aerospace Lofting Engine
+ * - Exact NACA 4-digit & reflexed supercritical airfoil generator (cosine-spaced)
+ * - Multi-station superellipse fuselage lofting (Airbus double-bubble cross-sections, stepped cockpit brow)
+ * - Multi-station swept/tapered/twisted 3D airfoil surfaces (wings, curved blended winglets, flying wings, fins)
+ * - Leading-edge hinged control-surface mesh helper (pivot sits strictly at LE so rotation signs are exact!)
  */
 
-/**
- * Compute exact NACA 4-digit airfoil contour (closed loop from trailing edge -> upper -> LE -> lower -> TE).
- * Returns array of { x (0..1 chord from LE), y (thickness/camber fraction) }.
- * Optional reflex > 0 creates authentic flying-wing reflexed trailing edge camber (for B-2 Spirit!).
- */
 export function sampleNacaAirfoil(maxCamber = 0.02, camberPos = 0.4, thickness = 0.12, numPerSide = 18, reflex = 0) {
   const upper = [];
   const lower = [];
 
   for (let i = 0; i <= numPerSide; i++) {
-    // Cosine spacing clusters points smoothly around leading & trailing edges
     const beta = (i / numPerSide) * Math.PI;
     const x = 0.5 * (1 - Math.cos(beta));
 
-    // Exact NACA thickness distribution (closed trailing edge constant -0.1036)
     const yt =
       5 *
       thickness *
@@ -32,7 +25,6 @@ export function sampleNacaAirfoil(maxCamber = 0.02, camberPos = 0.4, thickness =
         0.2843 * x * x * x -
         0.1036 * x * x * x * x);
 
-    // Mean camber line + optional flying-wing reflex near trailing edge
     let yc = 0;
     let dycDx = 0;
     if (maxCamber > 0 && camberPos > 0 && camberPos < 1) {
@@ -52,35 +44,16 @@ export function sampleNacaAirfoil(maxCamber = 0.02, camberPos = 0.4, thickness =
     }
 
     const theta = Math.atan(dycDx);
-    const xu = x - yt * Math.sin(theta);
-    const yu = yc + yt * Math.cos(theta);
-    const xl = x + yt * Math.sin(theta);
-    const yl = yc - yt * Math.cos(theta);
-
-    upper.push({ x: xu, y: yu });
-    lower.push({ x: xl, y: yl });
+    upper.push({ x: x - yt * Math.sin(theta), y: yc + yt * Math.cos(theta) });
+    lower.push({ x: x + yt * Math.sin(theta), y: yc - yt * Math.cos(theta) });
   }
 
-  // Build closed CCW loop: TE(upper) -> LE -> TE(lower)
   const loop = [];
   for (let i = upper.length - 1; i >= 0; i--) loop.push(upper[i]);
   for (let i = 1; i < lower.length; i++) loop.push(lower[i]);
   return loop;
 }
 
-/**
- * Loft a multi-station 3D airfoil surface (wings, flying wings, curved blended winglets, stabilizers, vertical fins).
- * Each station: {
- *   x, y, z,          // leading edge 3D position (meters; -Z is forward, +Z is aft)
- *   chord,            // local chord length (m)
- *   thickness,        // t/c ratio (e.g. 0.13 at root -> 0.08 at tip)
- *   camber,           // max camber (e.g. 0.022)
- *   camberPos,        // e.g. 0.40
- *   reflex,           // optional flying-wing reflex
- *   twistDeg,         // geometric twist (washout negative = leading edge down)
- *   rollRad           // local spanwise roll angle (0 for horizontal wing, +PI/2 for upward right winglet!)
- * }
- */
 export function buildLoftedAirfoilSurface(stations, numPerSide = 16, capEnds = true) {
   const rings = [];
   const profileCount = numPerSide * 2 + 1;
@@ -104,19 +77,14 @@ export function buildLoftedAirfoilSurface(stations, numPerSide = 16, capEnds = t
 
     const ring = [];
     for (let p = 0; p < prof.length; p++) {
-      // Airfoil local: chord runs along +Z (LE=0, TE=+chord), thickness along +Y
       const cz = prof[p].x * st.chord;
       const cy = prof[p].y * st.chord;
-
-      // Apply washout twist around quarter-chord
       const czPivot = cz - 0.25 * st.chord;
       const tz = czPivot * cosT + cy * sinT + 0.25 * st.chord;
       const ty = -czPivot * sinT + cy * cosT;
 
-      // Apply local roll angle (enables seamless curved blended winglets!)
       const rx = -ty * sinR;
       const ry = ty * cosR;
-
       ring.push(new THREE.Vector3(st.x + rx, st.y + ry, st.z + tz));
     }
     rings.push(ring);
@@ -149,7 +117,6 @@ export function buildLoftedAirfoilSurface(stations, numPerSide = 16, capEnds = t
     }
   }
 
-  // Close root & tip endcaps cleanly
   if (capEnds && rings.length >= 2) {
     const addCap = (ringIdx, reverse) => {
       const ring = rings[ringIdx];
@@ -178,23 +145,7 @@ export function buildLoftedAirfoilSurface(stations, numPerSide = 16, capEnds = t
   return geo;
 }
 
-/**
- * Loft a CAD-grade multi-station 3D Fuselage with asymmetric top/bottom superellipse cross-sections
- * (Authentic Airbus A220 double-bubble cross-section, sloped cockpit brow, swept tailcone, belly canoe!).
- * Each station: {
- *   z,          // longitudinal position (-Z nose .. +Z tail)
- *   w,          // half-width (m)
- *   hTop,       // upper radius above cy (m)
- *   hBot,       // lower radius below cy (m)
- *   cy,         // vertical centerline offset (m)
- *   expTop,     // superellipse exponent top (2 = ellipse, 2.3 = subtly squared crown)
- *   expBot      // superellipse exponent bottom (2.4 = flattened cargo belly)
- * }
- * UV mapping:
- *   U = 0.00 bottom -> 0.25 right flank (+X) -> 0.50 top crown (+Y) -> 0.75 left flank (-X) -> 1.00 bottom
- *   V = 0.00 nose tip -> 1.00 tailcone tip
- */
-export function buildLoftedFuselage(stations, radialSegments = 40) {
+export function buildLoftedFuselage(stations, radialSegments = 44) {
   const positions = [];
   const uvs = [];
   const indices = [];
@@ -212,10 +163,9 @@ export function buildLoftedFuselage(stations, radialSegments = 40) {
 
     for (let r = 0; r <= radialSegments; r++) {
       const uCoord = r / radialSegments;
-      // theta = 0 -> bottom (0, -hBot), PI/2 -> right (+w, 0), PI -> top (0, +hTop), 3PI/2 -> left (-w, 0)
       const theta = uCoord * Math.PI * 2;
       const sinT = Math.sin(theta);
-      const cosT = -Math.cos(theta); // -1 at bottom, +1 at top
+      const cosT = -Math.cos(theta);
 
       const isTop = cosT >= 0;
       const exp = isTop ? expT : expB;
@@ -237,7 +187,6 @@ export function buildLoftedFuselage(stations, radialSegments = 40) {
       const b = rowB + r;
       const c = rowB + r + 1;
       const d = rowA + r + 1;
-      // Outward winding for +Z progression with CCW angle from bottom->right->top->left
       indices.push(a, d, b);
       indices.push(b, d, c);
     }
@@ -251,11 +200,7 @@ export function buildLoftedFuselage(stations, radialSegments = 40) {
   return geo;
 }
 
-/**
- * Build a swept symmetric NACA Vertical Tail Fin (extruded along +Y height with sweep & taper)
- */
 export function buildLoftedVerticalFin(stations, numPerSide = 14) {
-  // Reuse airfoil lofting rotated cleanly by rollRad = +PI/2 so airfoil thickness lies along X and span runs along +Y!
   const rolled = stations.map((st) => ({
     x: st.x || 0,
     y: st.y,
@@ -268,4 +213,32 @@ export function buildLoftedVerticalFin(stations, numPerSide = 14) {
     rollRad: Math.PI / 2
   }));
   return buildLoftedAirfoilSurface(rolled, numPerSide, true);
+}
+
+/**
+ * Create a leading-edge hinged trailing-edge control surface (aileron, elevator, flap, spoiler, rudder, split-rudder).
+ * Hinge axis is strictly at local origin (0, 0, 0); surface extends strictly along +Z (0 .. +chord)!
+ * Therefore:
+ *   rotation.x < 0 -> trailing edge moves UP (+Y)
+ *   rotation.x > 0 -> trailing edge moves DOWN (-Y)
+ *   rotation.y > 0 -> trailing edge moves RIGHT (+X)
+ */
+export function createHingedSurface(span, thickness, chord, material, isVertical = false) {
+  const pivot = new THREE.Group();
+  const geo = isVertical
+    ? new THREE.BoxGeometry(thickness, span, chord)
+    : new THREE.BoxGeometry(span, thickness, chord);
+  // Shift geometry aft by +chord/2 so hinge sits strictly at z = 0!
+  geo.translate(0, 0, chord / 2);
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  pivot.add(mesh);
+
+  // Add a reference marker right at the trailing edge tip for Phase 1 mathematical rig verification!
+  const teMarker = new THREE.Object3D();
+  teMarker.position.set(0, 0, chord);
+  pivot.add(teMarker);
+
+  return { pivot, mesh, teMarker };
 }

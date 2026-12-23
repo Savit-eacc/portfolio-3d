@@ -1,0 +1,265 @@
+import * as THREE from 'three';
+
+/**
+ * Spatial Procedural Web Audio Flight Deck Engine
+ * - Dual-spool N1 turbofan fan whine + N2 core harmonic + jet exhaust roar
+ * - Interior Cockpit Muffled Low-Pass Filter vs Exterior 3D Open Sound (auto-switches with Camera Mode!)
+ * - Airflow / wind hiss scaling dynamically with IAS, gear deployment, and spoilers
+ * - Stall buffet + stall warning horn, overspeed clacker, flap/gear actuator servo hum
+ * - Touchdown tire chirp + runway asphalt rumble
+ * - GPWS & V-Speed Callouts (V1, Rotate, Positive Rate, 500..10, Retard)
+ */
+export class SpatialAudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.initialized = false;
+
+    this._lastFlaps = 0;
+    this._lastGear = 1;
+    this._clackerTimer = 0;
+    this._stallTimer = 0;
+    this._speechAvailable = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  }
+
+  init() {
+    if (this.initialized || typeof window === 'undefined') return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+
+    try {
+      this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.muted ? 0 : 0.42;
+      this.masterGain.connect(this.ctx.destination);
+
+      // Exterior-to-Interior Acoustic Cabin Filter (muffles harsh highs inside Virtual Cockpit!)
+      this.cabinFilter = this.ctx.createBiquadFilter();
+      this.cabinFilter.type = 'lowpass';
+      this.cabinFilter.frequency.value = 14000;
+      this.cabinFilter.connect(this.masterGain);
+
+      // 1. N1 Fan Blade-Pass Whine (pure turbofan whine harmonic!)
+      this.fanOsc = this.ctx.createOscillator();
+      this.fanOsc.type = 'triangle';
+      this.fanOsc.frequency.value = 180;
+      this.fanGain = this.ctx.createGain();
+      this.fanGain.gain.value = 0.02;
+      this.fanOsc.connect(this.fanGain).connect(this.cabinFilter);
+      this.fanOsc.start();
+
+      // 2. N2 High-Pressure Core Harmonic
+      this.coreOsc = this.ctx.createOscillator();
+      this.coreOsc.type = 'sawtooth';
+      this.coreOsc.frequency.value = 95;
+      this.coreFilter = this.ctx.createBiquadFilter();
+      this.coreFilter.type = 'bandpass';
+      this.coreFilter.frequency.value = 420;
+      this.coreFilter.Q.value = 2.2;
+      this.coreGain = this.ctx.createGain();
+      this.coreGain.gain.value = 0.02;
+      this.coreOsc.connect(this.coreFilter).connect(this.coreGain).connect(this.cabinFilter);
+      this.coreOsc.start();
+
+      // Shared white-noise buffer for jet exhaust roar, slipstream wind & runway rumble
+      const bufSize = this.ctx.sampleRate * 2;
+      const noiseBuf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+
+      // 3. Jet Exhaust Roar (low-pass filtered noise)
+      this.jetSrc = this.ctx.createBufferSource();
+      this.jetSrc.buffer = noiseBuf;
+      this.jetSrc.loop = true;
+      this.jetFilter = this.ctx.createBiquadFilter();
+      this.jetFilter.type = 'lowpass';
+      this.jetFilter.frequency.value = 280;
+      this.jetGain = this.ctx.createGain();
+      this.jetGain.gain.value = 0.01;
+      this.jetSrc.connect(this.jetFilter).connect(this.jetGain).connect(this.cabinFilter);
+      this.jetSrc.start();
+
+      // 4. Aerodynamic Slipstream / Wind Hiss (bandpass noise scaling with IAS + spoilers + gear!)
+      this.windSrc = this.ctx.createBufferSource();
+      this.windSrc.buffer = noiseBuf;
+      this.windSrc.loop = true;
+      this.windFilter = this.ctx.createBiquadFilter();
+      this.windFilter.type = 'bandpass';
+      this.windFilter.frequency.value = 900;
+      this.windFilter.Q.value = 0.9;
+      this.windGain = this.ctx.createGain();
+      this.windGain.gain.value = 0.0;
+      this.windSrc.connect(this.windFilter).connect(this.windGain).connect(this.cabinFilter);
+      this.windSrc.start();
+
+      // 5. Runway Rolling Rumble (sub-110 Hz noise when tires roll on tarmac!)
+      this.rumbleSrc = this.ctx.createBufferSource();
+      this.rumbleSrc.buffer = noiseBuf;
+      this.rumbleSrc.loop = true;
+      this.rumbleFilter = this.ctx.createBiquadFilter();
+      this.rumbleFilter.type = 'lowpass';
+      this.rumbleFilter.frequency.value = 88;
+      this.rumbleGain = this.ctx.createGain();
+      this.rumbleGain.gain.value = 0.0;
+      this.rumbleSrc.connect(this.rumbleFilter).connect(this.rumbleGain).connect(this.masterGain);
+      this.rumbleSrc.start();
+
+      // 6. Hydraulic Flap / Gear Actuator Motor Hum
+      this.actOsc = this.ctx.createOscillator();
+      this.actOsc.type = 'sawtooth';
+      this.actOsc.frequency.value = 148;
+      this.actFilter = this.ctx.createBiquadFilter();
+      this.actFilter.type = 'bandpass';
+      this.actFilter.frequency.value = 240;
+      this.actGain = this.ctx.createGain();
+      this.actGain.gain.value = 0.0;
+      this.actOsc.connect(this.actFilter).connect(this.actGain).connect(this.masterGain);
+      this.actOsc.start();
+
+      this.initialized = true;
+    } catch {
+      this.initialized = false;
+    }
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.42, this.ctx.currentTime, 0.05);
+    }
+    return !this.muted;
+  }
+
+  /**
+   * Play crisp tire touchdown chirp + landing strut thump!
+   */
+  playTouchdown(sinkMps = 1.5) {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const vol = THREE.MathUtils.clamp(0.14 + sinkMps * 0.08, 0.12, 0.45);
+
+    // Rubber tire screech chirp
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1450, now);
+    osc.frequency.exponentialRampToValueAtTime(720, now + 0.14);
+    g.gain.setValueAtTime(vol * 0.35, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(g).connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.19);
+
+    // Deep oleo strut thud
+    const thud = this.ctx.createOscillator();
+    const tg = this.ctx.createGain();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(92, now);
+    thud.frequency.exponentialRampToValueAtTime(34, now + 0.22);
+    tg.gain.setValueAtTime(vol * 0.9, now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    thud.connect(tg).connect(this.masterGain);
+    thud.start(now);
+    thud.stop(now + 0.26);
+  }
+
+  /**
+   * Play Cockpit Master Chime (AP disconnect / Arrival / Warning)
+   */
+  playChime(freq = 880, dur = 0.18) {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(g).connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+
+  /**
+   * Speak authentic cockpit GPWS / V-Speed callouts (500, 400, 300, 200, 100, 50, 40, 30, 20, 10, RETARD, V1, ROTATE)
+   */
+  triggerCallout(text) {
+    if (this.muted || !text) return;
+    if (text === 'RETARD') this.playChime(520, 0.22);
+    else if (text === 'V1' || text === 'ROTATE') this.playChime(740, 0.12);
+
+    if (this._speechAvailable) {
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text.toLowerCase().replace('retard', 'retard, retard'));
+        utter.rate = 1.18;
+        utter.pitch = 0.88;
+        utter.volume = 0.65;
+        window.speechSynthesis.speak(utter);
+      } catch {
+        // Ignore browser autoplay speech blocks silently
+      }
+    }
+  }
+
+  update(dt, fdm, isInterior = false, distanceToCamM = 45) {
+    if (!this.initialized || !this.ctx) return;
+    if (this.ctx.state === 'suspended' && !this.muted) {
+      this.ctx.resume().catch(() => {});
+    }
+    const now = this.ctx.currentTime;
+
+    // 1. Acoustic Interior/Exterior Spatialization + Distance Attenuation
+    const distAtten = isInterior ? 0.62 : THREE.MathUtils.clamp(45 / Math.max(20, distanceToCamM), 0.16, 1.15);
+    const cabinCutoff = isInterior ? 1150 : 12500;
+    this.cabinFilter.frequency.setTargetAtTime(cabinCutoff, now, 0.08);
+
+    // 2. Dual-Spool N1/N2 Turbofan Whine & Jet Exhaust Roar
+    const n1 = fdm.n1Pct / 100;
+    const n2 = fdm.n2Pct / 100;
+    const revBoost = fdm.propulsion.reverseActive ? 1.45 : 1.0;
+
+    const fanBase = fdm.spec.id === 'b2' ? 145 : 175;
+    this.fanOsc.frequency.setTargetAtTime(fanBase + n1 * 760, now, 0.06);
+    this.fanGain.gain.setTargetAtTime((0.015 + n1 * 0.11) * distAtten, now, 0.06);
+
+    this.coreOsc.frequency.setTargetAtTime(75 + n2 * 240, now, 0.06);
+    this.coreFilter.frequency.setTargetAtTime(220 + n2 * 1400, now, 0.08);
+    this.coreGain.gain.setTargetAtTime((0.01 + n1 * 0.075) * distAtten, now, 0.06);
+
+    this.jetFilter.frequency.setTargetAtTime(160 + n1 * 980 * revBoost, now, 0.08);
+    this.jetGain.gain.setTargetAtTime((0.015 + Math.pow(n1, 1.5) * 0.34 * revBoost) * distAtten, now, 0.07);
+
+    // 3. Airflow / Wind Hiss scaling with IAS + Spoilers + Landing Gear!
+    const iasNorm = THREE.MathUtils.clamp(fdm.iasKts / 320, 0, 1.3);
+    const dragNoise = 1.0 + fdm.spoilersDeploy * 0.85 + (!fdm.onGround ? fdm.gearDeploy * 0.45 : 0);
+    this.windFilter.frequency.setTargetAtTime(420 + iasNorm * 1850, now, 0.08);
+    this.windGain.gain.setTargetAtTime(Math.pow(iasNorm, 1.6) * 0.22 * dragNoise * (isInterior ? 0.72 : 1.0), now, 0.08);
+
+    // 4. Runway Tire Rumble
+    const rollAmp = fdm.onGround ? THREE.MathUtils.clamp(fdm.speedMps / 42, 0, 1) * (fdm.onRunway ? 0.24 : 0.46) : 0;
+    this.rumbleGain.gain.setTargetAtTime(rollAmp, now, 0.05);
+
+    // 5. Flap & Gear Hydraulic Actuator Motor Hum
+    const movingAct = Math.abs(fdm.flapsPos - this._lastFlaps) > 0.001 || Math.abs(fdm.gearDeploy - this._lastGear) > 0.001;
+    this._lastFlaps = fdm.flapsPos;
+    this._lastGear = fdm.gearDeploy;
+    this.actGain.gain.setTargetAtTime(movingAct ? 0.085 : 0.0, now, 0.06);
+
+    // 6. Stall Warning Horn & Overspeed Clacker
+    if (fdm.isStalling) {
+      this._stallTimer -= dt;
+      if (this._stallTimer <= 0) {
+        this._stallTimer = 0.28;
+        this.playChime(460, 0.16);
+      }
+    }
+    if (fdm.isOverspeed) {
+      this._clackerTimer -= dt;
+      if (this._clackerTimer <= 0) {
+        this._clackerTimer = 0.16;
+        this.playChime(1350, 0.04);
+      }
+    }
+  }
+}
