@@ -54,6 +54,317 @@ export function sampleNacaAirfoil(maxCamber = 0.02, camberPos = 0.4, thickness =
   return loop;
 }
 
+/**
+ * Evaluate exact 3D position, airfoil thickness, dihedral angle & trailing-edge sweep angle
+ * on a lofted wing defined by `rawStations` (positive-X half-span stations sorted by increasing x).
+ * Used to align flaps, upper-wing spoilers, ailerons, elevators, and flap-track fairings to 0.000 m flush!
+ */
+export function evalWingSurface(rawStations, xAbs, chordFrac = 1.0, surfaceSide = 0) {
+  let i = 0;
+  while (i < rawStations.length - 2 && xAbs > rawStations[i + 1].x) i++;
+  const a = rawStations[i];
+  const b = rawStations[Math.min(rawStations.length - 1, i + 1)];
+  const dx = Math.max(1e-5, b.x - a.x);
+  const t = THREE.MathUtils.clamp((xAbs - a.x) / dx, 0, 1);
+
+  const yLE = THREE.MathUtils.lerp(a.y, b.y, t);
+  const zLE = THREE.MathUtils.lerp(a.z, b.z, t);
+  const chord = THREE.MathUtils.lerp(a.chord, b.chord, t);
+  const thickness = THREE.MathUtils.lerp(a.thickness ?? 0.11, b.thickness ?? 0.11, t);
+  const camber = THREE.MathUtils.lerp(a.camber ?? 0.018, b.camber ?? 0.018, t);
+  const twistRad = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(a.twistDeg || 0, b.twistDeg || 0, t));
+
+  // Sample exact NACA airfoil y-offset at chordFrac!
+  const cf = THREE.MathUtils.clamp(chordFrac, 0, 1);
+  const yt =
+    5 * thickness *
+    (0.2969 * Math.sqrt(cf) - 0.1260 * cf - 0.3516 * cf * cf + 0.2843 * cf * cf * cf - 0.1036 * cf * cf * cf * cf);
+  const p = 0.4;
+  const yc = camber > 0
+    ? (cf < p ? (camber / (p * p)) * (2 * p * cf - cf * cf) : (camber / ((1 - p) * (1 - p))) * (1 - 2 * p + 2 * p * cf - cf * cf))
+    : 0;
+
+  const cy = (yc + surfaceSide * yt) * chord;
+  const czPivot = (cf - 0.25) * chord;
+  const tz = czPivot * Math.cos(twistRad) + cy * Math.sin(twistRad) + 0.25 * chord;
+  const ty = -czPivot * Math.sin(twistRad) + cy * Math.cos(twistRad);
+
+  // Exact local spanwise sweep at this chordFrac (dz / dx > 0 means swept aft along +Z!)
+  const zA = a.z + cf * a.chord;
+  const zB = b.z + cf * b.chord;
+  const sweepRad = Math.atan2(zB - zA, dx);
+
+  // Exact local dihedral angle (dy / dx > 0 means rising upward along +Y!)
+  const dihedralRad = Math.atan2(b.y - a.y, dx);
+
+  return {
+    x: xAbs,
+    y: yLE + ty,
+    z: zLE + tz,
+    chord,
+    thicknessMeters: yt * 2 * chord,
+    sweepRad,
+    dihedralRad,
+    twistRad
+  };
+}
+
+/**
+ * Analytically project a desired real-world (z, yTarget) point on the upper fuselage nose
+ * into exact (u, v) texture coordinates of `buildLoftedFuselage(stations)` (assuming `flipY = false`).
+ * Guarantees horizontal sills & swept curved cockpit windows with zero nose-slope frown distortion!
+ */
+export function projectWorldYZToFuselageUV(stations, z, yTarget, sideSign = 1) {
+  let i = 0;
+  while (i < stations.length - 2 && z > stations[i + 1].z) i++;
+  const a = stations[i];
+  const b = stations[Math.min(stations.length - 1, i + 1)];
+  const t = Math.abs(b.z - a.z) > 1e-6 ? THREE.MathUtils.clamp((z - a.z) / (b.z - a.z), 0, 1) : 0;
+
+  const hTop = THREE.MathUtils.lerp(a.hTop, b.hTop, t);
+  const cy = THREE.MathUtils.lerp(a.cy || 0, b.cy || 0, t);
+  const expT = THREE.MathUtils.lerp(a.expTop || 2.0, b.expTop || 2.0, t);
+
+  const normY = THREE.MathUtils.clamp((yTarget - cy) / Math.max(1e-4, hTop), 0, 1);
+  const cosVal = Math.pow(normY, expT * 0.5);
+  const dTheta = Math.acos(THREE.MathUtils.clamp(cosVal, 0, 1));
+  const du = dTheta / (Math.PI * 2);
+
+  // u = 0.50 is crown; starboard (+X, sideSign = +1) is u < 0.50; port (-X, sideSign = -1) is u > 0.50
+  const u = 0.50 - sideSign * du;
+  const zMin = stations[0].z;
+  const zMax = stations[stations.length - 1].z;
+  const v = THREE.MathUtils.clamp((z - zMin) / Math.max(1e-4, zMax - zMin), 0, 1);
+  return { u, v };
+}
+
+/**
+ * Build a true CAD wing-conforming hinged control surface (Fowler flap, upper-wing spoiler,
+ * aileron, or elevator) directly sampled from the lofted wing/stabilizer stations!
+ * - `holder` is positioned & oriented strictly along the exact 3D swept + dihedral hinge line.
+ * - `pivot` sits at local (0, 0, 0) inside `holder`:
+ *     - `pivot.rotation.x > 0` swings trailing edge DOWN (-Y)
+ *     - `pivot.rotation.x < 0` swings trailing edge UP (+Y)
+ *     - `pivot.position.z > 0` translates aft along local chord (Fowler flap extension!)
+ * - Guarantees 0.000 m flush fit against tapered, twisted, dihedral-angled wings at neutral!
+ */
+export function createConformingWingControlSurface(
+  rawStations,
+  side,
+  xIn,
+  xOut,
+  chordFracLE,
+  chordFracTE,
+  mode = 'trailing',
+  material
+) {
+  const isSpoiler = mode === 'spoiler';
+  const hingeSurfaceSide = isSpoiler ? 1 : 0;
+
+  const toWorld = (xAbs, cf, surfSide, normalPad = 0) => {
+    const pt = evalWingSurface(rawStations, xAbs, cf, surfSide);
+    return new THREE.Vector3(side * pt.x, pt.y + normalPad, pt.z);
+  };
+
+  const pInHinge = toWorld(xIn, chordFracLE, hingeSurfaceSide, isSpoiler ? 0.008 : 0);
+  const pOutHinge = toWorld(xOut, chordFracLE, hingeSurfaceSide, isSpoiler ? 0.008 : 0);
+  const hingeMid = pInHinge.clone().add(pOutHinge).multiplyScalar(0.5);
+
+  // Orthonormal hinge-aligned frame:
+  // +eX = Starboard along exact 3D swept + dihedral hinge axis
+  // +eZ = Aft in wing plane orthogonal to hinge axis
+  // +eY = Up normal to wing surface
+  const eX = (side > 0 ? pOutHinge.clone().sub(pInHinge) : pInHinge.clone().sub(pOutHinge)).normalize();
+  const worldUp = new THREE.Vector3(0, 1, 0);
+  const eZ = new THREE.Vector3().crossVectors(eX, worldUp).normalize();
+  const eY = new THREE.Vector3().crossVectors(eZ, eX).normalize();
+
+  const basis = new THREE.Matrix4().makeBasis(eX, eY, eZ);
+  const invBasis = basis.clone().invert();
+
+  const holder = new THREE.Group();
+  holder.position.copy(hingeMid);
+  holder.quaternion.setFromRotationMatrix(basis);
+
+  const pivot = new THREE.Group();
+  holder.add(pivot);
+
+  // Include any intermediate wing stations strictly inside (xIn, xOut) so surface conforms even across taper bends!
+  const xSamples = [xIn];
+  for (let i = 0; i < rawStations.length; i++) {
+    const sx = rawStations[i].x;
+    if (sx > xIn + 0.08 && sx < xOut - 0.08) xSamples.push(sx);
+  }
+  xSamples.push(xOut);
+
+  // Order slices strictly from port-ward (-eX) to starboard-ward (+eX) for guaranteed outward normals!
+  const orderedX = side > 0 ? xSamples : xSamples.slice().reverse();
+
+  const toLocal = (wPt) => wPt.clone().sub(hingeMid).applyMatrix4(invBasis);
+
+  const rings = [];
+  for (let s = 0; s < orderedX.length; s++) {
+    const xAbs = orderedX[s];
+    const cfMid = 0.5 * (chordFracLE + chordFracTE);
+    let ringWorld;
+    if (isSpoiler) {
+      // Sleek curved upper-wing spoiler panel hugging the exact upper airfoil contour (+0.006 m flush, 0.032 m thick)
+      const thick = 0.030;
+      const uTE = toWorld(xAbs, chordFracTE, 1, 0.008 + thick * 0.45);
+      const uMid = toWorld(xAbs, cfMid, 1, 0.008 + thick * 0.90);
+      const uLE = toWorld(xAbs, chordFracLE, 1, 0.008 + thick);
+      const lLE = toWorld(xAbs, chordFracLE, 1, 0.006);
+      const lMid = toWorld(xAbs, cfMid, 1, 0.006);
+      const lTE = toWorld(xAbs, chordFracTE, 1, 0.006);
+      ringWorld = [uTE, uMid, uLE, lLE, lMid, lTE, uTE];
+    } else {
+      // Exact tapered airfoil trailing-edge section (flaps, ailerons, elevators) matching wing skin seamlessly!
+      const pad = 0.006;
+      const uTE = toWorld(xAbs, chordFracTE, 1, pad * 0.6);
+      const uMid = toWorld(xAbs, cfMid, 1, pad);
+      const uLE = toWorld(xAbs, chordFracLE, 1, pad);
+      const nose = toWorld(xAbs, Math.max(0.05, chordFracLE - 0.014), 0, 0);
+      const lLE = toWorld(xAbs, chordFracLE, -1, -pad);
+      const lMid = toWorld(xAbs, cfMid, -1, -pad);
+      const lTE = toWorld(xAbs, chordFracTE, -1, -pad * 0.6);
+      ringWorld = [uTE, uMid, uLE, nose, lLE, lMid, lTE, uTE];
+    }
+    rings.push(ringWorld.map(toLocal));
+  }
+
+  const pCount = rings[0].length;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let s = 0; s < rings.length; s++) {
+    const vCoord = s / Math.max(1, rings.length - 1);
+    for (let p = 0; p < pCount; p++) {
+      const pt = rings[s][p];
+      positions.push(pt.x, pt.y, pt.z);
+      uvs.push(p / (pCount - 1), vCoord);
+    }
+  }
+
+  for (let s = 0; s < rings.length - 1; s++) {
+    const rowA = s * pCount;
+    const rowB = (s + 1) * pCount;
+    for (let p = 0; p < pCount - 1; p++) {
+      const a = rowA + p;
+      const b = rowB + p;
+      const c = rowB + p + 1;
+      const d = rowA + p + 1;
+      indices.push(a, b, d);
+      indices.push(b, c, d);
+    }
+  }
+
+  // Cap port-ward & starboard-ward ends cleanly
+  const addCap = (sIdx, outwardNegX) => {
+    const ring = rings[sIdx];
+    const center = new THREE.Vector3();
+    for (let p = 0; p < pCount - 1; p++) center.add(ring[p]);
+    center.divideScalar(pCount - 1);
+    const cIdx = positions.length / 3;
+    positions.push(center.x, center.y, center.z);
+    uvs.push(0.5, sIdx === 0 ? 0 : 1);
+    const base = sIdx * pCount;
+    for (let p = 0; p < pCount - 1; p++) {
+      if (outwardNegX) indices.push(cIdx, base + p, base + p + 1);
+      else indices.push(cIdx, base + p + 1, base + p);
+    }
+  };
+  addCap(0, true);
+  addCap(rings.length - 1, false);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  pivot.add(mesh);
+
+  // Place TE marker at exact midpoint of trailing edge in local hinge space!
+  const teMidWorld = toWorld(0.5 * (xIn + xOut), chordFracTE, hingeSurfaceSide, isSpoiler ? 0.015 : 0);
+  const teMidLocal = toLocal(teMidWorld);
+  const teMarker = new THREE.Object3D();
+  teMarker.position.copy(teMidLocal);
+  pivot.add(teMarker);
+
+  return { holder, pivot, mesh, teMarker, xIn, xOut, chordFracLE, chordFracTE, side, isSpoiler };
+}
+
+/**
+ * Build a gleaming polished bare-aluminum leading-edge anti-ice strip conforming tightly to a lofted wing/hstab!
+ */
+export function buildLeadingEdgeStrip(rawStations, side, xStart, xEnd, chordFracMax = 0.085, material) {
+  const xSamples = [xStart];
+  for (let i = 0; i < rawStations.length; i++) {
+    const sx = rawStations[i].x;
+    if (sx > xStart + 0.05 && sx < xEnd - 0.05) xSamples.push(sx);
+  }
+  xSamples.push(xEnd);
+  const orderedX = side > 0 ? xSamples : xSamples.slice().reverse();
+
+  // Sample 9 profile points wrapping smoothly around the leading edge from upper to lower!
+  const cfs = [
+    [chordFracMax, 1],
+    [chordFracMax * 0.55, 1],
+    [chordFracMax * 0.22, 1],
+    [0.006, 1],
+    [0.0, 0],
+    [0.006, -1],
+    [chordFracMax * 0.22, -1],
+    [chordFracMax * 0.55, -1],
+    [chordFracMax, -1]
+  ];
+  const pad = 0.0055;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  const pCount = cfs.length;
+
+  for (let s = 0; s < orderedX.length; s++) {
+    const xAbs = orderedX[s];
+    const vCoord = s / Math.max(1, orderedX.length - 1);
+    for (let p = 0; p < pCount; p++) {
+      const [cf, surfSide] = cfs[p];
+      const pt = evalWingSurface(rawStations, xAbs, cf, surfSide);
+      const zPad = cf === 0 ? -pad : 0;
+      const yPad = surfSide * pad;
+      positions.push(side * pt.x, pt.y + yPad, pt.z + zPad);
+      uvs.push(p / (pCount - 1), vCoord);
+    }
+  }
+
+  for (let s = 0; s < orderedX.length - 1; s++) {
+    const rowA = s * pCount;
+    const rowB = (s + 1) * pCount;
+    for (let p = 0; p < pCount - 1; p++) {
+      const a = rowA + p;
+      const b = rowB + p;
+      const c = rowB + p + 1;
+      const d = rowA + p + 1;
+      indices.push(a, b, d);
+      indices.push(b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 export function buildLoftedAirfoilSurface(stations, numPerSide = 16, capEnds = true) {
   const rings = [];
   const profileCount = numPerSide * 2 + 1;

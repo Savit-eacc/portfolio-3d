@@ -8,92 +8,139 @@ import {
 } from '../core/config.js';
 
 /**
- * Procedural high-resolution weathered asphalt runway texture with painted ICAO markings,
- * rubber touchdown skid marks, piano keys, aiming point bars, TDZ stripes & designator numbers!
+ * Procedural soft radial optical bloom-halo sprite texture for airport runway, PAPI & ALSF-2 strobes!
  */
-function createRunwayTexture(numA = '36', numB = '18') {
+function createLightHaloTexture() {
   if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 2048;
+  const s = 128;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  g.addColorStop(0.00, 'rgba(255, 255, 255, 1.0)');
+  g.addColorStop(0.18, 'rgba(255, 255, 255, 0.85)');
+  g.addColorStop(0.42, 'rgba(255, 255, 255, 0.28)');
+  g.addColorStop(0.74, 'rgba(255, 255, 255, 0.06)');
+  g.addColorStop(1.00, 'rgba(255, 255, 255, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * High-Resolution 1024x4096 Weathered Grooved Asphalt Runway PBR Texture Set (Albedo + Bump + Roughness)
+ * with realistic aggregate grain, transverse drainage grooves, glossy touchdown rubber skids & crisp ICAO markings!
+ */
+function createRunwayTextures(numA = '36', numB = '18') {
+  if (typeof document === 'undefined') return { map: null, bumpMap: null, roughnessMap: null };
+  const w = 1024;
+  const h = 4096;
+  const make = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const canvas = make();
   const ctx = canvas.getContext('2d');
+  const cRough = make();
+  const rCtx = cRough.getContext('2d');
 
-  ctx.fillStyle = '#262b33';
-  ctx.fillRect(0, 0, 512, 2048);
+  // Rich dark weathered asphalt base + matte aggregate roughness (~0.84 -> RGB 214)
+  ctx.fillStyle = '#242931';
+  ctx.fillRect(0, 0, w, h);
+  rCtx.fillStyle = '#d6d6d6';
+  rCtx.fillRect(0, 0, w, h);
 
-  for (let i = 0; i < 6500; i++) {
-    const x = (Math.sin(i * 12.9898) * 43758.5453) % 1;
-    const y = (Math.sin(i * 78.233) * 43758.5453) % 1;
-    const shade = 34 + (i % 16);
+  // Subtle weathered paving lanes & aggregate texture
+  for (let lane = 0; lane < 8; lane++) {
+    ctx.fillStyle = lane % 2 === 0 ? 'rgba(255, 255, 255, 0.018)' : 'rgba(0, 0, 0, 0.028)';
+    ctx.fillRect(lane * (w / 8), 0, w / 8, h);
+  }
+  for (let i = 0; i < 16000; i++) {
+    const x = Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1) * w;
+    const y = Math.abs((Math.sin(i * 78.233) * 43758.5453) % 1) * h;
+    const shade = 28 + (i % 20);
     ctx.fillStyle = `rgb(${shade}, ${shade + 3}, ${shade + 7})`;
-    ctx.fillRect(Math.abs(x) * 512, Math.abs(y) * 2048, 3, 4);
+    ctx.fillRect(x, y, 3 + (i % 3), 4 + (i % 4));
   }
 
-  // Dark tire skid rubber patina in both TDZs
+  // Fine transverse asphalt water-drainage grooves (real international runway detail!)
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+  for (let y = 0; y < h; y += 16) {
+    ctx.fillRect(48, y, w - 96, 2);
+  }
+
+  // Realistic striated dark tire touchdown rubber patina (authentic longitudinal tire tracks — zero mirror blob!)
   const drawRubber = (yCenter) => {
-    const g = ctx.createRadialGradient(256, yCenter, 12, 256, yCenter, 195);
-    g.addColorStop(0, 'rgba(10, 12, 16, 0.62)');
-    g.addColorStop(1, 'rgba(10, 12, 16, 0.0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(100, yCenter - 220, 312, 440);
+    for (let s = 0; s < 38; s++) {
+      const rx = w * 0.5 + ((Math.sin(s * 17.3) * 0.5) * 260);
+      const ry = yCenter + Math.cos(s * 9.1) * 180;
+      const rw = 8 + (s % 12);
+      const rh = 140 + (s % 7) * 55;
+      ctx.fillStyle = `rgba(9, 11, 15, ${0.14 + (s % 4) * 0.05})`;
+      ctx.fillRect(rx - rw * 0.5, ry - rh * 0.5, rw, rh);
+      rCtx.fillStyle = 'rgba(182, 182, 182, 0.55)';
+      rCtx.fillRect(rx - rw * 0.5, ry - rh * 0.5, rw, rh);
+    }
   };
-  drawRubber(1680);
-  drawRubber(368);
+  drawRubber(3360);
+  drawRubber(736);
 
   // Side edge stripes
-  ctx.fillStyle = '#e2e8f0';
-  ctx.fillRect(22, 24, 10, 2000);
-  ctx.fillRect(480, 24, 10, 2000);
+  ctx.fillStyle = '#e5ebf2';
+  ctx.fillRect(44, 48, 20, 4000);
+  ctx.fillRect(960, 48, 20, 4000);
 
   // Piano-key threshold markings at both ends
   const drawThreshold = (yStart) => {
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = '#f3f6fa';
     for (let k = 0; k < 4; k++) {
-      ctx.fillRect(54 + k * 34, yStart, 20, 92);
-      ctx.fillRect(512 - 74 - k * 34, yStart, 20, 92);
+      ctx.fillRect(108 + k * 68, yStart, 40, 184);
+      ctx.fillRect(w - 148 - k * 68, yStart, 40, 184);
     }
   };
-  drawThreshold(48);
-  drawThreshold(1908);
+  drawThreshold(96);
+  drawThreshold(3816);
 
   // Painted ICAO runway numbers
   ctx.save();
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = numA.length > 2 ? 'bold 62px "Inter", "Arial", sans-serif' : 'bold 74px "Inter", "Arial", sans-serif';
+  ctx.fillStyle = '#f3f6fa';
+  ctx.font = numA.length > 2 ? 'bold 124px "Inter", "Arial", sans-serif' : 'bold 148px "Inter", "Arial", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(numA, 256, 1825);
-  ctx.translate(256, 222);
+  ctx.fillText(numA, 512, 3650);
+  ctx.translate(512, 444);
   ctx.rotate(Math.PI);
   ctx.fillText(numB, 0, 0);
   ctx.restore();
 
   // Aiming point solid white bars
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(110, 1595, 42, 128);
-  ctx.fillRect(360, 1595, 42, 128);
-  ctx.fillRect(110, 325, 42, 128);
-  ctx.fillRect(360, 325, 42, 128);
+  ctx.fillStyle = '#f3f6fa';
+  ctx.fillRect(220, 3190, 84, 256);
+  ctx.fillRect(720, 3190, 84, 256);
+  ctx.fillRect(220, 650, 84, 256);
+  ctx.fillRect(720, 650, 84, 256);
 
   // Touchdown zone paired bars
   for (let t = 0; t < 3; t++) {
-    const yyB = 1435 - t * 115;
-    ctx.fillRect(126, yyB, 16, 62); ctx.fillRect(150, yyB, 16, 62);
-    ctx.fillRect(346, yyB, 16, 62); ctx.fillRect(370, yyB, 16, 62);
-    const yyT = 550 + t * 115;
-    ctx.fillRect(126, yyT, 16, 62); ctx.fillRect(150, yyT, 16, 62);
-    ctx.fillRect(346, yyT, 16, 62); ctx.fillRect(370, yyT, 16, 62);
+    const yyB = 2870 - t * 230;
+    ctx.fillRect(252, yyB, 32, 124); ctx.fillRect(300, yyB, 32, 124);
+    ctx.fillRect(692, yyB, 32, 124); ctx.fillRect(740, yyB, 32, 124);
+    const yyT = 1100 + t * 230;
+    ctx.fillRect(252, yyT, 32, 124); ctx.fillRect(300, yyT, 32, 124);
+    ctx.fillRect(692, yyT, 32, 124); ctx.fillRect(740, yyT, 32, 124);
   }
 
   // Centerline white dashes
-  for (let y = 310; y <= 1710; y += 92) {
-    ctx.fillRect(250, y, 12, 48);
+  for (let y = 620; y <= 3420; y += 184) {
+    ctx.fillRect(500, y, 24, 96);
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 16;
-  return tex;
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 16;
+  const roughnessMap = new THREE.CanvasTexture(cRough);
+  roughnessMap.anisotropy = 8;
+  return { map, roughnessMap };
 }
 
 function createHangar3D(width, height, depth, accentHex) {
@@ -196,8 +243,13 @@ function createAirportLandmark(ap) {
  * Helper to add a complete lighted runway strip at local offset `offsetX` inside an airport group
  */
 function addRunwayStrip(group, offsetX, numA, numB, sharedMats) {
-  const rwTex = createRunwayTexture(numA, numB);
-  const rwMat = new THREE.MeshStandardMaterial({ map: rwTex, roughness: 0.84, metalness: 0.06 });
+  const { map: rwTex, roughnessMap: rwRough } = createRunwayTextures(numA, numB);
+  const rwMat = new THREE.MeshStandardMaterial({
+    map: rwTex,
+    roughnessMap: rwRough,
+    roughness: 1.0,
+    metalness: 0.08
+  });
   const rwMesh = new THREE.Mesh(new THREE.BoxGeometry(RUNWAY_WIDTH, 1.2, RUNWAY_LENGTH), rwMat);
   rwMesh.position.set(offsetX, -0.52, 0);
   rwMesh.receiveShadow = true;
@@ -208,31 +260,59 @@ function addRunwayStrip(group, offsetX, numA, numB, sharedMats) {
   shoulder.receiveShadow = true;
   group.add(shoulder);
 
-  // Runway White Edge Lights
+  const addHalo = (x, y, z, colorHex, scale = 4.2, opacity = 0.58) => {
+    if (!sharedMats.haloTex) return null;
+    const spMat = new THREE.SpriteMaterial({
+      map: sharedMats.haloTex,
+      color: colorHex,
+      transparent: true,
+      opacity,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const sp = new THREE.Sprite(spMat);
+    sp.position.set(x, y, z);
+    sp.scale.setScalar(scale);
+    group.add(sp);
+    return sp;
+  };
+
+  // Runway White Edge Lights + Crisp Optical Halos
   const numEdgePairs = 24;
   const edgeMesh = new THREE.InstancedMesh(sharedMats.bulbGeo, sharedMats.edgeWhiteMat, numEdgePairs * 2);
   const dummy = new THREE.Object3D();
   let eIdx = 0;
   for (let i = 0; i < numEdgePairs; i++) {
     const lz = -RUNWAY_HALF_LEN + 45 + (i / (numEdgePairs - 1)) * (RUNWAY_LENGTH - 90);
-    dummy.position.set(offsetX - RUNWAY_HALF_WID - 2.2, 0.9, lz); dummy.updateMatrix(); edgeMesh.setMatrixAt(eIdx++, dummy.matrix);
-    dummy.position.set(offsetX + RUNWAY_HALF_WID + 2.2, 0.9, lz); dummy.updateMatrix(); edgeMesh.setMatrixAt(eIdx++, dummy.matrix);
+    const lxL = offsetX - RUNWAY_HALF_WID - 2.2;
+    const lxR = offsetX + RUNWAY_HALF_WID + 2.2;
+    dummy.position.set(lxL, 0.9, lz); dummy.updateMatrix(); edgeMesh.setMatrixAt(eIdx++, dummy.matrix);
+    dummy.position.set(lxR, 0.9, lz); dummy.updateMatrix(); edgeMesh.setMatrixAt(eIdx++, dummy.matrix);
+    if (i % 2 === 0) {
+      addHalo(lxL, 1.1, lz, 0xffe9b8, 3.4, 0.48);
+      addHalo(lxR, 1.1, lz, 0xffe9b8, 3.4, 0.48);
+    }
   }
   edgeMesh.instanceMatrix.needsUpdate = true;
   group.add(edgeMesh);
 
-  // Threshold Green (+Z) & Red End Lights (-Z)
+  // Threshold Green (+Z) & Red End Lights (-Z) with Crisp Halos
   for (let k = -3; k <= 3; k++) {
+    const lx = offsetX + k * 7.5;
     const gLight = new THREE.Mesh(sharedMats.bulbGeo, sharedMats.greenThreshMat);
-    gLight.position.set(offsetX + k * 7.5, 0.9, RUNWAY_HALF_LEN + 2);
+    gLight.position.set(lx, 0.9, RUNWAY_HALF_LEN + 2);
     group.add(gLight);
+    if (k % 2 === 0) addHalo(lx, 1.1, RUNWAY_HALF_LEN + 2, 0x22c55e, 4.0, 0.56);
+
     const rLight = new THREE.Mesh(sharedMats.bulbGeo, sharedMats.redEndMat);
-    rLight.position.set(offsetX + k * 7.5, 0.9, -RUNWAY_HALF_LEN - 2);
+    rLight.position.set(lx, 0.9, -RUNWAY_HALF_LEN - 2);
     group.add(rLight);
+    if (k % 2 === 0) addHalo(lx, 1.1, -RUNWAY_HALF_LEN - 2, 0xef4444, 4.0, 0.56);
   }
 
-  // 4-Box PAPI Glideslope Lights (Left side of Touchdown Zone!)
+  // 4-Box PAPI Glideslope Lights (Left side of Touchdown Zone!) with Live Color-Matched Halos!
   const papiLights = [];
+  const papiHalos = [];
   const papiZ = RUNWAY_HALF_LEN - 280;
   for (let p = 0; p < 4; p++) {
     const px = offsetX - RUNWAY_HALF_WID - 16 - p * 8.5;
@@ -244,8 +324,10 @@ function addRunwayStrip(group, offsetX, numA, numB, sharedMats) {
     lens.position.set(px, 1.4, papiZ + 1.5);
     group.add(lens);
     papiLights.push(lensMat);
+    const h = addHalo(px, 1.5, papiZ + 1.8, 0xffffff, 5.8, 0.65);
+    if (h) papiHalos.push(h.material);
   }
-  return papiLights;
+  return { papiLights, papiHalos };
 }
 
 /**
@@ -255,12 +337,15 @@ function addRunwayStrip(group, offsetX, numA, numB, sharedMats) {
 export function buildAirports(worldRoot) {
   const airportObjects = [];
   const beaconMaterials = [];
+  const apronFloodLights = [];
+  const haloTex = createLightHaloTexture();
 
   const sharedMats = {
-    apronMat: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.88, metalness: 0.05 }),
-    shoulderMat: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.95 }),
+    haloTex,
+    apronMat: new THREE.MeshStandardMaterial({ color: 0x3b4554, roughness: 0.86, metalness: 0.06 }),
+    shoulderMat: new THREE.MeshStandardMaterial({ color: 0x2a3442, roughness: 0.94 }),
     taxiYellowMat: new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
-    edgeWhiteMat: new THREE.MeshBasicMaterial({ color: 0xfffbeb }),
+    edgeWhiteMat: new THREE.MeshBasicMaterial({ color: 0xfff8dc }),
     taxiBlueMat: new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
     greenThreshMat: new THREE.MeshBasicMaterial({ color: 0x22c55e }),
     redEndMat: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
@@ -278,11 +363,22 @@ export function buildAirports(worldRoot) {
     // 1. Primary Runway (+ Dual Parallel Runway 36L/18R at CYMX International Base!)
     const mainNumA = ap.hasDualRunway ? `${ap.rwyNumA}R` : ap.rwyNumA;
     const mainNumB = ap.hasDualRunway ? `${ap.rwyNumB}L` : ap.rwyNumB;
-    const papiLights = addRunwayStrip(group, 0, mainNumA, mainNumB, sharedMats);
+    const { papiLights, papiHalos } = addRunwayStrip(group, 0, mainNumA, mainNumB, sharedMats);
     let dualPapiLights = [];
+    let dualPapiHalos = [];
 
     if (ap.hasDualRunway) {
-      dualPapiLights = addRunwayStrip(group, -190, `${ap.rwyNumA}L`, `${ap.rwyNumB}R`, sharedMats);
+      const dualRes = addRunwayStrip(group, -190, `${ap.rwyNumA}L`, `${ap.rwyNumB}R`, sharedMats);
+      dualPapiLights = dualRes.papiLights;
+      dualPapiHalos = dualRes.papiHalos;
+
+      // Subtle Warm Airport Apron & Runway Threshold Floodlights at CYMX (illuminates aircraft softly at night!)
+      const floodA = new THREE.PointLight(0xffe8c4, 22, 260, 1.4);
+      floodA.position.set(58, 34, 655);
+      const floodB = new THREE.PointLight(0xdcebff, 18, 240, 1.4);
+      floodB.position.set(-58, 34, 655);
+      group.add(floodA, floodB);
+      apronFloodLights.push(floodA, floodB);
       // Cross-taxiway connectors linking parallel runways 36L & 36R with blue taxiway edge lights!
       [-650, 0, 650].forEach((cz) => {
         const cross = new THREE.Mesh(new THREE.BoxGeometry(190 - RUNWAY_WIDTH, 0.95, 28), sharedMats.apronMat);
@@ -456,7 +552,9 @@ export function buildAirports(worldRoot) {
       sockDroopPivot,
       approachStrobes,
       papiLights,
+      papiHalos,
       dualPapiLights,
+      dualPapiHalos,
       gateAccentMat
     });
   });
@@ -477,11 +575,13 @@ export function buildAirports(worldRoot) {
   skywayGroup.visible = false;
   worldRoot.add(skywayGroup);
 
-  const updatePapiBank = (lights, glideDeg) => {
+  const updatePapiBank = (lights, halos, glideDeg) => {
     // FAA/ICAO 3.0° PAPI thresholds: 2.50°, 2.83°, 3.17°, 3.50° (on 3.0° -> 2 WHITE, 2 RED!)
     const thresholds = [2.5, 2.83, 3.17, 3.5];
     for (let p = 0; p < 4; p++) {
-      lights[p].color.setHex(glideDeg >= thresholds[p] ? 0xffffff : 0xff2233);
+      const hex = glideDeg >= thresholds[p] ? 0xffffff : 0xff2233;
+      lights[p].color.setHex(hex);
+      if (halos && halos[p]) halos[p].color.setHex(hex);
     }
   };
 
@@ -490,6 +590,7 @@ export function buildAirports(worldRoot) {
     skywayGroup,
     skywayHoops,
     beaconMaterials,
+    apronFloodLights,
     update(time, playerWorldPos, activeDestination, windWorld = null) {
       const rabbitIdx = 9 - (Math.floor(time * 12) % 10);
 
@@ -510,7 +611,7 @@ export function buildAirports(worldRoot) {
         // Running rabbit strobes chase inward toward threshold
         for (let s = 0; s < obj.approachStrobes.length; s++) {
           const isLit = s === rabbitIdx;
-          obj.approachStrobes[s].scale.setScalar(isLit ? 1.65 : 0.45);
+          obj.approachStrobes[s].scale.setScalar(isLit ? 1.85 : 0.45);
           obj.approachStrobes[s].material.color.setHex(isLit ? 0xffffff : 0x64748b);
         }
 
@@ -524,9 +625,9 @@ export function buildAirports(worldRoot) {
         const altAbove = Math.max(0, playerWorldPos.y - ap.elevation);
         const glideDeg = THREE.MathUtils.radToDeg(Math.atan2(altAbove, distToPapi));
 
-        updatePapiBank(obj.papiLights, glideDeg);
+        updatePapiBank(obj.papiLights, obj.papiHalos, glideDeg);
         if (obj.dualPapiLights.length === 4) {
-          updatePapiBank(obj.dualPapiLights, glideDeg);
+          updatePapiBank(obj.dualPapiLights, obj.dualPapiHalos, glideDeg);
         }
       }
 

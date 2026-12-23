@@ -63,7 +63,13 @@ console.log('===================================================================
   assert(water.uniforms.uSunDir && water.material.isShaderMaterial, `Fresnel GLSL Water ShaderMaterial initialized`);
   assert(clouds.uniforms.uCoverage && clouds.uniforms.uCloudBaseM && clouds.domeMat.isShaderMaterial, `Volumetric Raymarched Cloud Dome ShaderMaterial initialized`);
 
-  // Check Ephemeris across Noon (12.6h), Golden Hour (18.5h), and Night (0.5h)
+  // Check Default Opening Sunset State (must open at genuine Golden Sunset: sun elev 2°..8°, goldenFactor > 0.85!)
+  const defaultElev = sky.state.sunElevationDeg;
+  const defaultGold = sky.state.goldenFactor;
+  assert(defaultElev >= 2.0 && defaultElev <= 8.0 && defaultGold > 0.85,
+    `Default Opening Sunset verified: time=${sky.timeOfDayHours.toFixed(2)}h, sunElev=+${defaultElev.toFixed(2)}°, goldenFactor=${defaultGold.toFixed(2)}`);
+
+  // Check Ephemeris across Noon (12.6h), Golden Hour (18.5h), and Night (0.5h) + Night Aircraft Illumination!
   sky.setTimeOfDay(12.6);
   const noonElev = sky.state.sunElevationDeg;
   sky.setTimeOfDay(18.5);
@@ -73,6 +79,8 @@ console.log('===================================================================
   const starOp = sky.starfield.material.opacity;
   assert(noonElev > 60 && goldElev > 5 && goldElev < 26 && nightElev < -15 && starOp > 0.7,
     `Astronomical Ephemeris: Noon=${noonElev.toFixed(1)}°, Golden=${goldElev.toFixed(1)}°, Night=${nightElev.toFixed(1)}° (stars opacity=${starOp.toFixed(2)})`);
+  assert(sky.sunLight.intensity >= 0.85 && sky.hemiLight.intensity >= 0.50 && sky.fillLight.intensity >= 0.42,
+    `Night Visibility Lighting Active: moonKey=${sky.sunLight.intensity.toFixed(2)}, hemi=${sky.hemiLight.intensity.toFixed(2)}, rimFill=${sky.fillLight.intensity.toFixed(2)}`);
 
   // Check Weather Presets & Storm Rain/Lightning
   clouds.applyWeather(WEATHER_PRESETS.storm);

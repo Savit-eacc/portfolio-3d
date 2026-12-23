@@ -403,16 +403,16 @@ export function buildTerrainWorld(worldRoot) {
   }
   terrainGeo.computeVertexNormals();
 
-  // Slope-Aware & Elevation-Aware Biome PBR Vertex Coloring (steep cliffs expose granite rock!)
+  // Natural Desaturated Laurentian Satellite Biome PBR Vertex Coloring (steep cliffs expose granite rock!)
   const normAttr = terrainGeo.attributes.normal;
   const colors = new Float32Array(posAttr.count * 3);
   const cTmp = new THREE.Color();
-  const cSand = new THREE.Color(0xcab892);
-  const cMeadow = new THREE.Color(0x4a7d44);
-  const cForest = new THREE.Color(0x284e30);
-  const cAlpine = new THREE.Color(0x4c5d46);
-  const cRock = new THREE.Color(0x5b616b);
-  const cSnow = new THREE.Color(0xf0f5fb);
+  const cSand = new THREE.Color(0x9f927a);
+  const cMeadow = new THREE.Color(0x3f5234);
+  const cForest = new THREE.Color(0x1f3322);
+  const cAlpine = new THREE.Color(0x3c4536);
+  const cRock = new THREE.Color(0x4d535c);
+  const cSnow = new THREE.Color(0xe6edf6);
 
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i), h = posAttr.getY(i), z = posAttr.getZ(i);
@@ -441,15 +441,84 @@ export function buildTerrainWorld(worldRoot) {
   }
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-  const { map: terrDetailMap, bumpMap: terrBumpMap } = createTerrainDetailTextures();
+  // Multi-Scale World-Space Satellite Biome Detail + Alpine Rock Fractures + Drifting Cloud Shadows (ZERO tiling stripes!)
+  const terrainUniforms = {
+    uCloudShadowOffset: { value: new THREE.Vector2(0, 0) },
+    uCloudCoverage: { value: 0.42 }
+  };
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    map: terrDetailMap,
-    bumpMap: terrBumpMap,
-    bumpScale: 1.65,
     roughness: 0.94,
     metalness: 0.02
   });
+  terrainMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uCloudShadowOffset = terrainUniforms.uCloudShadowOffset;
+    shader.uniforms.uCloudCoverage = terrainUniforms.uCloudCoverage;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTerrWorld;\nvarying vec3 vTerrNorm;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTerrWorld = position;\nvTerrNorm = normal;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vTerrWorld;
+        varying vec3 vTerrNorm;
+        uniform vec2 uCloudShadowOffset;
+        uniform float uCloudCoverage;
+        float tHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float tNoise(vec2 p){
+          vec2 i = floor(p); vec2 f = fract(p);
+          vec2 u = f*f*(3.0 - 2.0*f);
+          return mix(mix(tHash(i), tHash(i+vec2(1.0,0.0)), u.x), mix(tHash(i+vec2(0.0,1.0)), tHash(i+vec2(1.0,1.0)), u.x), u.y);
+        }
+        float tFbm(vec2 p){
+          mat2 m = mat2(0.80, 0.60, -0.60, 0.80);
+          float v = tNoise(p) * 0.52;
+          p = m * p * 2.07 + vec2(11.7, 5.3);
+          v += tNoise(p) * 0.28;
+          p = m * p * 2.11 - vec2(4.1, 9.2);
+          v += tNoise(p) * 0.14;
+          p = m * p * 2.05 + vec2(2.8, 13.4);
+          v += tNoise(p) * 0.06;
+          return v;
+        }`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float macroN = tFbm(vTerrWorld.xz * 0.00075);
+        float mesoN  = tFbm(vTerrWorld.xz * 0.0058);
+        float microN = tNoise(vTerrWorld.xz * 0.048);
+        float slope = 1.0 - clamp(vTerrNorm.y, 0.0, 1.0);
+
+        // Organic lowland meadow, pine glade & subtle agricultural color variation (ZERO repetitive grid stripes!)
+        float lowlandMask = 1.0 - smoothstep(45.0, 150.0, vTerrWorld.y);
+        vec3 patchTint = mix(vec3(0.82, 0.87, 0.77), vec3(1.09, 1.03, 0.87), macroN);
+        diffuseColor.rgb *= mix(vec3(1.0), patchTint, lowlandMask * 0.72);
+
+        // Steep high-alpine granite cliff rock crags (strictly on steep cliffs > 130 m!)
+        float rockMask = smoothstep(0.16, 0.34, slope) * smoothstep(110.0, 210.0, vTerrWorld.y);
+        float crag = 0.82 + 0.34 * mesoN;
+        vec3 graniteCol = vec3(0.29, 0.31, 0.34) * crag;
+        diffuseColor.rgb = mix(diffuseColor.rgb, graniteCol, rockMask * 0.72);
+
+        // Fine organic grass/gravel/rock grain across every scale
+        diffuseColor.rgb *= (0.86 + 0.22 * mesoN + 0.08 * microN);
+
+        // Drifting volumetric cloud shadows projected naturally onto the terrain!
+        float cShadowN = tFbm((vTerrWorld.xz + uCloudShadowOffset) * 0.00024);
+        float cThresh = mix(0.76, 0.28, clamp(uCloudCoverage, 0.0, 1.0));
+        float cloudShade = smoothstep(cThresh, cThresh + 0.22, cShadowN) * clamp(uCloudCoverage * 0.85, 0.0, 0.62);
+        diffuseColor.rgb *= (1.0 - cloudShade * 0.38);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        float snowMask = smoothstep(385.0, 485.0, vTerrWorld.y);
+        float shoreMask = 1.0 - smoothstep(2.0, 8.5, vTerrWorld.y);
+        roughnessFactor = mix(roughnessFactor, 0.56, max(snowMask * 0.75, shoreMask * 0.45));`
+      );
+  };
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
   terrainMesh.receiveShadow = true;
   worldRoot.add(terrainMesh);
@@ -457,15 +526,16 @@ export function buildTerrainWorld(worldRoot) {
   // Scenic Lake St-Laurent Cable-Stayed Bridge
   worldRoot.add(createLakeBridge3D());
 
-  // Multi-Part 3D Urban Architecture (Glass Curtain-Wall Skyscrapers + Penthouses + Spires + Limestone Blocks)
+  // Multi-Part 3D Urban Architecture (Reflective Glass Curtain-Wall Skyscrapers + Penthouses + Spires + Limestone Blocks)
   const { map: skyMap, emissiveMap: skyEmMap } = createSkyscraperTextures();
   const skyMat = new THREE.MeshStandardMaterial({
     map: skyMap,
-    emissive: 0xffd596,
+    emissive: 0xffd188,
     emissiveMap: skyEmMap,
-    emissiveIntensity: 0.85,
-    roughness: 0.22,
-    metalness: 0.58
+    emissiveIntensity: 0.95,
+    roughness: 0.16,
+    metalness: 0.78,
+    envMapIntensity: 1.45
   });
 
   const { map: masMap, emissiveMap: masEmMap } = createMasonryTextures();
@@ -616,8 +686,8 @@ export function buildTerrainWorld(worldRoot) {
   const decCrowns = new THREE.InstancedMesh(createRealisticBroadleafCrownGeo(), foliageMat, numBroadleaf);
   decCrowns.receiveShadow = true;
 
-  const coniferPalette = [0x1c4728, 0x225630, 0x296336, 0x173c22, 0x2e6b3a, 0x355e36];
-  const broadleafPalette = [0x3c7538, 0x4a823f, 0x578038, 0xa84d14, 0xc2410c, 0xca8a04, 0x7c5d26];
+  const coniferPalette = [0x17311e, 0x1d3b24, 0x23442a, 0x142a1a, 0x28492c, 0x2d462e];
+  const broadleafPalette = [0x2e4c29, 0x39582f, 0x485f31, 0x6b3e1f, 0x7c431c, 0x876724, 0x544c29];
 
   let cIdx = 0, dIdx = 0, fAtt = 0;
   while ((cIdx < numConifers || dIdx < numBroadleaf) && fAtt < (numConifers + numBroadleaf) * 10) {
@@ -668,6 +738,7 @@ export function buildTerrainWorld(worldRoot) {
 
   return {
     terrainMesh,
+    terrainUniforms,
     bldgMat: skyMat,
     masonryMat: masMat,
     buildingColliders

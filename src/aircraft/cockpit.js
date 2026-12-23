@@ -17,16 +17,16 @@ export function buildVirtualCockpit3D(aircraftId = 'a220') {
     group.position.set(0, 1.24, -14.95);
   }
 
-  const width = isB2 ? 2.15 : 2.48;
+  const width = isB2 ? 2.02 : 1.88;
   const dashMat = new THREE.MeshStandardMaterial({
-    color: isB2 ? 0x11151d : 0x1b2330,
-    roughness: 0.88,
-    metalness: 0.14
+    color: isB2 ? 0x0b0e14 : 0x10151e,
+    roughness: 0.92,
+    metalness: 0.10
   });
   const frameMat = new THREE.MeshStandardMaterial({
-    color: isB2 ? 0x161b25 : 0x253042,
-    roughness: 0.65,
-    metalness: 0.25
+    color: isB2 ? 0x12161f : 0x192130,
+    roughness: 0.72,
+    metalness: 0.22
   });
   const metalMat = new THREE.MeshStandardMaterial({
     color: 0xcbd5e1,
@@ -86,28 +86,40 @@ export function buildVirtualCockpit3D(aircraftId = 'a220') {
   const pfdMat = new THREE.MeshBasicMaterial({ map: pfdTex });
   const mfdMat = new THREE.MeshBasicMaterial({ map: mfdTex });
 
-  // Sculpted Glareshield + FCU Mode Control Strip
-  const glareshield = new THREE.Mesh(new THREE.BoxGeometry(width, 0.12, 0.66), dashMat);
-  glareshield.position.set(0, -0.22, -0.78);
+  // Sculpted Anti-Glare Glareshield + FCU Mode Control Panel Strip with Backlit Knobs!
+  const glareshield = new THREE.Mesh(new THREE.BoxGeometry(width * 0.94, 0.09, 0.50), dashMat);
+  glareshield.position.set(0, -0.20, -0.68);
   group.add(glareshield);
 
+  const fcuFace = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.085, 0.05), frameMat);
+  fcuFace.position.set(0, -0.25, -0.46);
+  const fcuLed = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.018, 0.01), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+  fcuLed.position.set(0, -0.235, -0.432);
+  group.add(fcuFace, fcuLed);
+  [-0.24, -0.08, 0.08, 0.24].forEach((kx) => {
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.025, 10), metalMat);
+    knob.rotation.x = Math.PI / 2;
+    knob.position.set(kx, -0.265, -0.425);
+    group.add(knob);
+  });
+
   // Main Instrument Panel Backing
-  const panelBack = new THREE.Mesh(new THREE.BoxGeometry(width * 0.94, 0.44, 0.08), dashMat);
-  panelBack.position.set(0, -0.46, -0.88);
+  const panelBack = new THREE.Mesh(new THREE.BoxGeometry(width * 0.90, 0.44, 0.08), dashMat);
+  panelBack.position.set(0, -0.46, -0.78);
   panelBack.rotation.x = -0.22;
   group.add(panelBack);
 
   // 3D Live Glass-Cockpit Displays (Captain PFD, Center MFD/ECAM, First Officer PFD)
-  const pfdLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.36), pfdMat);
-  pfdLeft.position.set(-0.62, -0.45, -0.835);
+  const pfdLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.50, 0.34), pfdMat);
+  pfdLeft.position.set(-0.55, -0.45, -0.735);
   pfdLeft.rotation.x = -0.22;
 
-  const mfdCenter = new THREE.Mesh(new THREE.PlaneGeometry(0.60, 0.36), mfdMat);
-  mfdCenter.position.set(0.0, -0.45, -0.835);
+  const mfdCenter = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.34), mfdMat);
+  mfdCenter.position.set(0.0, -0.45, -0.735);
   mfdCenter.rotation.x = -0.22;
 
-  const pfdRight = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.36), pfdMat);
-  pfdRight.position.set(0.62, -0.45, -0.835);
+  const pfdRight = new THREE.Mesh(new THREE.PlaneGeometry(0.50, 0.34), pfdMat);
+  pfdRight.position.set(0.55, -0.45, -0.735);
   pfdRight.rotation.x = -0.22;
 
   group.add(pfdLeft, mfdCenter, pfdRight);
@@ -149,10 +161,10 @@ export function buildVirtualCockpit3D(aircraftId = 'a220') {
     group.add(seatBase, seatBack, cushion, headrest, consoleBox, stick);
   });
 
-  // Overhead Control Panel Brow with subtle backlit annunciator strip
-  const overheadBrow = new THREE.Mesh(new THREE.BoxGeometry(width * 0.78, 0.10, 0.56), frameMat);
-  overheadBrow.position.set(0, 0.48, -0.28);
-  overheadBrow.rotation.x = 0.18;
+  // Overhead Control Panel Brow with subtle backlit annunciator strip (tucked cleanly inside dorsal crown!)
+  const overheadBrow = new THREE.Mesh(new THREE.BoxGeometry(width * 0.56, 0.09, 0.48), frameMat);
+  overheadBrow.position.set(0, 0.46, -0.14);
+  overheadBrow.rotation.x = 0.16;
   group.add(overheadBrow);
 
   // Collimated Semi-Transparent Captain HUD Combiner Glass (Directly in front of Left Seat!)

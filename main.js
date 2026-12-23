@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { AIRPORTS_DATA, WEATHER_PRESETS, WORLD_HALF_SIZE } from './src/core/config.js';
 import { FloatingOrigin } from './src/core/floatingOrigin.js';
 import { FixedStepLoop } from './src/core/loop.js';
@@ -36,6 +40,26 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.12, 120000);
 
+// Cinematic HDR Post-Processing Pipeline (WebGL2 MSAA HalfFloat Target + Selective UnrealBloom + ACES Output!)
+const renderTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+  type: THREE.HalfFloatType,
+  samples: Math.min(4, renderer.capabilities.maxSamples || 0)
+});
+const composer = new EffectComposer(renderer, renderTarget);
+composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+composer.setSize(window.innerWidth, window.innerHeight);
+const renderPass = new RenderPass(scene, camera);
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.12, // Crisp optical lens bloom (never milky whiteout!)
+  0.34,
+  1.45
+);
+const outputPass = new OutputPass();
+composer.addPass(renderPass);
+composer.addPass(bloomPass);
+composer.addPass(outputPass);
+
 // Double-precision Floating Origin Manager (eliminates 32-bit float jitter at FL410 & global range!)
 const floatingOrigin = new FloatingOrigin(2500);
 const worldRoot = new THREE.Group();
@@ -59,17 +83,21 @@ function mountAircraft(id, preserveFlight = false) {
   activeAircraftId = id;
   if (activeAircraft) {
     scene.remove(activeAircraft.root);
+    if (activeAircraft.effectsRoot) scene.remove(activeAircraft.effectsRoot);
   }
   fdm.setAircraft(id, preserveFlight);
   activeAircraft = createAircraftModel(id);
   scene.add(activeAircraft.root);
+  if (activeAircraft.effectsRoot) scene.add(activeAircraft.effectsRoot);
 
   // Attempt optional external glTF 2.0 / GLB model upgrade (falls back seamlessly to CAD loft!)
   loadHybridAircraftModel(id, (glbLoaded) => {
     if (glbLoaded && activeAircraftId === id) {
       scene.remove(activeAircraft.root);
+      if (activeAircraft.effectsRoot) scene.remove(activeAircraft.effectsRoot);
       activeAircraft = glbLoaded;
       scene.add(activeAircraft.root);
+      if (activeAircraft.effectsRoot) scene.add(activeAircraft.effectsRoot);
     }
   });
 
@@ -502,10 +530,13 @@ document.querySelectorAll('.atmo-pill').forEach((pill) => {
     pill.classList.add('active');
     const mode = pill.dataset.atmo;
     if (mode === 'sunset') {
-      skySystem.setTimeOfDay(17.6, true);
+      skySystem.setTimeOfDay(19.85, true);
       applyWeatherPreset('scattered');
     } else if (mode === 'daylight') {
       skySystem.setTimeOfDay(13.0, true);
+      applyWeatherPreset('cavok');
+    } else if (mode === 'night') {
+      skySystem.setTimeOfDay(22.5, true);
       applyWeatherPreset('cavok');
     } else if (mode === 'storm') {
       skySystem.setTimeOfDay(16.2, true);
@@ -777,6 +808,8 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  bloomPass.setSize(window.innerWidth, window.innerHeight);
   checkMobileLayout();
 });
 
@@ -934,17 +967,21 @@ function animate(nowMs) {
   // Double-precision Floating Origin rebase if aircraft flew > 2.5 km from local render origin
   floatingOrigin.update(fdm.position, worldRoot);
 
-  // Sync 3D Aircraft Transform & Control-Surface/Gear/Fan Rig!
+  // Sync 3D Aircraft Transform, Night Lighting Rig & Control-Surface/Gear/Fan Rig!
   if (activeAircraft) {
     floatingOrigin.worldToLocal(fdm.position.x, fdm.position.y, fdm.position.z, activeAircraft.root.position);
     activeAircraft.root.quaternion.copy(fdm.quaternion);
-    activeAircraft.updateVisuals(fdm.getRigState(), simClock);
+    if (activeAircraft.effectsRoot) {
+      activeAircraft.effectsRoot.position.copy(activeAircraft.root.position);
+      activeAircraft.effectsRoot.quaternion.copy(activeAircraft.root.quaternion);
+    }
+    activeAircraft.updateVisuals(fdm.getRigState(), simClock, skySystem.state);
   }
 
   // Update 5-Mode MSFS Camera Suite
   cameraRig.update(frameDt, simClock, activeAircraft.root, fdm, floatingOrigin, !gameStarted);
 
-  // Update World: Fresnel Water, Raymarched Volumetric Clouds + Rain/Lightning, Ephemeris Sky, Airports + PAPI + Windsock!
+  // Update World: Fresnel Water, Raymarched Volumetric Clouds + Rain/Lightning, Ephemeris Sky, Terrain Cloud Shadows, Airports!
   _camWorldPos.set(
     camera.position.x + floatingOrigin.originX,
     camera.position.y + floatingOrigin.originY,
@@ -953,6 +990,10 @@ function animate(nowMs) {
   fdm.atmosphere.sampleWindWorld(fdm.position, fdm.aglM, _windTmp);
   const flash = cloudWeather.update(frameDt, camera.position, _camWorldPos, fdm.velocity, _windTmp, skySystem.state);
   skySystem.update(camera.position, activeAircraft.root.position, flash);
+  if (terrainWorld.terrainUniforms) {
+    terrainWorld.terrainUniforms.uCloudShadowOffset.value.copy(cloudWeather.windOffset);
+    terrainWorld.terrainUniforms.uCloudCoverage.value = cloudWeather.cloudCoverage;
+  }
   waterSystem.update(frameDt, skySystem.state, fdm.atmosphere.surfaceWindSpeedKts, skySystem.fog, floatingOrigin);
   airportsSystem.update(simClock, fdm.position, autopilot.destination, _windTmp);
 
@@ -989,7 +1030,11 @@ function animate(nowMs) {
   updateHudReadouts(frameDt);
   updateWaypoints();
 
-  renderer.render(scene, camera);
+  // Dynamically tune HDR optical bloom threshold & strength so daylight/sunset stay crisp and night lights sparkle!
+  bloomPass.threshold = THREE.MathUtils.lerp(1.55, 0.96, skySystem.state.nightFactor);
+  bloomPass.strength = 0.08 + skySystem.state.goldenFactor * 0.08 + skySystem.state.nightFactor * 0.18;
+  composer.render();
 }
+
 
 requestAnimationFrame(animate);

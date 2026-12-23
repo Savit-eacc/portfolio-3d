@@ -134,17 +134,17 @@ export class CameraRig {
     const acQuat = aircraftMesh.quaternion;
     this._touchShake = Math.max(0, this._touchShake - dt * 2.4);
 
-    // Cinematic Intro Hangar Orbit Showcase
+    // Cinematic Intro Hangar Orbit Showcase (low-angle hero shot framed directly into the blazing sunset horizon!)
     if (isIntro) {
-      const ang = time * 0.22 + 0.55;
-      const dist = spec.id === 'b2' ? 56 : 46;
+      const ang = time * 0.16 + 0.88;
+      const dist = spec.id === 'b2' ? 48 : 37;
       const camX = acPos.x + Math.sin(ang) * dist;
       const camZ = acPos.z + Math.cos(ang) * dist;
-      const camY = acPos.y + 8.5 + Math.sin(time * 0.45) * 1.4;
+      const camY = acPos.y + 5.2 + Math.sin(time * 0.42) * 0.9;
       this.camera.position.set(camX, camY, camZ);
       this.camera.up.set(0, 1, 0);
-      this.camera.lookAt(acPos.x, acPos.y + 1.4, acPos.z - 2.0);
-      this.camera.fov = 46;
+      this.camera.lookAt(acPos.x, acPos.y + 1.3, acPos.z - 2.5);
+      this.camera.fov = 44;
       this.camera.updateProjectionMatrix();
       return;
     }

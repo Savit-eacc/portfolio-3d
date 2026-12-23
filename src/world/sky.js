@@ -13,15 +13,39 @@ export class SkyAtmosphereSystem {
 
     // Montreal / Mirabel Airport Geographic Ephemeris Coordinates
     this.latitudeDeg = 45.5;
-    this.dayOfYear = 172; // Mid-June clear long golden hour
-    this.timeOfDayHours = 17.6; // Default cinematic Golden Hour!
-    this.visibilityM = 28000;
+    this.dayOfYear = 172; // Mid-June clear long northern sunset
+    this.timeOfDayHours = 19.85; // Default Cinematic Golden Sunset (sun +4.4° right over alpine horizon!)
+    this.visibilityM = 26000;
     this.stormDarkness = 0.0;
     this.lightningFlash = 0.0;
 
     // 1. Physical Preetham / Rayleigh + Mie Sky Dome (always centered on camera!)
+    // Soft-knee compress Three.js r185 `texColor` + blend rich multi-band golden/coral/violet sunset chrominance!
     this.sky = new Sky();
     this.sky.scale.setScalar(85000);
+    this.sky.material.uniforms.uSunsetGlow = { value: 0.0 };
+    this.sky.material.fragmentShader = this.sky.material.fragmentShader
+      .replace(
+        'uniform float time;',
+        'uniform float time;\nuniform float uSunsetGlow;'
+      )
+      .replace(
+        'gl_FragColor = vec4( texColor, 1.0 );',
+        `vec3 softSky = texColor / (1.0 + texColor * 0.42);
+        if (uSunsetGlow > 0.005) {
+          float yElev = clamp(direction.y, 0.0, 1.0);
+          float sunAlign = max(dot(direction, vSunDirection), 0.0);
+          vec3 sunHoriz = mix(vec3(0.92, 0.39, 0.25), vec3(1.12, 0.66, 0.24), pow(sunAlign, 1.8));
+          vec3 sunMid   = mix(vec3(0.48, 0.26, 0.44), vec3(0.76, 0.36, 0.34), pow(sunAlign, 1.6));
+          vec3 sunZen   = vec3(0.08, 0.16, 0.38);
+          vec3 sunsetCol = mix(sunHoriz, sunMid, smoothstep(0.015, 0.22, yElev));
+          sunsetCol = mix(sunsetCol, sunZen, smoothstep(0.18, 0.62, yElev));
+          sunsetCol += vec3(1.30, 0.68, 0.20) * pow(sunAlign, 16.0) * 0.55;
+          sunsetCol += vec3(1.90, 1.18, 0.50) * pow(sunAlign, 220.0) * 0.85;
+          softSky = mix(softSky, sunsetCol, uSunsetGlow * 0.80);
+        }
+        gl_FragColor = vec4( softSky, 1.0 );`
+      );
     scene.add(this.sky);
 
     // 2. Astronomical Starfield Dome (2,400 realistic spectral stars visible at twilight & night!)
@@ -35,28 +59,30 @@ export class SkyAtmosphereSystem {
     );
     scene.add(this.moonMesh);
 
-    // 4. Primary Directional Sun / Moon Shadow Light
-    this.sunLight = new THREE.DirectionalLight(0xffad60, 3.0);
+    // 4. Primary Directional Sun / Moon Shadow Light (tight 140m frustum = 5x sharper aircraft shadows!)
+    this.sunLight = new THREE.DirectionalLight(0xff9c4a, 3.2);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.width = 2048;
     this.sunLight.shadow.mapSize.height = 2048;
     this.sunLight.shadow.camera.near = 20;
-    this.sunLight.shadow.camera.far = 2800;
-    const d = 320;
+    this.sunLight.shadow.camera.far = 2400;
+    const d = 140;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.normalBias = 0.035;
     scene.add(this.sunLight);
     scene.add(this.sunLight.target);
 
-    // 5. Sky/Ground Hemisphere GI + Opposite Atmospheric Bounce Fill
-    this.hemiLight = new THREE.HemisphereLight(0x88a4d4, 0x3b2c26, 1.0);
+    // 5. Sky/Ground Hemisphere GI + Opposite Atmospheric Rim / Night Moonlight Fill
+    this.hemiLight = new THREE.HemisphereLight(0xd99068, 0x3a2a24, 1.0);
     scene.add(this.hemiLight);
 
-    this.fillLight = new THREE.DirectionalLight(0x5c7cfa, 0.5);
+    this.fillLight = new THREE.DirectionalLight(0x6d93d6, 0.65);
     scene.add(this.fillLight);
+    scene.add(this.fillLight.target);
 
     // 6. Exponential Aerial Perspective Fog
     this.fog = new THREE.FogExp2(0xc98b6b, 0.000075);
@@ -187,85 +213,90 @@ export class SkyAtmosphereSystem {
 
     const elev = this.state.sunElevationDeg;
     const storm = this.stormDarkness;
-    const dayFactor = THREE.MathUtils.smoothstep(elev, -5, 16);
-    const nightFactor = 1.0 - THREE.MathUtils.smoothstep(elev, -6, 6);
-    const goldenFactor = Math.exp(-Math.pow((elev - 6.5) / 10.5, 2));
+    const dayFactor = THREE.MathUtils.smoothstep(elev, -4, 14);
+    const nightFactor = 1.0 - THREE.MathUtils.smoothstep(elev, -5.5, 5.5);
+    const goldenFactor = Math.exp(-Math.pow((elev - 4.0) / 8.5, 2));
 
     this.state.dayFactor = dayFactor;
     this.state.nightFactor = nightFactor;
     this.state.goldenFactor = goldenFactor;
 
-    // Update Preetham Rayleigh + Mie Sky Shader Uniforms
+    // Update Preetham Rayleigh + Mie Sky Shader Uniforms + vibrant golden/coral/violet sunset chrominance!
     const u = this.sky.material.uniforms;
-    u['turbidity'].value = THREE.MathUtils.lerp(2.2, 11.5, goldenFactor * 0.65 + storm * 0.55);
-    u['rayleigh'].value = THREE.MathUtils.lerp(0.55, 2.8, goldenFactor * 0.8 + dayFactor * 0.35) * (1 - storm * 0.55) * (1 - nightFactor * 0.88);
-    u['mieCoefficient'].value = THREE.MathUtils.lerp(0.003, 0.011, goldenFactor + storm * 0.4);
-    u['mieDirectionalG'].value = THREE.MathUtils.lerp(0.76, 0.92, goldenFactor);
+    u['turbidity'].value = THREE.MathUtils.lerp(2.2, 6.8, goldenFactor * 0.78 + storm * 0.55);
+    u['rayleigh'].value = THREE.MathUtils.lerp(0.85, 2.85, goldenFactor * 0.88 + dayFactor * 0.25) * (1 - storm * 0.52) * (1 - nightFactor * 0.86);
+    u['mieCoefficient'].value = THREE.MathUtils.lerp(0.0022, 0.0062, goldenFactor * 0.85 + storm * 0.35);
+    u['mieDirectionalG'].value = THREE.MathUtils.lerp(0.76, 0.86, goldenFactor);
     u['sunPosition'].value.copy(this.state.sunDir);
+    if (u['uSunsetGlow']) {
+      u['uSunsetGlow'].value = goldenFactor * (1 - storm * 0.72) * (1 - nightFactor * 0.85);
+    }
 
     // Compute physically cohesive sun, horizon, zenith & cloud color palette across 24h!
-    const cNoonSun = new THREE.Color(0xfff9ee);
-    const cGoldSun = new THREE.Color(0xff9c48);
-    const cMoonLight = new THREE.Color(0x6b8ec4);
+    const cNoonSun = new THREE.Color(0xfffaf0);
+    const cGoldSun = new THREE.Color(0xff9238);
+    const cMoonLight = new THREE.Color(0x9bc2ff);
 
-    const sunCol = cNoonSun.clone().lerp(cGoldSun, goldenFactor * 0.92).lerp(cMoonLight, nightFactor);
-    sunCol.lerp(new THREE.Color(0x9aa8ba), storm * 0.65);
+    const sunCol = cNoonSun.clone().lerp(cGoldSun, goldenFactor * 0.96).lerp(cMoonLight, nightFactor);
+    sunCol.lerp(new THREE.Color(0x9aa8ba), storm * 0.62);
     this.state.sunColor.copy(sunCol);
 
-    const cDayHoriz = new THREE.Color(0x9ec5e6);
-    const cGoldHoriz = new THREE.Color(0xdc8d64);
-    const cNightHoriz = new THREE.Color(0x0b1526);
+    const cDayHoriz = new THREE.Color(0xa6cbe8);
+    const cGoldHoriz = new THREE.Color(0xe87a4e);
+    const cNightHoriz = new THREE.Color(0x132440);
     const cStormHoriz = new THREE.Color(0x475569);
 
     this.state.horizonColor
       .copy(cDayHoriz)
-      .lerp(cGoldHoriz, goldenFactor * 0.9)
+      .lerp(cGoldHoriz, goldenFactor * 0.96)
       .lerp(cNightHoriz, nightFactor)
-      .lerp(cStormHoriz, storm * 0.72 * (1 - nightFactor * 0.7));
+      .lerp(cStormHoriz, storm * 0.72 * (1 - nightFactor * 0.65));
 
-    const cDayZen = new THREE.Color(0x1f5ca8);
-    const cGoldZen = new THREE.Color(0x284b7a);
-    const cNightZen = new THREE.Color(0x040812);
+    const cDayZen = new THREE.Color(0x1e5aa6);
+    const cGoldZen = new THREE.Color(0x182e60);
+    const cNightZen = new THREE.Color(0x081226);
     this.state.zenithColor
       .copy(cDayZen)
-      .lerp(cGoldZen, goldenFactor * 0.75)
+      .lerp(cGoldZen, goldenFactor * 0.90)
       .lerp(cNightZen, nightFactor)
-      .lerp(new THREE.Color(0x2d3a4b), storm * 0.65 * (1 - nightFactor * 0.7));
+      .lerp(new THREE.Color(0x2d3a4b), storm * 0.65 * (1 - nightFactor * 0.65));
 
     this.state.cloudTint
       .set(0xffffff)
-      .lerp(new THREE.Color(0xffc99e), goldenFactor * 0.85)
-      .lerp(new THREE.Color(0x24344d), nightFactor)
+      .lerp(new THREE.Color(0xffa45b), goldenFactor * 0.96)
+      .lerp(new THREE.Color(0x3a5278), nightFactor)
       .lerp(new THREE.Color(0x6c7a8e), storm * 0.65);
 
     this.state.cloudShadowTint
       .set(0x7c8fa8)
-      .lerp(new THREE.Color(0x524b68), goldenFactor * 0.7)
-      .lerp(new THREE.Color(0x0a101c), nightFactor)
+      .lerp(new THREE.Color(0x4a345c), goldenFactor * 0.88)
+      .lerp(new THREE.Color(0x111c30), nightFactor)
       .lerp(new THREE.Color(0x242e3d), storm * 0.75);
 
-    // Primary Sun/Moon Directional Light
+    // Primary Sun/Moon Directional Light (physically balanced so white aircraft clearcoat NEVER blows out!)
     const flash = this.lightningFlash;
     this.sunLight.color.copy(sunCol).lerp(new THREE.Color(0xdbeafe), flash * 0.7);
-    const baseSunInt = THREE.MathUtils.lerp(0.32, 3.25, dayFactor) * (1 - storm * 0.58);
-    this.sunLight.intensity = baseSunInt + flash * 2.8;
+    const baseSunInt = THREE.MathUtils.lerp(0.92, 2.15, dayFactor) * (1 - storm * 0.50);
+    this.sunLight.intensity = baseSunInt + flash * 2.5;
 
     // Hemisphere Sky/Ground GI
-    this.hemiLight.color.copy(this.state.horizonColor).lerp(new THREE.Color(0xffffff), 0.25 * dayFactor);
-    this.hemiLight.groundColor.setHex(nightFactor > 0.6 ? 0x0c1320 : 0x3a3228);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(0.28, 1.15, dayFactor) * (1 - storm * 0.3) + flash * 1.4;
+    this.hemiLight.color.copy(this.state.horizonColor).lerp(new THREE.Color(0xffffff), 0.22 * dayFactor).lerp(new THREE.Color(0x527ab8), nightFactor * 0.65);
+    this.hemiLight.groundColor.setHex(nightFactor > 0.55 ? 0x1c2940 : 0x3b2e26);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(0.55, 0.72, dayFactor) * (1 - storm * 0.25) + flash * 1.2;
 
-    // Bounce fill
-    this.fillLight.color.setHex(nightFactor > 0.6 ? 0x26416b : 0x5c82d6);
-    this.fillLight.intensity = THREE.MathUtils.lerp(0.18, 0.52, dayFactor);
+    // Opposite Atmospheric Rim / Night Moonlight Back-Fill (carves out aircraft silhouette cleanly at sunset & night!)
+    this.fillLight.color.copy(
+      new THREE.Color(0x5c82d6).lerp(new THREE.Color(0x7aa8f5), nightFactor).lerp(new THREE.Color(0xffa970), goldenFactor * 0.45)
+    );
+    this.fillLight.intensity = THREE.MathUtils.lerp(0.48, 0.36, dayFactor);
 
-    // Exposure & Exponential Aerial Perspective Fog driven by live visibility slider!
+    // Balanced Filmic Exposure (rich golden sunset, crisp daylight, clear starry night!)
     if (this.renderer) {
-      this.renderer.toneMappingExposure = THREE.MathUtils.lerp(0.86, 1.12, dayFactor) * (1 - storm * 0.14);
+      this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.04, 0.94, dayFactor) * (1 - storm * 0.08);
     }
     this.fog.color.copy(this.state.horizonColor);
     // Visibility (m) -> FogExp2 density: at distance V, transmittance ~ 5% => density ≈ 1.75 / V
-    this.fog.density = THREE.MathUtils.clamp(1.75 / Math.max(1200, this.visibilityM), 0.000045, 0.0014);
+    this.fog.density = THREE.MathUtils.clamp(1.75 / Math.max(1200, this.visibilityM), 0.000042, 0.0014);
 
     // Starfield & Moon visibility
     this.starfield.material.opacity = THREE.MathUtils.clamp(nightFactor * 0.95 * (1 - storm * 0.85), 0, 1);
@@ -274,22 +305,28 @@ export class SkyAtmosphereSystem {
     this._applySceneEmissives();
 
     // Update PMREM IBL reflections (throttled when scrubbing slider smoothly)
-    if (this.pmremGenerator && (forceIbl || Math.abs(this.timeOfDayHours - this._lastIblHour) > 0.45 || Math.abs(storm - this._lastIblStorm) > 0.2)) {
+    if (this.pmremGenerator && (forceIbl || Math.abs(this.timeOfDayHours - this._lastIblHour) > 0.40 || Math.abs(storm - this._lastIblStorm) > 0.2)) {
       this._rebakeIBL();
     }
   }
 
   _applySceneEmissives() {
     const night = this.state.nightFactor;
-    const dusk = Math.max(night, this.state.goldenFactor * 0.65);
+    const dusk = Math.max(night, this.state.goldenFactor * 0.72);
     if (this.worldRefs) {
-      if (this.worldRefs.bldgMat) this.worldRefs.bldgMat.emissiveIntensity = 0.15 + dusk * 1.35;
-      if (this.worldRefs.masonryMat) this.worldRefs.masonryMat.emissiveIntensity = 0.10 + dusk * 1.15;
+      if (this.worldRefs.bldgMat) this.worldRefs.bldgMat.emissiveIntensity = 0.22 + dusk * 1.65;
+      if (this.worldRefs.masonryMat) this.worldRefs.masonryMat.emissiveIntensity = 0.16 + dusk * 1.35;
     }
     if (this.airportRefs && this.airportRefs.beaconMaterials) {
-      const bInt = 0.65 + dusk * 1.6;
+      const bInt = 0.75 + dusk * 1.85;
       this.airportRefs.beaconMaterials.forEach((m) => {
         m.emissiveIntensity = bInt;
+      });
+    }
+    if (this.airportRefs && this.airportRefs.apronFloodLights) {
+      const floodInt = (0.05 + night * 0.85 + this.state.goldenFactor * 0.25) * 24;
+      this.airportRefs.apronFloodLights.forEach((l) => {
+        l.intensity = floodInt;
       });
     }
   }
@@ -303,22 +340,75 @@ export class SkyAtmosphereSystem {
     const skyScene = new THREE.Scene();
     const envSky = new Sky();
     envSky.scale.setScalar(1000);
+    // Physically compress Three.js r185 Preetham `texColor` + sunset chrominance BEFORE baking PMREM cubemap!
+    envSky.material.uniforms.uSunsetGlow = { value: this.sky.material.uniforms.uSunsetGlow.value };
+    envSky.material.fragmentShader = envSky.material.fragmentShader
+      .replace('uniform float time;', 'uniform float time;\nuniform float uSunsetGlow;')
+      .replace(
+        'gl_FragColor = vec4( texColor, 1.0 );',
+        `vec3 softEnv = texColor / (1.0 + texColor * 1.15);
+        if (uSunsetGlow > 0.005) {
+          float yElev = clamp(direction.y, 0.0, 1.0);
+          float sunAlign = max(dot(direction, vSunDirection), 0.0);
+          vec3 sCol = mix(vec3(0.95, 0.48, 0.26), vec3(0.12, 0.22, 0.46), smoothstep(0.02, 0.55, yElev));
+          sCol += vec3(1.1, 0.62, 0.25) * pow(sunAlign, 12.0) * 0.45;
+          softEnv = mix(softEnv, sCol, uSunsetGlow * 0.75);
+        }
+        gl_FragColor = vec4( softEnv * 0.85, 1.0 );`
+      );
     const srcU = this.sky.material.uniforms;
     Object.keys(srcU).forEach((k) => {
-      envSky.material.uniforms[k].value = srcU[k].value;
+      if (envSky.material.uniforms[k]) envSky.material.uniforms[k].value = srcU[k].value;
     });
     skyScene.add(envSky);
-    // Add subtle night sky ambient light so PBR metals stay visible at night
-    skyScene.add(new THREE.AmbientLight(0x1b2d4a, 0.35 + this.state.nightFactor * 0.5));
+
+    // At twilight & night, Preetham Sky outputs near-black: inject real moonlit sky dome + warm tarmac/city horizon
+    // bounce directly into PMREM cubemap so aircraft clearcoat & metallic skin ALWAYS gleam visibly at night!
+    const disposables = [envSky.geometry, envSky.material];
+    const nightAmt = Math.max(this.state.nightFactor, this.state.goldenFactor * 0.25);
+    if (nightAmt > 0.12) {
+      const nGeo = new THREE.SphereGeometry(320, 24, 16);
+      const nMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthTest: false,
+        depthWrite: false,
+        uniforms: {
+          uMoonDir: { value: this.state.moonDir.clone() },
+          uNight: { value: this.state.nightFactor },
+          uGold: { value: this.state.goldenFactor }
+        },
+        vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+        fragmentShader: `
+          varying vec3 vDir;
+          uniform vec3 uMoonDir;
+          uniform float uNight;
+          uniform float uGold;
+          void main() {
+            float y = vDir.y;
+            vec3 zenith = vec3(0.08, 0.16, 0.34);
+            vec3 horiz = mix(vec3(0.24, 0.36, 0.58), vec3(0.55, 0.28, 0.16), uGold * (1.0 - uNight));
+            vec3 ground = vec3(0.14, 0.19, 0.28);
+            vec3 col = y >= 0.0 ? mix(horiz, zenith, pow(clamp(y, 0.0, 1.0), 0.55)) : mix(horiz * 0.75, ground, clamp(-y * 2.5, 0.0, 1.0));
+            float moonSpot = pow(max(dot(normalize(vDir), normalize(uMoonDir)), 0.0), 22.0) * 1.8;
+            col += vec3(0.68, 0.84, 1.0) * moonSpot * uNight;
+            gl_FragColor = vec4(col * (0.28 + 0.85 * uNight), 1.0);
+          }
+        `
+      });
+      skyScene.add(new THREE.Mesh(nGeo, nMat));
+      disposables.push(nGeo, nMat);
+    }
+
     this.envRenderTarget = this.pmremGenerator.fromScene(skyScene, 0.04);
     this.scene.environment = this.envRenderTarget.texture;
-    envSky.geometry.dispose();
-    envSky.material.dispose();
+    disposables.forEach((d) => d.dispose());
   }
 
   togglePreset() {
-    // Quick toggle between Golden Hour (17.6h), Midday (13.0h), and Starry Night (22.5h)
-    const next = this.timeOfDayHours > 19.5 ? 13.0 : this.timeOfDayHours > 15.5 ? 22.5 : 17.6;
+    // Quick toggle between Sunset (19.85h), Midday (13.0h), and Starry Night (22.5h)
+    const next = this.timeOfDayHours > 20.8 ? 13.0 : this.timeOfDayHours > 16.5 ? 22.5 : 19.85;
     this.setTimeOfDay(next, true);
     return next;
   }
@@ -329,9 +419,9 @@ export class SkyAtmosphereSystem {
   update(cameraRenderPos, aircraftRenderPos, lightningFlash = 0) {
     if (Math.abs(lightningFlash - this.lightningFlash) > 0.01) {
       this.lightningFlash = lightningFlash;
-      const baseSunInt = THREE.MathUtils.lerp(0.32, 3.25, this.state.dayFactor) * (1 - this.stormDarkness * 0.58);
-      this.sunLight.intensity = baseSunInt + lightningFlash * 3.5;
-      this.hemiLight.intensity = THREE.MathUtils.lerp(0.28, 1.15, this.state.dayFactor) * (1 - this.stormDarkness * 0.3) + lightningFlash * 1.8;
+      const baseSunInt = THREE.MathUtils.lerp(0.92, 2.15, this.state.dayFactor) * (1 - this.stormDarkness * 0.50);
+      this.sunLight.intensity = baseSunInt + lightningFlash * 3.0;
+      this.hemiLight.intensity = THREE.MathUtils.lerp(0.55, 0.72, this.state.dayFactor) * (1 - this.stormDarkness * 0.25) + lightningFlash * 1.4;
     }
 
     this.sky.position.copy(cameraRenderPos);
@@ -340,14 +430,17 @@ export class SkyAtmosphereSystem {
 
     // Choose active directional shadow caster (Sun above horizon, Moon at night!)
     const lightDir = this.state.sunElevationDeg > -1.0 ? this.state.sunDir : this.state.moonDir;
-    const snap = 4;
+    const snap = 2;
     const ax = Math.round(aircraftRenderPos.x / snap) * snap;
     const ay = Math.round(aircraftRenderPos.y / snap) * snap;
     const az = Math.round(aircraftRenderPos.z / snap) * snap;
 
     this.sunLight.target.position.set(ax, ay, az);
-    this.sunLight.position.set(ax + lightDir.x * 1050, ay + lightDir.y * 1050, az + lightDir.z * 1050);
+    this.sunLight.position.set(ax + lightDir.x * 900, ay + lightDir.y * 900, az + lightDir.z * 900);
     this.sunLight.target.updateMatrixWorld();
-    this.fillLight.position.set(ax - lightDir.x * 900, ay + 600, az - lightDir.z * 900);
+
+    this.fillLight.target.position.set(ax, ay, az);
+    this.fillLight.position.set(ax - lightDir.x * 650, ay + 420, az - lightDir.z * 650);
+    this.fillLight.target.updateMatrixWorld();
   }
 }

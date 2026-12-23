@@ -9,8 +9,9 @@ globalThis.document = {
       fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1, font: '', textAlign: '', textBaseline: '',
       fillRect: () => {}, clearRect: () => {}, beginPath: () => {}, moveTo: () => {}, lineTo: () => {},
       closePath: () => {}, stroke: () => {}, fill: () => {}, roundRect: () => {}, fillText: () => {},
-      quadraticCurveTo: () => {}, strokeRect: () => {}, arc: () => {},
-      save: () => {}, restore: () => {}, translate: () => {}, rotate: () => {},
+      quadraticCurveTo: () => {}, bezierCurveTo: () => {}, strokeRect: () => {}, arc: () => {}, ellipse: () => {},
+      save: () => {}, restore: () => {}, translate: () => {}, rotate: () => {}, scale: () => {}, transform: () => {},
+      setLineDash: () => {},
       createLinearGradient: () => ({ addColorStop: () => {} }),
       createRadialGradient: () => ({ addColorStop: () => {} }),
       createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
@@ -21,6 +22,7 @@ globalThis.document = {
 
 const { AIRCRAFT_SPECS } = await import('../src/aircraft/specs.js');
 const { createAircraftModel } = await import('../src/aircraft/builder.js');
+const { evalWingSurface } = await import('../src/aircraft/cadLofter.js');
 
 const neutralState = {
   n1: 22,
@@ -154,6 +156,33 @@ for (const id of ['a220', 'b2']) {
     model.updateVisuals({ ...neutralState, spoilersDeploy: 1 }, 0);
     const sp1 = samplePos(model.rig.spoilers[0].teMarker);
     assert(sp1.y - sp0.y > 0.35, `Spoilers (+1) -> Upper Panel TE pops UP (+${(sp1.y - sp0.y).toFixed(3)}m)`);
+
+    // Exact Neutral Wing-Surface Flush Alignment Audit (< 0.035m across ALL flaps, spoilers, ailerons & elevators!)
+    const a220WingStations = [
+      { x:  1.45, y: -0.90, z: -3.75, chord: 5.70, thickness: 0.135, camber: 0.022, twistDeg:  1.2 },
+      { x:  5.45, y: -0.50, z: -2.05, chord: 4.15, thickness: 0.118, camber: 0.020, twistDeg:  0.4 },
+      { x: 10.50, y:  0.02, z:  0.45, chord: 2.72, thickness: 0.102, camber: 0.018, twistDeg: -0.8 },
+      { x: 15.70, y:  0.56, z:  3.00, chord: 1.54, thickness: 0.088, camber: 0.015, twistDeg: -2.2 }
+    ];
+    const a220HStabStations = [
+      { x: 0.52, y: 1.36, z: 14.95, chord: 2.95, thickness: 0.092, camber: -0.008, twistDeg: 0 },
+      { x: 6.40, y: 2.04, z: 17.60, chord: 1.20, thickness: 0.082, camber: -0.006, twistDeg: 0 }
+    ];
+    model.updateVisuals(neutralState, 0);
+    let maxFlushErr = 0;
+    const checkSurfaceFlush = (surf, stations) => {
+      const teW = samplePos(surf.teMarker);
+      const ref = evalWingSurface(stations, 0.5 * (surf.xIn + surf.xOut), surf.chordFracTE, surf.isSpoiler ? 1 : 0);
+      const err = Math.hypot(teW.x - surf.side * ref.x, teW.y - ref.y, teW.z - ref.z);
+      if (err > maxFlushErr) maxFlushErr = err;
+    };
+    model.rig.flaps.forEach((f) => checkSurfaceFlush(f, a220WingStations));
+    model.rig.spoilers.forEach((s) => checkSurfaceFlush(s, a220WingStations));
+    checkSurfaceFlush(model.rig.aileronL, a220WingStations);
+    checkSurfaceFlush(model.rig.aileronR, a220WingStations);
+    model.rig.elevators.forEach((e) => checkSurfaceFlush(e, a220HStabStations));
+    assert(maxFlushErr < 0.035 && model.rig.spoilers.length === 10,
+      `All ${model.rig.flaps.length} flaps + ${model.rig.spoilers.length} spoilers + 2 ailerons + 2 elevators flush to lofted wing (max err=${maxFlushErr.toFixed(4)}m < 0.035m)`);
 
     // Rudder Yaw RIGHT (+1) -> TE swings RIGHT (+ΔX)
     model.updateVisuals(neutralState, 0);

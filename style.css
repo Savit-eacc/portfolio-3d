@@ -165,15 +165,17 @@ button:focus-visible {
 }
 
 .dock-aircraft {
-  flex: 1.85;
+  flex: 1.75;
+  min-width: 0;
 }
 
 .dock-atmo {
-  flex: 0.95;
+  flex: 1.05;
+  min-width: 0;
 }
 
 .dock-cta {
-  flex: 0.85;
+  flex: 0 0 196px;
   gap: 8px;
 }
 
@@ -199,10 +201,12 @@ button:focus-visible {
 }
 
 .hangar-tabs-two {
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .hangar-card {
+  min-width: 0;
+  overflow: hidden;
   background: rgba(255, 255, 255, 0.035);
   border: 1px solid var(--hairline);
   border-radius: 10px;
@@ -274,18 +278,23 @@ button:focus-visible {
   grid-template-columns: repeat(3, 1fr);
 }
 
+.segmented-control.segmented-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
 .atmo-pill {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 7px;
-  padding: 9px 10px;
+  padding: 9px 6px;
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition: all 0.16s ease;
 }
@@ -311,10 +320,11 @@ button:focus-visible {
   color: #090d14;
   border: 1px solid #ffffff;
   border-radius: 10px;
-  padding: 11px 18px;
-  font-size: 0.86rem;
+  padding: 11px 16px;
+  font-size: 0.84rem;
   font-weight: 600;
   letter-spacing: -0.01em;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
@@ -345,9 +355,10 @@ button:focus-visible {
   color: #e2e8f0;
   border: 1px solid var(--hairline-strong);
   border-radius: 10px;
-  padding: 9px 16px;
-  font-size: 0.82rem;
+  padding: 9px 14px;
+  font-size: 0.80rem;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }

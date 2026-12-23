@@ -130,29 +130,29 @@ export class VolumetricCloudWeatherSystem {
         float tEnd = min(42000.0, max(t1, t2));
 
         if (tEnd > tStart && uCoverage > 0.02) {
-          const int STEPS = 18;
+          const int STEPS = 24;
           float dt = (tEnd - tStart) / float(STEPS);
-          float jitter = hash21(gl_FragCoord.xy * 0.13 + fract(uTime)) * 0.5;
+          float jitter = hash21(gl_FragCoord.xy * 0.13 + fract(uTime * 0.37)) * 0.65;
 
           for (int i = 0; i < STEPS; i++) {
             float t = tStart + (float(i) + jitter) * dt;
             vec3 pos = uCamWorldPos + rd * t;
             float dens = sampleCumulus(pos, baseY, thick);
             if (dens > 0.004) {
-              // Fast directional shadow march toward the sun (2 samples for crisp 3D volume shading!)
-              float sunDens1 = sampleCumulus(pos + uSunDir * 240.0, baseY, thick);
-              float sunDens2 = sampleCumulus(pos + uSunDir * 680.0, baseY, thick);
-              float sunOptical = (sunDens1 * 0.65 + sunDens2 * 0.85) * mix(1.4, 2.8, uStormDarkness);
-              float lightEnergy = exp(-sunOptical * 1.45);
+              // Directional shadow march toward the sun for sculpted 3D golden-hour undersides & bright crests!
+              float sunDens1 = sampleCumulus(pos + uSunDir * 220.0, baseY, thick);
+              float sunDens2 = sampleCumulus(pos + uSunDir * 640.0, baseY, thick);
+              float sunOptical = (sunDens1 * 0.62 + sunDens2 * 0.88) * mix(1.35, 2.75, uStormDarkness);
+              float lightEnergy = exp(-sunOptical * 1.42);
               float hNorm = clamp((pos.y - baseY) / thick, 0.0, 1.0);
-              float powder = 1.0 - exp(-dens * 3.8);
+              float powder = 1.0 - exp(-dens * 4.2);
 
-              vec3 litCol = mix(uShadowTint, uCloudTint, clamp(lightEnergy * (0.65 + 0.45 * hNorm) + silverLining * 0.35 * lightEnergy, 0.0, 1.0));
-              litCol += uCloudTint * silverLining * lightEnergy * 0.55 * (1.0 - uStormDarkness * 0.65);
+              vec3 litCol = mix(uShadowTint, uCloudTint, clamp(lightEnergy * (0.68 + 0.45 * hNorm) + silverLining * 0.42 * lightEnergy, 0.0, 1.0));
+              litCol += uCloudTint * silverLining * lightEnergy * 0.68 * (1.0 - uStormDarkness * 0.62);
               litCol += vec3(0.72, 0.85, 1.0) * uLightning * (0.45 + 0.8 * dens);
 
               float stepAlpha = 1.0 - exp(-dens * dt * 0.0024 * (0.75 + 0.65 * uCoverage));
-              accumLight += transmittance * litCol * stepAlpha * (0.72 + 0.28 * powder + backScatter * 0.18);
+              accumLight += transmittance * litCol * stepAlpha * (0.74 + 0.26 * powder + backScatter * 0.20);
               transmittance *= (1.0 - stepAlpha);
               if (transmittance < 0.03) break;
             }

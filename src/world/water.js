@@ -15,12 +15,13 @@ export function buildWaterSurface(worldRoot) {
   const uniforms = {
     uTime: { value: 0 },
     uSunDir: { value: new THREE.Vector3(0.5, 0.25, -0.8).normalize() },
-    uSunColor: { value: new THREE.Color(0xffb86c) },
-    uDeepColor: { value: new THREE.Color(0x0b2239) },
-    uShallowColor: { value: new THREE.Color(0x164a68) },
-    uSkyHorizonColor: { value: new THREE.Color(0xdc9874) },
-    uSkyZenithColor: { value: new THREE.Color(0x285686) },
-    uFogColor: { value: new THREE.Color(0xc98b6b) },
+    uMoonDir: { value: new THREE.Vector3(-0.5, 0.35, 0.8).normalize() },
+    uSunColor: { value: new THREE.Color(0xff9a48) },
+    uDeepColor: { value: new THREE.Color(0x071a2d) },
+    uShallowColor: { value: new THREE.Color(0x123e59) },
+    uSkyHorizonColor: { value: new THREE.Color(0xe68454) },
+    uSkyZenithColor: { value: new THREE.Color(0x1d3666) },
+    uFogColor: { value: new THREE.Color(0xe68454) },
     uFogDensity: { value: 0.000075 },
     uWindSpeed: { value: 6.0 },
     uOriginOffset: { value: new THREE.Vector3() }
@@ -45,6 +46,7 @@ export function buildWaterSurface(worldRoot) {
 
     uniform float uTime;
     uniform vec3 uSunDir;
+    uniform vec3 uMoonDir;
     uniform vec3 uSunColor;
     uniform vec3 uDeepColor;
     uniform vec3 uShallowColor;
@@ -95,12 +97,17 @@ export function buildWaterSurface(worldRoot) {
       vec3 bodyCol = mix(uDeepColor, uShallowColor, 0.35 * (1.0 - NdotV)) * (0.35 + 0.65 * sunElev);
       vec3 col = mix(bodyCol, skyReflect, clamp(fresnel * 0.92, 0.08, 0.94));
 
-      // Crisp solar/lunar specular glitter path
+      // Crisp solar sunset glitter path + silver-blue lunar shimmer path at night!
       vec3 H = normalize(uSunDir + V);
-      float specTight = pow(max(dot(N, H), 0.0), 260.0) * 2.4;
-      float specBroad = pow(max(dot(N, H), 0.0), 34.0) * 0.24;
-      float sunMask = smoothstep(-0.04, 0.08, uSunDir.y);
-      col += uSunColor * (specTight + specBroad) * sunMask * (0.4 + 0.6 * fresnel);
+      float specTight = pow(max(dot(N, H), 0.0), 280.0) * 3.1;
+      float specBroad = pow(max(dot(N, H), 0.0), 32.0) * 0.34;
+      float sunMask = smoothstep(-0.04, 0.07, uSunDir.y);
+      col += uSunColor * (specTight + specBroad) * sunMask * (0.42 + 0.58 * fresnel);
+
+      vec3 HM = normalize(uMoonDir + V);
+      float moonMask = smoothstep(0.06, -0.05, uSunDir.y) * smoothstep(0.02, 0.14, uMoonDir.y);
+      float moonSpec = pow(max(dot(N, HM), 0.0), 180.0) * 1.4 + pow(max(dot(N, HM), 0.0), 28.0) * 0.22;
+      col += vec3(0.68, 0.84, 1.0) * moonSpec * moonMask * (0.45 + 0.55 * fresnel);
 
       // Exponential squared aerial fog matching Three.js FogExp2!
       float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
@@ -130,6 +137,7 @@ export function buildWaterSurface(worldRoot) {
     update(dt, skyState, windSpeedKts, fog, floatingOrigin) {
       uniforms.uTime.value += dt;
       uniforms.uSunDir.value.copy(skyState.sunDir);
+      uniforms.uMoonDir.value.copy(skyState.moonDir);
       uniforms.uSunColor.value.copy(skyState.sunColor);
       uniforms.uSkyHorizonColor.value.copy(skyState.horizonColor);
       uniforms.uSkyZenithColor.value.copy(skyState.zenithColor);
