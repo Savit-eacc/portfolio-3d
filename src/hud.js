@@ -3,9 +3,8 @@ import { AIRPORTS_DATA, RUNWAY_HALF_LEN, WORLD_HALF_SIZE } from './config.js';
 import { getTerrainHeight } from './terrain.js';
 
 /**
- * Studio Glass-Cockpit Primary Flight Display (PFD) Canvas Renderer
- * Renders live Artificial Horizon, Pitch Ladder, Bank Arc, Scrolling Speed/Altitude Tapes,
- * Heading Ribbon, Vertical Speed Indicator, and ILS Localizer / Glideslope Diamonds!
+ * Retina HiDPI Garmin G3000-Inspired Primary Flight Display (PFD)
+ * & Topographic Navigation Display (ND) Renderer
  */
 export class GlassCockpitHUD {
   constructor(pfdCanvas, radarCanvas, miniRadarCanvas) {
@@ -16,8 +15,53 @@ export class GlassCockpitHUD {
     this.miniRadarCanvas = miniRadarCanvas;
     this.miniRadarCtx = miniRadarCanvas ? miniRadarCanvas.getContext('2d') : null;
 
+    this.pfdW = 320;
+    this.pfdH = 164;
+    this.miniW = 144;
+    this.miniH = 144;
+    this.radarW = 760;
+    this.radarH = 680;
+
+    this.syncCanvasResolution();
+
     // Pre-bake topographic terrain color map for crisp 60-FPS tactical radar!
-    this.topoCanvas = this._bakeTopographicMap(360);
+    this.topoCanvas = this._bakeTopographicMap(420);
+  }
+
+  /**
+   * Ensure all avionics canvases render at native Retina 2x pixel density (zero blurry text!)
+   */
+  syncCanvasResolution() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const setup = (canvas, fallbackW, fallbackH) => {
+      if (!canvas) return { w: fallbackW, h: fallbackH };
+      const w = canvas.clientWidth || fallbackW;
+      const h = canvas.clientHeight || fallbackH;
+      const bw = Math.round(w * dpr);
+      const bh = Math.round(h * dpr);
+      if (canvas.width !== bw || canvas.height !== bh) {
+        canvas.width = bw;
+        canvas.height = bh;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { w, h };
+    };
+
+    const p = setup(this.pfdCanvas, 320, 164);
+    this.pfdW = p.w;
+    this.pfdH = p.h;
+
+    const m = setup(this.miniRadarCanvas, 144, 144);
+    this.miniW = m.w;
+    this.miniH = m.h;
+
+    if (this.radarCanvas && this.radarCanvas.clientWidth > 0) {
+      const r = setup(this.radarCanvas, 760, 680);
+      this.radarW = r.w;
+      this.radarH = r.h;
+    }
   }
 
   _bakeTopographicMap(size) {
@@ -37,26 +81,25 @@ export class GlassCockpitHUD {
 
         let r, g, b;
         if (h <= 6.2) {
-          // Deep alpine lake blue
-          r = 14; g = 65; b = 112;
+          r = 12; g = 46; b = 78;
         } else if (h < 60) {
-          r = 24; g = 68; b = 52;
+          r = 19; g = 46; b = 40;
         } else if (h < 160) {
-          r = 38; g = 82; b = 56;
+          r = 28; g = 58; b = 46;
         } else if (h < 320) {
-          r = 72; g = 86; b = 74;
+          r = 52; g = 64; b = 60;
         } else if (h < 470) {
-          r = 104; g = 108; b = 118;
+          r = 78; g = 84; b = 94;
         } else {
-          r = 195; g = 205; b = 220;
+          r = 152; g = 164; b = 178;
         }
 
-        // Subtle contour bands every 80 m
+        // Subtle elevation contour lines every 80 m
         const band = Math.floor(h / 80);
-        if (h > 8 && Math.abs(h - band * 80) < 3.5) {
-          r = Math.min(255, r + 18);
-          g = Math.min(255, g + 22);
-          b = Math.min(255, b + 18);
+        if (h > 8 && Math.abs(h - band * 80) < 3.0) {
+          r = Math.min(255, r + 15);
+          g = Math.min(255, g + 18);
+          b = Math.min(255, b + 16);
         }
 
         data[idx] = r;
@@ -70,67 +113,73 @@ export class GlassCockpitHUD {
   }
 
   /**
-   * Draw the live Primary Flight Display (Artificial Horizon + Tapes + ILS)
+   * Draw the Retina Primary Flight Display (Garmin G3000 / Airbus PFD Aesthetic)
    */
   drawPFD(physics, autopilot) {
+    this.syncCanvasResolution();
     const ctx = this.pfdCtx;
-    const w = this.pfdCanvas.width;
-    const h = this.pfdCanvas.height;
+    const w = this.pfdW;
+    const h = this.pfdH;
     const cx = w / 2;
-    const cy = h / 2;
+    const cy = h / 2 - 2;
 
     ctx.clearRect(0, 0, w, h);
 
-    // Clip central attitude sphere region
-    const attR = Math.min(w, h) * 0.42;
+    // Subtle dark instrument backdrop
+    ctx.fillStyle = '#070c14';
+    ctx.fillRect(0, 0, w, h);
+
+    // Central Attitude Indicator Region
+    const attW = w - 132;
+    const attH = h - 30;
+    const attX = (w - attW) / 2;
+    const attY = 7;
+
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(cx - attR - 2, cy - attR + 6, (attR + 2) * 2, (attR - 6) * 2, 16);
+    ctx.roundRect(attX, attY, attW, attH, 9);
     ctx.clip();
 
-    // Rotate & translate artificial horizon for Roll & Pitch
+    // Artificial Horizon (Refined muted aviation cerulean sky & umber earth)
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(THREE.MathUtils.degToRad(-physics.rollDeg));
-    const pxPerDeg = 3.2;
+    const pxPerDeg = 3.0;
     const pitchShift = THREE.MathUtils.clamp(physics.pitchDeg, -45, 45) * pxPerDeg;
     ctx.translate(0, pitchShift);
 
-    // Vivid Sky Gradient
-    const skyGrad = ctx.createLinearGradient(0, -240, 0, 0);
-    skyGrad.addColorStop(0, '#0369a1');
-    skyGrad.addColorStop(1, '#38bdf8');
+    const skyGrad = ctx.createLinearGradient(0, -220, 0, 0);
+    skyGrad.addColorStop(0, '#0c3559');
+    skyGrad.addColorStop(1, '#1d6fa3');
     ctx.fillStyle = skyGrad;
-    ctx.fillRect(-260, -280, 520, 280);
+    ctx.fillRect(-240, -260, 480, 260);
 
-    // Warm Earth Gradient
-    const gndGrad = ctx.createLinearGradient(0, 0, 0, 240);
-    gndGrad.addColorStop(0, '#92400e');
-    gndGrad.addColorStop(1, '#451a03');
+    const gndGrad = ctx.createLinearGradient(0, 0, 0, 220);
+    gndGrad.addColorStop(0, '#694123');
+    gndGrad.addColorStop(1, '#2c190c');
     ctx.fillStyle = gndGrad;
-    ctx.fillRect(-260, 0, 520, 280);
+    ctx.fillRect(-240, 0, 480, 260);
 
-    // Horizon line
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
+    // Crisp Artificial Horizon Line
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(-220, 0);
     ctx.lineTo(220, 0);
     ctx.stroke();
 
-    // Pitch ladder lines every 5° / 10°
-    ctx.font = '600 10px "JetBrains Mono", monospace';
-    ctx.fillStyle = '#ffffff';
+    // Precision Pitch Ladder
+    ctx.font = '500 9px "JetBrains Mono", monospace';
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.86)';
     ctx.textAlign = 'center';
     for (let deg = -30; deg <= 30; deg += 5) {
       if (deg === 0) continue;
       const y = -deg * pxPerDeg;
       const isMajor = deg % 10 === 0;
-      const halfLen = isMajor ? 28 : 14;
-      ctx.strokeStyle = 'rgba(255,255,255,0.88)';
-      ctx.lineWidth = isMajor ? 1.6 : 1.1;
-      if (deg < 0) ctx.setLineDash([4, 3]);
-      else ctx.setLineDash([]);
+      const halfLen = isMajor ? 24 : 11;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.lineWidth = isMajor ? 1.25 : 0.9;
+      ctx.setLineDash(deg < 0 ? [3, 3] : []);
 
       ctx.beginPath();
       ctx.moveTo(-halfLen, y);
@@ -138,232 +187,244 @@ export class GlassCockpitHUD {
       ctx.stroke();
 
       if (isMajor) {
-        ctx.fillText(Math.abs(deg).toString(), -halfLen - 14, y + 3.5);
-        ctx.fillText(Math.abs(deg).toString(), halfLen + 14, y + 3.5);
+        ctx.fillText(Math.abs(deg).toString(), -halfLen - 12, y + 3);
+        ctx.fillText(Math.abs(deg).toString(), halfLen + 12, y + 3);
       }
     }
     ctx.setLineDash([]);
     ctx.restore();
 
-    // Fixed Aircraft Watermark Wings (Center Reference)
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 3;
+    // Fixed Center Aircraft Reference Wings (Precision Garmin Chevron)
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(cx - 34, cy);
-    ctx.lineTo(cx - 12, cy);
-    ctx.lineTo(cx - 12, cy + 7);
-    ctx.moveTo(cx + 34, cy);
-    ctx.lineTo(cx + 12, cy);
-    ctx.lineTo(cx + 12, cy + 7);
+    ctx.moveTo(cx - 30, cy);
+    ctx.lineTo(cx - 10, cy);
+    ctx.lineTo(cx - 10, cy + 5);
+    ctx.moveTo(cx + 30, cy);
+    ctx.lineTo(cx + 10, cy);
+    ctx.lineTo(cx + 10, cy + 5);
     ctx.stroke();
-    ctx.fillStyle = '#facc15';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 3, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(cx - 2, cy - 2, 4, 4);
 
-    // Top Bank Roll Arc
-    const arcR = attR - 14;
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-    ctx.lineWidth = 1.5;
+    // Top Bank Roll Scale Arc
+    const arcR = Math.min(attW, attH) * 0.44;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.arc(cx, cy, arcR, -Math.PI * 0.78, -Math.PI * 0.22);
+    ctx.arc(cx, cy, arcR, -Math.PI * 0.76, -Math.PI * 0.24);
     ctx.stroke();
 
-    // Roll pointer triangle
     const rollRad = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(physics.rollDeg, -60, 60));
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(-rollRad);
-    ctx.fillStyle = '#facc15';
+    ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.moveTo(0, -arcR + 2);
-    ctx.lineTo(-5, -arcR + 10);
-    ctx.lineTo(5, -arcR + 10);
+    ctx.moveTo(0, -arcR + 1);
+    ctx.lineTo(-4, -arcR + 8);
+    ctx.lineTo(4, -arcR + 8);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
 
-    // ILS Localizer & Glideslope Diamonds (when destination is locked!)
+    // ILS Localizer & Glideslope Needles (when destination locked)
     if (autopilot.destination) {
-      // Bottom Localizer bar
-      const locY = cy + attR - 18;
-      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-      ctx.lineWidth = 1.5;
+      const locY = attY + attH - 11;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(cx - 46, locY);
-      ctx.lineTo(cx + 46, locY);
+      ctx.moveTo(cx - 42, locY);
+      ctx.lineTo(cx + 42, locY);
       ctx.stroke();
 
-      const locX = cx + autopilot.ilsLocDeviation * 42;
+      const locX = cx + autopilot.ilsLocDeviation * 38;
       ctx.fillStyle = '#e879f9';
       ctx.beginPath();
-      ctx.moveTo(locX, locY - 5);
-      ctx.lineTo(locX + 5, locY);
-      ctx.lineTo(locX, locY + 5);
-      ctx.lineTo(locX - 5, locY);
+      ctx.moveTo(locX, locY - 4.5);
+      ctx.lineTo(locX + 4.5, locY);
+      ctx.lineTo(locX, locY + 4.5);
+      ctx.lineTo(locX - 4.5, locY);
       ctx.closePath();
       ctx.fill();
 
-      // Right Glideslope bar
-      const gsX = cx + attR - 14;
+      const gsX = attX + attW - 10;
       ctx.beginPath();
-      ctx.moveTo(gsX, cy - 42);
-      ctx.lineTo(gsX, cy + 42);
+      ctx.moveTo(gsX, cy - 36);
+      ctx.lineTo(gsX, cy + 36);
       ctx.stroke();
-      const gsY = cy - autopilot.ilsGsDeviation * 38;
+      const gsY = cy - autopilot.ilsGsDeviation * 32;
       ctx.beginPath();
-      ctx.moveTo(gsX - 5, gsY);
-      ctx.lineTo(gsX, gsY - 5);
-      ctx.lineTo(gsX + 5, gsY);
-      ctx.lineTo(gsX, gsY + 5);
+      ctx.moveTo(gsX - 4.5, gsY);
+      ctx.lineTo(gsX, gsY - 4.5);
+      ctx.lineTo(gsX + 4.5, gsY);
+      ctx.lineTo(gsX, gsY + 4.5);
       ctx.closePath();
       ctx.fill();
     }
 
-    ctx.restore(); // end attitude clip
+    ctx.restore();
 
-    // Attitude bezel border
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-    ctx.lineWidth = 1.5;
+    // Subtle hairline border around attitude sphere
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(cx - attR - 2, cy - attR + 6, (attR + 2) * 2, (attR - 6) * 2, 16);
+    ctx.roundRect(attX, attY, attW, attH, 9);
     ctx.stroke();
 
-    // --- LEFT AIRSPEED TAPE (KTS) ---
-    const tapeW = 52;
-    const tapeH = h - 34;
-    const spdX = 8;
-    const tapeY = 10;
+    // --- LEFT AIRSPEED TAPE (IAS KTS) ---
+    const tapeW = 54;
+    const tapeH = h - 30;
+    const spdX = 7;
+    const tapeY = 7;
 
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.fillStyle = 'rgba(13, 19, 29, 0.85)';
     ctx.beginPath();
-    ctx.roundRect(spdX, tapeY, tapeW, tapeH, 8);
+    ctx.roundRect(spdX, tapeY, tapeW, tapeH, 7);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
     ctx.stroke();
 
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(spdX, tapeY, tapeW, tapeH, 8);
+    ctx.roundRect(spdX, tapeY, tapeW, tapeH, 7);
     ctx.clip();
 
     const kts = physics.iasKts;
-    const pxPerKt = 1.35;
+    const pxPerKt = 1.25;
     const baseKt = Math.floor(kts / 20) * 20;
-    ctx.font = '600 10px "JetBrains Mono", monospace';
+    ctx.font = '500 9.5px "JetBrains Mono", monospace';
     ctx.textAlign = 'right';
     for (let k = baseKt - 80; k <= baseKt + 80; k += 20) {
       if (k < 0) continue;
       const ty = cy - (k - kts) * pxPerKt;
-      ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
       ctx.beginPath();
-      ctx.moveTo(spdX + tapeW - 8, ty);
+      ctx.moveTo(spdX + tapeW - 7, ty);
       ctx.lineTo(spdX + tapeW, ty);
       ctx.stroke();
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillText(k.toString(), spdX + tapeW - 11, ty + 3.5);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(k.toString(), spdX + tapeW - 10, ty + 3);
     }
 
-    // Stall red barber strip on speed tape
+    // Stall barber strip + V1 / VR / V2 takeoff speed bugs on speed tape!
     const stallKt = physics.spec.vStallCleanKts * (1 - 0.18 * physics.flapsPos);
     const stallY = cy - (stallKt - kts) * pxPerKt;
     if (stallY < tapeY + tapeH) {
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.55)';
-      ctx.fillRect(spdX + tapeW - 5, stallY, 5, tapeY + tapeH - stallY);
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.65)';
+      ctx.fillRect(spdX + tapeW - 4, stallY, 4, tapeY + tapeH - stallY);
+    }
+    if (physics.onGround || physics.aglFt < 400) {
+      const bugs = [
+        { k: physics.spec.v1Kts, label: '1', col: '#38bdf8' },
+        { k: physics.spec.vRotateKts, label: 'R', col: '#22c55e' },
+        { k: physics.spec.v2Kts, label: '2', col: '#e879f9' }
+      ];
+      ctx.font = '700 8px "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      for (const b of bugs) {
+        const by = cy - (b.k - kts) * pxPerKt;
+        if (by > tapeY + 6 && by < tapeY + tapeH - 6) {
+          ctx.fillStyle = b.col;
+          ctx.fillRect(spdX + 2, by - 1, 7, 2);
+          ctx.fillText(b.label, spdX + 11, by + 3);
+        }
+      }
     }
     ctx.restore();
 
-    // Center Speed Readout Box
-    ctx.fillStyle = '#0f172a';
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.6;
+    // Active Airspeed Box
+    ctx.fillStyle = '#090e16';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.roundRect(spdX - 2, cy - 13, tapeW + 6, 26, 6);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 13px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(Math.round(kts).toString(), spdX + tapeW / 2, cy + 4.5);
-
-    // Mach readout below speed tape
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = '600 10px "JetBrains Mono", monospace';
-    ctx.fillText(`M ${physics.mach.toFixed(2)}`, spdX + tapeW / 2, h - 6);
-
-    // --- RIGHT ALTITUDE TAPE (FT) ---
-    const altX = w - tapeW - 8;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-    ctx.beginPath();
-    ctx.roundRect(altX, tapeY, tapeW, tapeH, 8);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-    ctx.stroke();
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(altX, tapeY, tapeW, tapeH, 8);
-    ctx.clip();
-
-    const altFt = physics.altFt;
-    const pxPerFt = 0.14;
-    const baseFt = Math.floor(altFt / 200) * 200;
-    ctx.font = '600 10px "JetBrains Mono", monospace';
-    ctx.textAlign = 'left';
-    for (let f = baseFt - 800; f <= baseFt + 800; f += 200) {
-      if (f < 0) continue;
-      const ty = cy - (f - altFt) * pxPerFt;
-      ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
-      ctx.beginPath();
-      ctx.moveTo(altX, ty);
-      ctx.lineTo(altX + 8, ty);
-      ctx.stroke();
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillText(f.toString(), altX + 10, ty + 3.5);
-    }
-    ctx.restore();
-
-    // Center Altitude Readout Box
-    ctx.fillStyle = '#0f172a';
-    ctx.strokeStyle = '#10b981';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.roundRect(altX - 4, cy - 13, tapeW + 6, 26, 6);
+    ctx.roundRect(spdX + 2, cy - 12, tapeW - 2, 24, 5);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.font = '700 12px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(Math.round(altFt).toString(), altX + tapeW / 2, cy + 4.5);
+    ctx.fillText(Math.round(kts).toString(), spdX + tapeW / 2 + 1, cy + 4);
 
-    // VSI readout below altitude tape
-    const vsi = Math.round(physics.vsiFpm / 50) * 50;
-    ctx.fillStyle = vsi >= 0 ? '#34d399' : '#fb923c';
-    ctx.font = '600 10px "JetBrains Mono", monospace';
-    ctx.fillText(`${vsi >= 0 ? '+' : ''}${vsi}`, altX + tapeW / 2, h - 6);
+    // Mach Readout
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '600 9.5px "JetBrains Mono", monospace';
+    ctx.fillText(`M ${physics.mach.toFixed(2)}`, spdX + tapeW / 2, h - 6);
 
-    // --- BOTTOM HEADING READOUT PILL ---
-    const hdgStr = Math.round(physics.headingDeg).toString().padStart(3, '0') + '°';
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
-    ctx.lineWidth = 1.4;
+    // --- RIGHT ALTITUDE TAPE (FT) ---
+    const altX = w - tapeW - 7;
+    ctx.fillStyle = 'rgba(13, 19, 29, 0.85)';
     ctx.beginPath();
-    ctx.roundRect(cx - 32, h - 22, 64, 19, 6);
+    ctx.roundRect(altX, tapeY, tapeW, tapeH, 7);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.stroke();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(altX, tapeY, tapeW, tapeH, 7);
+    ctx.clip();
+
+    const altFt = physics.altFt;
+    const pxPerFt = 0.13;
+    const baseFt = Math.floor(altFt / 200) * 200;
+    ctx.font = '500 9.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'left';
+    for (let f = baseFt - 800; f <= baseFt + 800; f += 200) {
+      if (f < 0) continue;
+      const ty = cy - (f - altFt) * pxPerFt;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.beginPath();
+      ctx.moveTo(altX, ty);
+      ctx.lineTo(altX + 7, ty);
+      ctx.stroke();
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(f.toString(), altX + 10, ty + 3);
+    }
+    ctx.restore();
+
+    // Active Altitude Box
+    ctx.fillStyle = '#090e16';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(altX, cy - 12, tapeW - 2, 24, 5);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#facc15';
-    ctx.font = '700 11px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 11.5px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(`HDG ${hdgStr}`, cx, h - 8.5);
+    ctx.fillText(Math.round(altFt).toString(), altX + tapeW / 2 - 1, cy + 4);
+
+    // VSI Readout
+    const vsi = Math.round(physics.vsiFpm / 50) * 50;
+    ctx.fillStyle = vsi >= 0 ? '#4ade80' : '#fbbf24';
+    ctx.font = '600 9.5px "JetBrains Mono", monospace';
+    ctx.fillText(`${vsi >= 0 ? '+' : ''}${vsi}`, altX + tapeW / 2, h - 6);
+
+    // Bottom Center Heading Tape Box
+    const hdgStr = Math.round(physics.headingDeg).toString().padStart(3, '0') + '°';
+    ctx.fillStyle = '#0d1420';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(cx - 32, h - 20, 64, 17, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '600 10px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`HDG ${hdgStr}`, cx, h - 8);
   }
 
   /**
-   * Draw Colorful Topographic Tactical Radar (works for both Fullscreen Radar Modal & Corner Mini-Map!)
+   * Draw Retina Topographic Tactical Radar (ND)
    */
   drawRadar(ctx, canvas, physics, autopilot, isMini = false) {
     if (!ctx || !canvas) return;
-    const w = canvas.width;
-    const h = canvas.height;
+    const w = isMini ? this.miniW : this.radarW;
+    const h = isMini ? this.miniH : this.radarH;
     ctx.clearRect(0, 0, w, h);
 
     const mapSize = Math.min(w, h);
@@ -371,20 +432,18 @@ export class GlassCockpitHUD {
     const oy = (h - mapSize) / 2;
     const scale = mapSize / (WORLD_HALF_SIZE * 2);
 
-    // Draw pre-baked colorful topographic valley map
-    ctx.fillStyle = '#07131f';
+    ctx.fillStyle = '#070e17';
     ctx.fillRect(0, 0, w, h);
     ctx.save();
-    ctx.globalAlpha = isMini ? 0.88 : 0.94;
+    ctx.globalAlpha = isMini ? 0.9 : 0.95;
     ctx.drawImage(this.topoCanvas, ox, oy, mapSize, mapSize);
     ctx.restore();
 
-    // Subtle navigation range rings
     const cx = ox + mapSize / 2;
     const cy = oy + mapSize / 2;
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
-    ctx.lineWidth = 1;
-    [0.2, 0.4, 0.6, 0.8].forEach((r) => {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
+    ctx.lineWidth = 0.85;
+    [0.22, 0.44, 0.66, 0.88].forEach((r) => {
       ctx.beginPath();
       ctx.arc(cx, cy, (mapSize / 2) * r, 0, Math.PI * 2);
       ctx.stroke();
@@ -395,13 +454,13 @@ export class GlassCockpitHUD {
       my: cy + wz * scale
     });
 
-    // Draw planned autopilot route line + approach corridor
+    // Active FMS Route Leg Line
     if (autopilot.destination) {
       const dest = autopilot.destination;
       const pPos = toMap(physics.position.x, physics.position.z);
       ctx.strokeStyle = '#e879f9';
-      ctx.lineWidth = isMini ? 1.5 : 2.2;
-      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = isMini ? 1.4 : 2.0;
+      ctx.setLineDash([5, 4]);
       ctx.beginPath();
       ctx.moveTo(pPos.mx, pPos.my);
       for (let i = autopilot.waypointIdx; i < autopilot.waypoints.length; i++) {
@@ -414,66 +473,61 @@ export class GlassCockpitHUD {
       ctx.setLineDash([]);
     }
 
-    // Draw all 6 airports with runway bars & color-coded tags
+    // Airfield Runways & ICAO Labels
     for (const ap of AIRPORTS_DATA) {
       const { mx, my } = toMap(ap.x, ap.z);
       const isActive = autopilot.destination && autopilot.destination.id === ap.id;
 
-      // Runway orientation bar
-      const halfPix = Math.max(isMini ? 7 : 12, RUNWAY_HALF_LEN * scale * 1.3);
+      const halfPix = Math.max(isMini ? 6 : 11, RUNWAY_HALF_LEN * scale * 1.3);
       const dx = Math.sin(ap.angle) * halfPix;
       const dy = Math.cos(ap.angle) * halfPix;
 
       ctx.strokeStyle = isActive ? '#ffffff' : ap.accent;
-      ctx.lineWidth = isActive ? (isMini ? 4 : 6) : (isMini ? 2.5 : 4);
+      ctx.lineWidth = isActive ? (isMini ? 3.5 : 5) : (isMini ? 2.2 : 3.5);
       ctx.beginPath();
       ctx.moveTo(mx - dx, my - dy);
       ctx.lineTo(mx + dx, my + dy);
       ctx.stroke();
 
-      // Active target pulse halo
       if (isActive) {
-        ctx.strokeStyle = ap.accent;
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(232, 121, 249, 0.85)';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(mx, my, isMini ? 11 : 18, 0, Math.PI * 2);
+        ctx.arc(mx, my, isMini ? 9 : 15, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Labels
-      ctx.font = isMini ? '700 9px "Inter", sans-serif' : '700 12px "Inter", sans-serif';
-      ctx.fillStyle = '#ffffff';
-      ctx.shadowColor = 'rgba(0,0,0,0.85)';
+      ctx.font = isMini ? '600 8px "JetBrains Mono", monospace' : '600 11px "JetBrains Mono", monospace';
+      ctx.fillStyle = isActive ? '#ffffff' : 'rgba(241, 245, 249, 0.88)';
+      ctx.shadowColor = 'rgba(0,0,0,0.9)';
       ctx.shadowBlur = 4;
-      ctx.fillText(isMini ? ap.shortLabel : `${ap.icao} · ${ap.title}`, mx + (isMini ? 8 : 14), my + 4);
+      ctx.fillText(isMini ? ap.icao : `${ap.icao} · ${ap.title}`, mx + (isMini ? 7 : 13), my + 3.5);
       ctx.shadowBlur = 0;
     }
 
-    // Draw Player Aircraft Chevron Icon
+    // Ownship Aircraft Symbol
     const pl = toMap(physics.position.x, physics.position.z);
     const hdgRad = THREE.MathUtils.degToRad(physics.headingDeg);
     ctx.save();
     ctx.translate(pl.mx, pl.my);
     ctx.rotate(hdgRad);
 
-    // Heading leader line
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(0, isMini ? -24 : -42);
+    ctx.lineTo(0, isMini ? -20 : -38);
     ctx.stroke();
 
-    // Aircraft icon
-    ctx.fillStyle = '#facc15';
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 1.5;
-    const s = isMini ? 6 : 9;
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#090d14';
+    ctx.lineWidth = 1.2;
+    const s = isMini ? 5.5 : 8;
     ctx.beginPath();
-    ctx.moveTo(0, -s * 1.4);
-    ctx.lineTo(s, s);
-    ctx.lineTo(0, s * 0.45);
-    ctx.lineTo(-s, s);
+    ctx.moveTo(0, -s * 1.45);
+    ctx.lineTo(s * 0.95, s * 0.9);
+    ctx.lineTo(0, s * 0.4);
+    ctx.lineTo(-s * 0.95, s * 0.9);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
@@ -481,15 +535,15 @@ export class GlassCockpitHUD {
   }
 
   /**
-   * Convert a click on the Fullscreen Radar canvas into the closest clicked airport (if within 38 px)
+   * Pick clicked airfield on the Fullscreen Radar canvas
    */
   pickAirportOnRadar(clientX, clientY) {
     const rect = this.radarCanvas.getBoundingClientRect();
-    const clickX = (clientX - rect.left) * (this.radarCanvas.width / rect.width);
-    const clickY = (clientY - rect.top) * (this.radarCanvas.height / rect.height);
-    const mapSize = Math.min(this.radarCanvas.width, this.radarCanvas.height);
-    const cx = this.radarCanvas.width / 2;
-    const cy = this.radarCanvas.height / 2;
+    const clickX = clientX - rect.left;
+    const clickY = clientY - rect.top;
+    const mapSize = Math.min(this.radarW, this.radarH);
+    const cx = this.radarW / 2;
+    const cy = this.radarH / 2;
     const scale = mapSize / (WORLD_HALF_SIZE * 2);
 
     let best = null;

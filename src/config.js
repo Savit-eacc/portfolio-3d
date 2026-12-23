@@ -8,177 +8,154 @@ export const RUNWAY_WIDTH = 52;      // 52 m wide commercial/test runway
 export const RUNWAY_HALF_LEN = RUNWAY_LENGTH / 2;
 export const RUNWAY_HALF_WID = RUNWAY_WIDTH / 2;
 
+/**
+ * Dimensionally & Aerodynamically Accurate Aircraft Fleet:
+ *   1. Airbus A220-300 (38.7 m length, 35.1 m wingspan, PW1500G GTF, Airbus Normal Law FBW)
+ *   2. Northrop Grumman B-2 Spirit (21.0 m length, 52.4 m wingspan, Reflexed Flying Wing, Quad-Redundant FBW)
+ */
 export const AIRCRAFT_SPECS = {
   a220: {
     id: 'a220',
-    name: 'A220-300 Twinjet',
-    shortName: 'A220',
+    name: 'Airbus A220-300',
+    shortName: 'A220-300',
     category: 'Commercial Narrowbody',
-    badge: 'AIRBUS MIRABEL INSPIRED',
+    badge: 'MIRABEL FINAL ASSEMBLY',
     accent: '#38bdf8',
-    description: 'High-aspect-ratio geared turbofan twinjet with silky handling, flaps, and balanced glide performance.',
-    // Physical parameters (scaled cleanly for engaging, authentic flight dynamics)
-    mass: 42000,           // kg
-    wingArea: 112.3,       // m^2
-    wingSpan: 35.1,        // m
+    description: 'Supercritical NACA wing, PW1500G geared turbofans, Fowler flaps, flight spoilers, and Airbus Normal Law envelope protection.',
+    // Real A220-300 physical dimensions & aerodynamic parameters
+    mass: 54500,            // kg (typical mission takeoff weight ~54.5 t)
+    wingArea: 112.3,        // m^2 (exact A220-300)
+    wingSpan: 35.1,         // m (exact A220-300)
+    length: 38.7,           // m (exact A220-300)
     aspectRatio: 10.97,
-    oswaldE: 0.84,
-    maxThrust: 235000,     // N (2x PW1500G class, crisp climb authority)
+    oswaldE: 0.85,
+    maxThrust: 238000,      // N (2 x 108.5 kN PW1524G class, crisp climb authority)
     afterburnerMult: 1.0,
-    cd0: 0.021,
-    cdGear: 0.024,
-    cdFlap: 0.038,
-    cdBrake: 0.095,
-    cl0: 0.24,
-    clAlpha: 5.2,          // per rad
-    clFlap: 0.62,
-    clMax: 1.55,
-    alphaStallDeg: 15.5,
-    vRotateKts: 128,
-    vApproachKts: 138,
+    cd0: 0.0195,
+    cdGear: 0.023,
+    cdFlap: 0.036,
+    cdBrake: 0.105,         // Flight spoilers + ground speedbrakes
+    cl0: 0.25,
+    clAlpha: 5.35,          // per rad (supercritical high-AR wing)
+    clFlap: 0.68,           // Full Fowler flaps + slats
+    clMax: 1.58,
+    alphaStallDeg: 15.8,
+    alphaProtDeg: 13.0,     // Airbus Normal Law Alpha-Prot onset
+    alphaMaxDeg: 14.8,      // Hard Alpha-Max clamp (prevents deep stall under FBW)
+    // Hard Physical Flight-Envelope Limits (impossible to exceed!)
+    maxPitchUpDeg: 28.0,    // Airbus Normal Law pitch limit (+30° max -> +28° smooth)
+    maxPitchDownDeg: -15.0, // Airbus Normal Law nose-down limit
+    maxGroundPitchDeg: 10.2,// Physical A220-300 tailstrike geometry limit on tarmac!
+    maxBankDeg: 66.0,       // Airbus Normal Law hard bank wall (67°)
+    neutralBankReturnDeg: 33.0, // Real Airbus spiral return above 33° bank!
+    maxRollRateDeg: 15.0,   // Real Airbus Normal Law 15°/s sidestick roll command
+    maxPitchRateDeg: 8.5,   // Realistic airliner pitch authority
+    maxG: 2.5,              // FAR/CS 25 clean structural limit
+    minG: -1.0,
+    maxGFlaps: 2.0,
+    // V-Speeds (knots IAS)
+    v1Kts: 122,
+    vRotateKts: 130,
+    v2Kts: 140,
+    vApproachKts: 136,
     vCruiseKts: 265,
     vMaxKts: 430,
-    vStallCleanKts: 105,
-    pitchAuthority: 1.45,
-    rollAuthority: 1.75,
-    yawAuthority: 0.85,
-    pitchDamp: 3.4,
-    rollDamp: 3.8,
-    yawDamp: 2.8,
-    spoolRate: 0.85,
-    gearHeight: 3.4,
-    cockpitOffset: [0, 2.55, -14.8],
-    chaseOffset: [0, 11.5, 42],
-    wingmanOffset: [26, 6, 18],
-    maxG: 3.2,
-    maxLandingSink: 6.2,
-    wheelPositions: [
-      [-3.8, -3.4, 2.2],
-      [3.8, -3.4, 2.2]
-    ],
-    exhaustOffsets: [
-      [-5.9, -1.25, 0.5],
-      [5.9, -1.25, 0.5]
-    ],
-    wingtipOffsets: [
-      [-17.4, 1.35, 3.6],
-      [17.4, 1.35, 3.6]
-    ]
-  },
-  b2: {
-    id: 'b2',
-    name: 'B-2 Spirit Stealth',
-    shortName: 'B-2',
-    category: 'Flying Wing Strategic',
-    badge: 'LOW-OBSERVABLE FLYING WING',
-    accent: '#a78bfa',
-    description: 'Sculpted graphite composite flying wing with massive lift-to-drag ratio, split drag-rudders, and smooth inertia.',
-    mass: 68000,
-    wingArea: 460.0,
-    wingSpan: 52.4,
-    aspectRatio: 5.97,
-    oswaldE: 0.88,
-    maxThrust: 385000,
-    afterburnerMult: 1.0,
-    cd0: 0.017,
-    cdGear: 0.020,
-    cdFlap: 0.032,
-    cdBrake: 0.11,
-    cl0: 0.19,
-    clAlpha: 4.5,
-    clFlap: 0.45,
-    clMax: 1.35,
-    alphaStallDeg: 16.0,
-    vRotateKts: 132,
-    vApproachKts: 142,
-    vCruiseKts: 290,
-    vMaxKts: 495,
-    vStallCleanKts: 102,
-    pitchAuthority: 1.35,
-    rollAuthority: 1.55,
-    yawAuthority: 0.78,
+    vStallCleanKts: 108,
     pitchDamp: 3.6,
     rollDamp: 4.2,
-    yawDamp: 3.1,
-    spoolRate: 0.95,
-    gearHeight: 3.1,
-    cockpitOffset: [0, 2.15, -7.2],
-    chaseOffset: [0, 12.5, 48],
-    wingmanOffset: [32, 7, 16],
-    maxG: 3.5,
-    maxLandingSink: 6.0,
+    yawDamp: 3.0,
+    spoolRate: 0.72,        // Authentic geared turbofan spool lag
+    gearHeight: 3.55,
+    cockpitOffset: [0, 1.15, -14.85],
+    chaseOffset: [0, 10.5, 44],
+    wingmanOffset: [28, 6.0, 19],
+    maxLandingSink: 5.4,
     wheelPositions: [
-      [-6.2, -3.1, 2.2],
-      [6.2, -3.1, 2.2]
+      [-3.75, -3.55, 1.85],
+      [3.75, -3.55, 1.85]
     ],
     exhaustOffsets: [
-      [-3.4, 0.75, 4.4],
-      [3.4, 0.75, 4.4]
+      [-5.85, -1.35, 0.2],
+      [5.85, -1.35, 0.2]
     ],
     wingtipOffsets: [
-      [-25.5, 0.25, 7.8],
-      [25.5, 0.25, 7.8]
+      [-17.55, 2.25, 4.9],
+      [17.55, 2.25, 4.9]
     ]
   },
-  fighter: {
-    id: 'fighter',
-    name: 'F-22 Raptor',
-    shortName: 'F-22',
-    category: 'Air Superiority Fighter',
-    badge: 'MACH 1.6 AFTERBURNER',
-    accent: '#fb923c',
-    description: 'Supersonic twin-engine stealth fighter with 2D thrust-vectoring afterburners, razor roll rate, and 9G agility.',
-    mass: 19700,
-    wingArea: 78.0,
-    wingSpan: 13.56,
-    aspectRatio: 2.36,
-    oswaldE: 0.82,
-    maxThrust: 215000,     // Military thrust
-    afterburnerMult: 1.52, // Full afterburner > 85% throttle
-    cd0: 0.023,
-    cdGear: 0.026,
-    cdFlap: 0.036,
-    cdBrake: 0.13,
-    cl0: 0.14,
-    clAlpha: 4.3,
-    clFlap: 0.50,
-    clMax: 1.52,
-    alphaStallDeg: 22.0,
-    vRotateKts: 138,
-    vApproachKts: 146,
-    vCruiseKts: 340,
-    vMaxKts: 760,
-    vStallCleanKts: 108,
-    pitchAuthority: 2.55,
-    rollAuthority: 3.6,
-    yawAuthority: 1.25,
-    pitchDamp: 3.1,
-    rollDamp: 3.4,
-    yawDamp: 2.6,
-    spoolRate: 1.9,
-    gearHeight: 2.2,
-    cockpitOffset: [0, 1.52, -4.6],
-    chaseOffset: [0, 6.4, 24],
-    wingmanOffset: [16, 4.2, 11],
-    maxG: 9.0,
-    maxLandingSink: 6.8,
+
+  b2: {
+    id: 'b2',
+    name: 'B-2 Spirit',
+    shortName: 'B-2 Spirit',
+    category: 'Stealth Flying Wing',
+    badge: 'LOW-OBSERVABLE FLYING WING',
+    accent: '#a78bfa',
+    description: 'Continuous 18-station reflexed-airfoil flying wing with S-duct dorsal intakes, wingtip split drag-rudders, and quad-redundant FBW.',
+    // Real B-2 Spirit physical dimensions & aerodynamic parameters
+    mass: 112000,           // kg (light/ferry training takeoff weight)
+    wingArea: 478.0,        // m^2 (exact real B-2 wing area ~5,140 sq ft!)
+    wingSpan: 52.4,         // m (exact 172 ft!)
+    length: 21.0,           // m (exact 69 ft!)
+    aspectRatio: 5.74,
+    oswaldE: 0.90,          // Exceptionally high blended-wing Oswald efficiency
+    maxThrust: 410000,      // N (4 x GE F118-GE-100 non-afterburning turbofans, high thrust reserve)
+    afterburnerMult: 1.0,
+    cd0: 0.0155,            // Ultra-clean blended flying-wing drag
+    cdGear: 0.019,
+    cdFlap: 0.028,
+    cdBrake: 0.135,         // Clamshell wingtip split drag-rudders
+    cl0: 0.20,
+    clAlpha: 4.65,
+    clFlap: 0.42,
+    clMax: 1.38,
+    alphaStallDeg: 16.2,
+    alphaProtDeg: 13.5,
+    alphaMaxDeg: 15.2,
+    // Hard Physical Flight-Envelope Limits
+    maxPitchUpDeg: 26.0,
+    maxPitchDownDeg: -18.0,
+    maxGroundPitchDeg: 11.2,
+    maxBankDeg: 60.0,
+    neutralBankReturnDeg: 30.0,
+    maxRollRateDeg: 13.5,
+    maxPitchRateDeg: 7.5,
+    maxG: 2.6,
+    minG: -0.5,
+    maxGFlaps: 2.0,
+    // V-Speeds
+    v1Kts: 124,
+    vRotateKts: 132,
+    v2Kts: 144,
+    vApproachKts: 138,
+    vCruiseKts: 285,
+    vMaxKts: 495,
+    vStallCleanKts: 102,
+    pitchDamp: 3.9,
+    rollDamp: 4.5,
+    yawDamp: 3.4,
+    spoolRate: 0.88,
+    gearHeight: 3.15,
+    cockpitOffset: [0, 1.95, -5.65],
+    chaseOffset: [0, 11.5, 50],
+    wingmanOffset: [34, 7.2, 17],
+    maxLandingSink: 5.2,
     wheelPositions: [
-      [-2.1, -2.2, 1.5],
-      [2.1, -2.2, 1.5]
+      [-6.3, -3.15, 2.0],
+      [6.3, -3.15, 2.0]
     ],
     exhaustOffsets: [
-      [-0.85, 0.05, 8.6],
-      [0.85, 0.05, 8.6]
+      [-3.5, 0.95, 4.2],
+      [3.5, 0.95, 4.2]
     ],
     wingtipOffsets: [
-      [-6.7, 0.0, 2.4],
-      [6.7, 0.0, 2.4]
+      [-26.2, 0.25, 7.6],
+      [26.2, 0.25, 7.6]
     ]
   }
 };
 
 // 6 Scenic Airfields positioned across the 14 km x 14 km valley
-// angle = Three.js Y rotation of airport group; runway runs along local -Z (landing direction = (-sin(angle), -cos(angle)))
 export const AIRPORTS_DATA = [
   {
     id: 'start',
@@ -189,7 +166,7 @@ export const AIRPORTS_DATA = [
     x: 0,
     z: 1800,
     elevation: 20,
-    angle: 0, // Runway 36 (heading 000° North, along -Z)
+    angle: 0,
     rwyNumA: '36',
     rwyNumB: '18',
     accent: '#38bdf8',
@@ -206,10 +183,10 @@ export const AIRPORTS_DATA = [
     x: 200,
     z: -3600,
     elevation: 22,
-    angle: 0, // Heading 000°
+    angle: 0,
     rwyNumA: '36',
     rwyNumB: '18',
-    accent: '#06b6d4',
+    accent: '#38bdf8',
     towerColor: '#f1f5f9',
     hangarColor: '#0e7490',
     landmark: 'hq_tower'
@@ -223,10 +200,10 @@ export const AIRPORTS_DATA = [
     x: -3600,
     z: -2900,
     elevation: 78,
-    angle: Math.PI / 4, // Heading 315° (NW)
+    angle: Math.PI / 4,
     rwyNumA: '32',
     rwyNumB: '14',
-    accent: '#a855f7',
+    accent: '#a78bfa',
     towerColor: '#f8fafc',
     hangarColor: '#581c87',
     landmark: 'campus'
@@ -240,10 +217,10 @@ export const AIRPORTS_DATA = [
     x: -3800,
     z: 1500,
     elevation: 30,
-    angle: Math.PI / 2, // Heading 270° (West)
+    angle: Math.PI / 2,
     rwyNumA: '27',
     rwyNumB: '09',
-    accent: '#3b82f6',
+    accent: '#60a5fa',
     towerColor: '#e2e8f0',
     hangarColor: '#1d4ed8',
     landmark: 'assembly_plant'
@@ -257,10 +234,10 @@ export const AIRPORTS_DATA = [
     x: 3700,
     z: -2600,
     elevation: 54,
-    angle: -Math.PI / 4, // Heading 045° (NE)
+    angle: -Math.PI / 4,
     rwyNumA: '05',
     rwyNumB: '23',
-    accent: '#f97316',
+    accent: '#fb923c',
     towerColor: '#fff7ed',
     hangarColor: '#9a3412',
     landmark: 'propulsion_lab'
@@ -274,10 +251,10 @@ export const AIRPORTS_DATA = [
     x: 3800,
     z: 1700,
     elevation: 26,
-    angle: -Math.PI / 2, // Heading 090° (East)
+    angle: -Math.PI / 2,
     rwyNumA: '09',
     rwyNumB: '27',
-    accent: '#10b981',
+    accent: '#34d399',
     towerColor: '#ecfdf5',
     hangarColor: '#065f46',
     landmark: 'avionics_hub'
@@ -288,53 +265,53 @@ export const ATMOSPHERE_PRESETS = {
   sunset: {
     id: 'sunset',
     label: 'GOLDEN HOUR',
-    sunElevation: 6.8,
+    sunElevation: 7.2,
     sunAzimuth: 215,
-    turbidity: 8.5,
-    rayleigh: 2.8,
-    mieCoefficient: 0.0065,
+    turbidity: 8.2,
+    rayleigh: 2.7,
+    mieCoefficient: 0.0062,
     mieDirectionalG: 0.86,
-    exposure: 0.92,
-    sunColor: 0xffa654,
-    sunIntensity: 3.1,
-    hemiSkyColor: 0x7c8cc4,
-    hemiGroundColor: 0x3b2c26,
-    hemiIntensity: 1.05,
+    exposure: 0.94,
+    sunColor: 0xffa85c,
+    sunIntensity: 3.15,
+    hemiSkyColor: 0x7c8fc7,
+    hemiGroundColor: 0x3b2d26,
+    hemiIntensity: 1.08,
     fillColor: 0x5c7cfa,
     fillIntensity: 0.55,
-    fogColor: 0xc98b6b,
-    fogDensity: 0.000095,
-    cloudColor: 0xffd5b0,
-    cloudEmissive: 0x4a2314,
-    waterColor: 0x16324f,
-    waterSunColor: 0xff9e44,
+    fogColor: 0xc98d6e,
+    fogDensity: 0.000088,
+    cloudColor: 0xffdcc0,
+    cloudShadow: 0x7c5c64,
+    waterColor: 0x15314d,
+    waterSunColor: 0xffa048,
     beaconEmissive: 2.2,
-    windowEmissive: 0.95
+    windowEmissive: 0.92
   },
   daylight: {
     id: 'daylight',
     label: 'DAYLIGHT',
-    sunElevation: 42.0,
+    sunElevation: 44.0,
     sunAzimuth: 145,
-    turbidity: 2.4,
-    rayleigh: 1.15,
-    mieCoefficient: 0.0035,
+    turbidity: 2.2,
+    rayleigh: 1.12,
+    mieCoefficient: 0.0032,
     mieDirectionalG: 0.78,
-    exposure: 1.05,
-    sunColor: 0xfff8eb,
-    sunIntensity: 3.4,
-    hemiSkyColor: 0x87cefa,
+    exposure: 1.04,
+    sunColor: 0xfff9ef,
+    sunIntensity: 3.45,
+    hemiSkyColor: 0x8ad0fc,
     hemiGroundColor: 0x4b6344,
-    hemiIntensity: 1.3,
+    hemiIntensity: 1.32,
     fillColor: 0x93c5fd,
     fillIntensity: 0.45,
-    fogColor: 0xb7d8f0,
-    fogDensity: 0.000062,
+    fogColor: 0xb8daf2,
+    fogDensity: 0.000055,
     cloudColor: 0xffffff,
-    cloudEmissive: 0x1a2634,
+    cloudShadow: 0xb7c9db,
     waterColor: 0x0d5c8c,
     waterSunColor: 0xffffff,
     beaconEmissive: 0.95,
-    windowEmissive: 0.12
+    windowEmissive: 0.1
   }
 };

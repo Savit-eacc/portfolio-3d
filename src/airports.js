@@ -408,14 +408,74 @@ export function buildAirports(scene) {
       papiLights.push(lensMat);
     }
 
-    // 6. 3D Hangars, Terminal & ATC Control Tower
+    // 6. 3D Hangars, Glass Terminal Concourse with Passenger Jetways, Ground Support Vehicles & ATC Tower
     const h1 = createHangar3D(54, 20, 68, ap.hangarColor);
-    h1.position.set(RUNWAY_HALF_WID + 135, 0, 95);
+    h1.position.set(RUNWAY_HALF_WID + 135, 0, 110);
     group.add(h1);
 
-    const h2 = createHangar3D(46, 17, 56, ap.accent);
-    h2.position.set(RUNWAY_HALF_WID + 135, 0, -15);
-    group.add(h2);
+    // Modern Glass Passenger Terminal Concourse + Twin Jetway Boarding Bridges!
+    const termGroup = new THREE.Group();
+    termGroup.position.set(RUNWAY_HALF_WID + 130, 0, -25);
+    const termBody = new THREE.Mesh(
+      new THREE.BoxGeometry(34, 14, 78),
+      new THREE.MeshPhysicalMaterial({ color: 0x0f2a42, roughness: 0.12, metalness: 0.35, clearcoat: 1.0 })
+    );
+    termBody.position.y = 7;
+    termBody.castShadow = true;
+    termBody.receiveShadow = true;
+    const termRoof = new THREE.Mesh(
+      new THREE.BoxGeometry(42, 2.2, 84),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.38, metalness: 0.3 })
+    );
+    termRoof.position.y = 14.8;
+    termRoof.castShadow = true;
+    termGroup.add(termBody, termRoof);
+
+    // Twin cantilevered passenger boarding jetways reaching onto tarmac
+    [-22, 22].forEach((jz) => {
+      const bridge = new THREE.Mesh(
+        new THREE.BoxGeometry(24, 3.6, 3.8),
+        new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.45, metalness: 0.25 })
+      );
+      bridge.position.set(-28, 6.2, jz);
+      bridge.castShadow = true;
+      const leg = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.55, 6.2, 8),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7 })
+      );
+      leg.position.set(-37, 3.1, jz);
+      termGroup.add(bridge, leg);
+    });
+    group.add(termGroup);
+
+    // 3D Ground Support Vehicles on Apron (Aviation Fuel Tanker + Airport Rescue Fire Truck!)
+    const fuelTruck = new THREE.Group();
+    fuelTruck.position.set(RUNWAY_HALF_WID + 64, 0, 58);
+    const fCab = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.8, 3.2), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 }));
+    fCab.position.set(0, 1.8, -3.2);
+    const fTank = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 7.2, 12), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.25 }));
+    fTank.rotation.x = Math.PI / 2;
+    fTank.position.set(0, 2.1, 2.0);
+    fuelTruck.add(fCab, fTank);
+    group.add(fuelTruck);
+
+    const fireTruck = new THREE.Group();
+    fireTruck.position.set(RUNWAY_HALF_WID + 66, 0, -98);
+    const rBody = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.4, 9.6), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 }));
+    rBody.position.y = 2.0;
+    const rBeacon = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.4, 0.6), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    rBeacon.position.set(0, 3.9, -2.5);
+    fireTruck.add(rBody, rBeacon);
+    group.add(fireTruck);
+
+    // Apron High-Mast Floodlight Towers
+    [-125, 145].forEach((mz) => {
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.7, 26, 8), poleMat);
+      mast.position.set(RUNWAY_HALF_WID + 158, 13, mz);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(3.5, 1.4, 6.2), new THREE.MeshBasicMaterial({ color: 0xfff7ed }));
+      head.position.set(RUNWAY_HALF_WID + 156, 26, mz);
+      group.add(mast, head);
+    });
 
     const { group: towerGroup, beaconGroup } = createControlTower3D(ap.towerColor, ap.accent);
     towerGroup.position.set(RUNWAY_HALF_WID + 88, 0, -145);

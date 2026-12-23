@@ -126,27 +126,40 @@ export class AutopilotFMS {
       const curYaw = this._getYaw(physics);
       if (bestD < 1400) {
         this.takeoffRunwayElev = nearest.elevation;
-        const h1 = nearest.angle; // heads along (-sin(a), -cos(a))
-        const h2 = wrapAngle(nearest.angle + Math.PI); // opposite direction
+        const dx = physics.position.x - nearest.x;
+        const dz = physics.position.z - nearest.z;
+        const cos = Math.cos(nearest.angle);
+        const sin = Math.sin(nearest.angle);
+        const localZ = dx * sin + dz * cos; // +900 = approach end, -900 = far end
 
-        // For perimeter airports, depart toward the open central valley (0, 0) rather than into outer mountain ridges!
+        const h1 = nearest.angle; // departs toward -Z
+        const h2 = wrapAngle(nearest.angle + Math.PI); // departs toward +Z
+
+        // For perimeter airports, depart toward the open central valley; if stopped on tarmac, line up cleanly for full runway length!
         const rFromCenter = Math.hypot(nearest.x, nearest.z);
         let chosenHdg;
         if (rFromCenter > 2400) {
-          const toCenterX = -nearest.x;
-          const toCenterZ = -nearest.z;
-          const dot1 = (-Math.sin(h1)) * toCenterX + (-Math.cos(h1)) * toCenterZ;
-          const dot2 = (-Math.sin(h2)) * toCenterX + (-Math.cos(h2)) * toCenterZ;
+          const dot1 = (-Math.sin(h1)) * (-nearest.x) + (-Math.cos(h1)) * (-nearest.z);
+          const dot2 = (-Math.sin(h2)) * (-nearest.x) + (-Math.cos(h2)) * (-nearest.z);
           chosenHdg = dot1 >= dot2 ? h1 : h2;
         } else {
-          chosenHdg =
-            Math.abs(wrapAngle(h1 - curYaw)) < Math.abs(wrapAngle(h2 - curYaw)) ? h1 : h2;
+          chosenHdg = localZ >= 0 ? h1 : h2;
         }
 
         this.takeoffHeadingRad = chosenHdg;
-        // If stopped on tarmac facing opposite our chosen safe departure direction, smoothly line up on runway!
-        if (physics.iasKts < 12 && Math.abs(wrapAngle(chosenHdg - curYaw)) > 0.5) {
+        if (physics.iasKts < 12) {
           physics.quaternion.setFromEuler(new THREE.Euler(0, chosenHdg, 0, 'YXZ'));
+          // If less than 950 m of tarmac remains ahead in chosen departure direction, line up cleanly at departure threshold
+          const depVx = -Math.sin(chosenHdg);
+          const depVz = -Math.cos(chosenHdg);
+          const alongDep = dx * depVx + dz * depVz;
+          if (alongDep > -120) {
+            physics.position.set(
+              nearest.x - depVx * 580,
+              nearest.elevation + physics.spec.gearHeight,
+              nearest.z - depVz * 580
+            );
+          }
         }
       } else {
         this.takeoffRunwayElev = physics.groundElevation;
@@ -369,9 +382,9 @@ export class AutopilotFMS {
         airbrakeCmd = 0.85;
       }
 
-      // Transition to FLARE right over the threshold / touchdown zone
+      // Transition to FLARE right over the runway threshold / touchdown zone
       const aglRunway = physics.position.y - dest.elevation - spec.gearHeight;
-      if (this.alongTrackM > -RUNWAY_HALF_LEN - 150 && aglRunway < 22) {
+      if (this.alongTrackM > -RUNWAY_HALF_LEN - 120 && aglRunway < 15) {
         this.phase = 'FLARE';
       }
       if (physics.onGround && this.alongTrackM > -RUNWAY_HALF_LEN - 80) {
@@ -380,18 +393,18 @@ export class AutopilotFMS {
     } else if (this.phase === 'FLARE') {
       physics.gearDown = true;
       physics.setFlaps(2);
-      airbrakeCmd = 1.0;
-      // Gently steer onto runway centerline during flare
+      // Spoilers stay retracted in flare and auto-deploy on main-gear touchdown (real Airbus/Boeing procedure!)
+      airbrakeCmd = 0.0;
       const corrYaw = THREE.MathUtils.clamp(this.crossTrackM * 0.004, -0.14, 0.14);
       directHeadingRad = wrapAngle(dest.angle + corrYaw);
 
-      targetKts = 0; // Idle thrust during flare so aircraft settles cleanly onto the tarmac without floating!
-      maxBankRad = 0.08;
-      // Crisp controlled sink rate (-1.8 m/s ≈ -350 FPM -> smoothly settles in TDZ even for high-L/D B-2!)
+      targetKts = 0; // Retard thrust levers to IDLE during flare ("20 · RETARD")
+      maxBankRad = 0.06;
+      // Smooth MSFS butter flare (-1.2 m/s ≈ -235 FPM -> gentle oleo compression right in the Touchdown Zone!)
       const aglRunway = Math.max(0, physics.position.y - dest.elevation - spec.gearHeight);
-      const desiredSink = THREE.MathUtils.clamp(-1.75 - aglRunway * 0.18, -3.8, -1.75);
+      const desiredSink = THREE.MathUtils.clamp(-1.05 - aglRunway * 0.14, -2.6, -1.05);
       const vsErr = desiredSink - physics.velocity.y;
-      forcePitchTarget = THREE.MathUtils.clamp(0.005 + vsErr * 0.028, -0.07, 0.08);
+      forcePitchTarget = THREE.MathUtils.clamp(0.055 + vsErr * 0.032, -0.02, 0.14);
       this.statusMessage = `AP FLARE — TOUCHDOWN RWY ${dest.rwyNumA} (${dest.title})`;
 
       if (physics.onGround) {

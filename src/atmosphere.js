@@ -107,9 +107,14 @@ export class AtmosphereController {
     // Update clouds, water, glowing city windows, and airport arrival portals
     if (this.worldRefs) {
       this.worldRefs.cloudMat.color.setHex(p.cloudColor);
-      this.worldRefs.cloudMat.emissive.setHex(p.cloudEmissive);
+      if (this.worldRefs.cloudMat.emissive) {
+        this.worldRefs.cloudMat.emissive.setHex(p.cloudShadow);
+      }
       this.worldRefs.waterMat.color.setHex(p.waterColor);
       this.worldRefs.bldgMat.emissiveIntensity = p.windowEmissive;
+      if (this.worldRefs.masonryMat) {
+        this.worldRefs.masonryMat.emissiveIntensity = p.windowEmissive * 0.85;
+      }
     }
     if (this.airportRefs) {
       this.airportRefs.beaconMaterials.forEach((m) => {

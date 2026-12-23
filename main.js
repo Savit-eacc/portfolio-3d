@@ -5,7 +5,7 @@ import { AIRCRAFT_SPECS, AIRPORTS_DATA, RUNWAY_HALF_LEN } from './src/config.js'
 import { buildWorldEnvironment } from './src/terrain.js';
 import { buildAirports } from './src/airports.js';
 import { AtmosphereController } from './src/atmosphere.js';
-import { createAircraftModel } from './src/aircraft.js';
+import { createAircraftModel, loadHybridAircraftModel } from './src/aircraft.js';
 import { FlightPhysics } from './src/physics.js';
 import { AutopilotFMS } from './src/autopilot.js';
 import { GlassCockpitHUD } from './src/hud.js';
@@ -47,7 +47,7 @@ const atmosphere = new AtmosphereController(renderer, scene, world, airports);
 // =========================================================================
 // 3. PLAYER 3D AIRCRAFT, 6-DOF PHYSICS, AUTOPILOT & AUDIO
 // =========================================================================
-const AIRCRAFT_ORDER = ['a220', 'b2', 'fighter'];
+const AIRCRAFT_ORDER = ['a220', 'b2'];
 let currentAircraftId = 'a220';
 
 const playerGroup = new THREE.Group();
@@ -55,19 +55,24 @@ scene.add(playerGroup);
 
 let activeModel = createAircraftModel(currentAircraftId);
 playerGroup.add(activeModel.root);
+loadHybridAircraftModel(currentAircraftId, (extModel) => {
+  if (currentAircraftId === 'a220') {
+    playerGroup.remove(activeModel.root);
+    activeModel = extModel;
+    playerGroup.add(activeModel.root);
+  }
+});
 
 const physics = new FlightPhysics(currentAircraftId);
 const autopilot = new AutopilotFMS();
 const audio = new FlightAudio();
 
-// Sync playerGroup transform immediately for live 3D hangar intro!
 playerGroup.position.copy(physics.position);
 playerGroup.quaternion.copy(physics.quaternion);
 
 // =========================================================================
 // 4. 3D VISUAL EFFECTS (CONTRAILS, WINGTIP VORTICES, TIRE SMOKE, SKID MARKS)
 // =========================================================================
-// Jet Exhaust / Contrail Particle Ring Buffer
 const TRAIL_COUNT = 260;
 const trailGeo = new THREE.BufferGeometry();
 const trailPos = new Float32Array(TRAIL_COUNT * 3);
@@ -84,7 +89,6 @@ const trailPoints = new THREE.Points(trailGeo, trailMat);
 scene.add(trailPoints);
 let trailIdx = 0;
 
-// Tire Skid Marks (Dark charcoal rubber on asphalt runway, earthy brown off-road)
 const SKID_COUNT = 360;
 const skidGeo = new THREE.BufferGeometry();
 const skidPos = new Float32Array(SKID_COUNT * 3);
@@ -106,7 +110,6 @@ const skidPoints = new THREE.Points(skidGeo, skidMat);
 scene.add(skidPoints);
 let skidIdx = 0;
 
-// 3D Volumetric Tire Smoke Puffs
 const smokePuffs = [];
 const puffGeo = new THREE.IcosahedronGeometry(1.5, 1);
 
@@ -129,11 +132,10 @@ function spawnSmokePuff(pos, isRunway, scaleBase = 1.0) {
   });
 }
 
-// Explosion debris system for crash
 let activeExplosion = null;
 
 // =========================================================================
-// 5. DOM REFERENCES & GLASS-COCKPIT HUD
+// 5. DOM REFERENCES & RETINA GLASS-COCKPIT HUD
 // =========================================================================
 const introScreen = document.getElementById('intro-screen');
 const staticPortfolio = document.getElementById('static-portfolio');
@@ -145,6 +147,7 @@ const cockpitPanel = document.getElementById('cockpit-panel');
 const mobileControls = document.getElementById('mobile-controls');
 const mobileWarning = document.getElementById('mobile-warning');
 const waypointsContainer = document.getElementById('waypoints-container');
+const controlsPopover = document.getElementById('controls-popover');
 
 const atcText = document.getElementById('atc-text');
 const navLockIndicator = document.getElementById('nav-lock-indicator');
@@ -160,10 +163,14 @@ const throttleFill = document.getElementById('throttle-fill');
 
 const apIndicator = document.getElementById('ap-indicator');
 const locIndicator = document.getElementById('loc-indicator');
+const gearIndicator = document.getElementById('gear-indicator');
 const gearText = document.getElementById('gear-text');
+const flapsIndicator = document.getElementById('flaps-indicator');
 const flapsText = document.getElementById('flaps-text');
 const surfaceText = document.getElementById('surface-text');
+const fbwStatusText = document.getElementById('fbw-status-text');
 const btnSeq = document.getElementById('btn-seq');
+const btnSeqLabel = document.getElementById('btn-seq-label');
 const btnApToggle = document.getElementById('btn-ap-toggle');
 
 const stallWarning = document.getElementById('stall-warning');
@@ -187,6 +194,8 @@ const btnCamCycle = document.getElementById('btn-cam-cycle');
 const btnAtmoToggle = document.getElementById('btn-atmo-toggle');
 const ffBtn = document.getElementById('fast-forward-btn');
 const btnAudioToggle = document.getElementById('btn-audio-toggle');
+const btnHelpToggle = document.getElementById('btn-help-toggle');
+const btnCloseHelp = document.getElementById('btn-close-help');
 
 const glassHud = new GlassCockpitHUD(pfdCanvas, radarCanvas, miniRadarCanvas);
 
@@ -221,15 +230,18 @@ function resetKeys() {
   for (const k in keys) keys[k] = false;
 }
 
-// Show mobile hint & touch controls on touch/small devices
-const isSmallScreen = window.innerWidth < 768;
-if (isSmallScreen && mobileWarning) {
+if (window.innerWidth < 768 && mobileWarning) {
   mobileWarning.classList.remove('hidden');
 }
 
 // =========================================================================
 // 7. HANGAR, ATMOSPHERE, CAMERA & PORTFOLIO HELPERS
 // =========================================================================
+function setCmdVal(btn, text) {
+  const span = btn.querySelector('.cmd-val');
+  if (span) span.textContent = text;
+}
+
 function selectAircraft(aircraftId) {
   if (!AIRCRAFT_SPECS[aircraftId]) return;
   currentAircraftId = aircraftId;
@@ -237,12 +249,18 @@ function selectAircraft(aircraftId) {
   playerGroup.remove(activeModel.root);
   activeModel = createAircraftModel(aircraftId);
   playerGroup.add(activeModel.root);
+  loadHybridAircraftModel(aircraftId, (extModel) => {
+    if (currentAircraftId === aircraftId) {
+      playerGroup.remove(activeModel.root);
+      activeModel = extModel;
+      playerGroup.add(activeModel.root);
+    }
+  });
 
   physics.setAircraft(aircraftId, simMode === 'FLYING');
   playerGroup.position.copy(physics.position);
 
-  // Sync UI badges
-  btnAircraftCycle.textContent = `✈ ${AIRCRAFT_SPECS[aircraftId].shortName}`;
+  setCmdVal(btnAircraftCycle, AIRCRAFT_SPECS[aircraftId].shortName);
   document.querySelectorAll('.hangar-card').forEach((card) => {
     card.classList.toggle('active', card.dataset.aircraft === aircraftId);
   });
@@ -251,14 +269,14 @@ function selectAircraft(aircraftId) {
 
 function setAtmosphere(presetId) {
   const p = atmosphere.applyPreset(presetId);
-  btnAtmoToggle.textContent = p.id === 'sunset' ? '🌅 GOLDEN HOUR' : '☀ DAYLIGHT';
+  setCmdVal(btnAtmoToggle, p.id === 'sunset' ? 'DUSK' : 'DAY');
   document.querySelectorAll('.atmo-pill').forEach((pill) => {
     pill.classList.toggle('active', pill.dataset.atmo === p.id);
   });
   audio.playClick();
 }
 
-function showToast(msg, durationMs = 3400) {
+function showToast(msg, durationMs = 3000) {
   toastBanner.textContent = msg;
   toastBanner.classList.remove('hidden');
   if (toastTimer) clearTimeout(toastTimer);
@@ -270,17 +288,34 @@ function showToast(msg, durationMs = 3400) {
 function syncAutopilotUI() {
   const on = autopilot.engaged;
   btnApToggle.classList.toggle('active', on);
-  btnApToggle.textContent = on ? 'ON' : 'OFF';
+  const masterTxt = btnApToggle.querySelector('.master-text');
+  if (masterTxt) masterTxt.textContent = on ? 'ON' : 'OFF';
+
   btnSeq.classList.toggle('active', on);
-  btnSeq.textContent = on
-    ? 'DISENGAGE AUTOPILOT'
-    : (physics.onGround ? 'INITIATE TAKEOFF [F]' : 'ENGAGE AUTOPILOT [F]');
+  if (btnSeqLabel) {
+    btnSeqLabel.textContent = on
+      ? 'DISENGAGE AUTOPILOT'
+      : (physics.onGround ? 'INITIATE TAKEOFF' : 'ENGAGE AUTOPILOT');
+  }
 
   apIndicator.classList.toggle('ap-on', on);
-  apIndicator.querySelector('strong').textContent = on ? `${autopilot.phase}` : 'OFF [F]';
+  const apVal = apIndicator.querySelector('.fcu-k-val');
+  if (apVal) apVal.textContent = on ? autopilot.phase.slice(0, 6) : 'OFF';
 
   locIndicator.classList.toggle('ap-on', autopilot.localizerOnly);
-  locIndicator.querySelector('strong').textContent = autopilot.localizerOnly ? 'LOCKED [L]' : 'OFF [L]';
+  const locVal = locIndicator.querySelector('.fcu-k-val');
+  if (locVal) locVal.textContent = autopilot.localizerOnly ? 'LOCKED' : 'OFF';
+
+  const gearLed = gearIndicator.querySelector('.fcu-led');
+  if (gearLed) {
+    gearLed.classList.toggle('led-green', physics.gearDown);
+    gearLed.classList.toggle('led-amber', !physics.gearDown);
+  }
+
+  const flapsLed = flapsIndicator.querySelector('.fcu-led');
+  if (flapsLed) {
+    flapsLed.classList.toggle('led-amber', physics.flapsIndex > 0);
+  }
 }
 
 function toggleAutopilot() {
@@ -291,7 +326,6 @@ function toggleAutopilot() {
   if (autopilot.engaged) {
     autopilot.disengage();
   } else {
-    // If no destination chosen yet and on ground, default smoothly to ABOUT ME so pilot immediately experiences a full flight!
     if (!autopilot.destination) {
       const defaultDest = AIRPORTS_DATA.find((a) => a.id === 'about');
       if (defaultDest) setDestinationAirport(defaultDest, false);
@@ -314,7 +348,7 @@ function setDestinationAirport(ap, announce = true) {
   });
 
   if (announce) {
-    showToast(`CLEARED TO ${ap.title} (${ap.icao} · RWY ${ap.rwyNumA}) — PRESS [F] FOR AUTOPILOT`);
+    showToast(`FMS CLEARED TO ${ap.icao} ${ap.title} · RWY ${ap.rwyNumA}`);
   }
   syncAutopilotUI();
 }
@@ -322,6 +356,7 @@ function setDestinationAirport(ap, announce = true) {
 function openPortfolioModal(zone) {
   simMode = 'MODAL';
   resetKeys();
+  controlsPopover.classList.add('hidden');
   terminalTitle.textContent = `${zone.icao} · ${zone.title}`;
   terminalContent.innerHTML = portfolioContent[zone.id] || '';
   uiOverlay.classList.remove('hidden');
@@ -342,11 +377,12 @@ function openStandardPortfolio() {
   cornerNav.classList.add('hidden');
   cockpitPanel.classList.add('hidden');
   mobileControls.classList.add('hidden');
+  controlsPopover.classList.add('hidden');
   staticPortfolio.classList.remove('hidden');
 
   const sections = ['about', 'projects', 'experience', 'education', 'skills'];
   staticContent.innerHTML = sections
-    .map((id) => `<section class="static-section">${portfolioContent[id]}</section>`)
+    .map((id) => `<section class="static-section" id="sec-${id}">${portfolioContent[id]}</section>`)
     .join('');
 }
 
@@ -365,14 +401,14 @@ function enterFlightSim() {
   clock.getDelta();
   resetKeys();
   simMode = 'FLYING';
+  glassHud.syncCanvasResolution();
   syncAutopilotUI();
 }
 
-// Autopilot arrival callback — opens portfolio modal cleanly when aircraft finishes rollout!
 autopilot.onArrivalCallback = (dest) => {
   syncAutopilotUI();
   if (dest.id !== 'start' && portfolioContent[dest.id]) {
-    showToast(`ARRIVED AT ${dest.title} (${dest.icao}) — OPENING DOSSIER`);
+    showToast(`ARRIVED ${dest.icao} ${dest.title} · OPENING DOSSIER`);
     lastOpenedZoneId = dest.id;
     setTimeout(() => {
       if (simMode === 'FLYING') openPortfolioModal(dest);
@@ -412,27 +448,29 @@ locIndicator.addEventListener('click', () => {
   syncAutopilotUI();
 });
 
-document.getElementById('gear-indicator').addEventListener('click', () => {
+gearIndicator.addEventListener('click', () => {
   if (simMode !== 'FLYING') return;
   physics.toggleGear();
   audio.playClick();
+  syncAutopilotUI();
 });
 
-document.getElementById('flaps-indicator').addEventListener('click', () => {
+flapsIndicator.addEventListener('click', () => {
   if (simMode !== 'FLYING') return;
   physics.cycleFlaps();
   audio.playClick();
+  syncAutopilotUI();
 });
 
 btnAircraftCycle.addEventListener('click', () => {
   const nextIdx = (AIRCRAFT_ORDER.indexOf(currentAircraftId) + 1) % AIRCRAFT_ORDER.length;
   selectAircraft(AIRCRAFT_ORDER[nextIdx]);
-  showToast(`AIRCRAFT SWAPPED: ${AIRCRAFT_SPECS[AIRCRAFT_ORDER[nextIdx]].name}`);
+  showToast(`AIRCRAFT: ${AIRCRAFT_SPECS[AIRCRAFT_ORDER[nextIdx]].name.toUpperCase()}`);
 });
 
 btnCamCycle.addEventListener('click', () => {
   cameraModeIdx = (cameraModeIdx + 1) % CAMERA_MODES.length;
-  btnCamCycle.textContent = `🎥 ${CAMERA_MODES[cameraModeIdx]}`;
+  setCmdVal(btnCamCycle, CAMERA_MODES[cameraModeIdx]);
   camOrbitYaw = 0;
   camOrbitPitch = 0.16;
   audio.playClick();
@@ -441,19 +479,28 @@ btnCamCycle.addEventListener('click', () => {
 btnAtmoToggle.addEventListener('click', () => {
   const next = atmosphere.currentPresetId === 'sunset' ? 'daylight' : 'sunset';
   setAtmosphere(next);
-  showToast(`ATMOSPHERE: ${next === 'sunset' ? 'GOLDEN HOUR SUNSET' : 'CRISP DAYLIGHT TEST RANGE'}`);
+  showToast(`LIGHTING: ${next === 'sunset' ? 'GOLDEN HOUR SUNSET' : 'DAYLIGHT TEST RANGE'}`);
 });
 
 ffBtn.addEventListener('click', () => {
   timeScale = timeScale === 1 ? 2 : timeScale === 2 ? 4 : 1;
-  ffBtn.textContent = `⏱ ${timeScale}x`;
+  setCmdVal(ffBtn, `${timeScale}×`);
   audio.playClick();
 });
 
 btnAudioToggle.addEventListener('click', () => {
   audio.init();
   const muted = audio.toggleMute();
-  btnAudioToggle.textContent = muted ? '🔇 MUTED' : '🔊 AUDIO';
+  setCmdVal(btnAudioToggle, muted ? 'OFF' : 'ON');
+});
+
+btnHelpToggle.addEventListener('click', () => {
+  controlsPopover.classList.toggle('hidden');
+  audio.playClick();
+});
+
+btnCloseHelp.addEventListener('click', () => {
+  controlsPopover.classList.add('hidden');
 });
 
 document.getElementById('btn-reset-rwy').addEventListener('click', () => {
@@ -462,10 +509,9 @@ document.getElementById('btn-reset-rwy').addEventListener('click', () => {
   playerGroup.position.copy(physics.position);
   playerGroup.quaternion.copy(physics.quaternion);
   syncAutopilotUI();
-  showToast('AIRCRAFT RESET TO MIRABEL FLIGHT TEST RUNWAY 36');
+  showToast('RESET TO MIRABEL TEST BASE · RWY 36');
 });
 
-// Destination buttons & quick-read icons
 document.querySelectorAll('.dest-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     const ap = AIRPORTS_DATA.find((a) => a.id === btn.dataset.zone);
@@ -484,12 +530,10 @@ document.querySelectorAll('.quick-read-btn').forEach((btn) => {
   });
 });
 
-// Tactical Radar Modal + Click-to-Navigate
 function openRadar() {
   radarOverlay.classList.remove('hidden');
   isRadarVisible = true;
-  radarCanvas.width = radarCanvas.clientWidth;
-  radarCanvas.height = radarCanvas.clientHeight;
+  glassHud.syncCanvasResolution();
   audio.playClick();
 }
 
@@ -510,7 +554,6 @@ radarCanvas.addEventListener('click', (e) => {
   }
 });
 
-// Touch buttons for mobile
 document.querySelectorAll('.touch-btn').forEach((btn) => {
   const k = btn.dataset.key;
   const down = (ev) => { ev.preventDefault(); keys[k] = true; };
@@ -522,7 +565,6 @@ document.querySelectorAll('.touch-btn').forEach((btn) => {
   btn.addEventListener('mouseleave', up);
 });
 
-// Mouse Drag Camera Orbit & Scroll Zoom on 3D Canvas
 canvas.addEventListener('mousedown', (e) => {
   if (e.button !== 0) return;
   isDraggingMouse = true;
@@ -543,7 +585,6 @@ canvas.addEventListener('wheel', (e) => {
   camZoom = THREE.MathUtils.clamp(camZoom + e.deltaY * 0.0008, 0.55, 2.4);
 }, { passive: true });
 
-// Keyboard Controls
 window.addEventListener('keydown', (e) => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (Object.prototype.hasOwnProperty.call(keys, k)) {
@@ -571,11 +612,13 @@ window.addEventListener('keydown', (e) => {
   } else if (k === 'g') {
     const down = physics.toggleGear();
     audio.playClick();
-    showToast(`LANDING GEAR ${down ? 'EXTENDED' : 'RETRACTED'}`, 1800);
+    syncAutopilotUI();
+    showToast(`LANDING GEAR ${down ? 'EXTENDED' : 'RETRACTED'}`, 1600);
   } else if (k === 'v') {
     const fl = physics.cycleFlaps();
     audio.playClick();
-    showToast(`FLAPS SET TO ${fl * 15}°`, 1600);
+    syncAutopilotUI();
+    showToast(`FLAPS ${fl * 15}°`, 1500);
   } else if (k === 'c') {
     btnCamCycle.click();
   } else if (k === 't') {
@@ -584,6 +627,8 @@ window.addEventListener('keydown', (e) => {
     openRadar();
   } else if (k === 'm') {
     btnAudioToggle.click();
+  } else if (k === 'h') {
+    btnHelpToggle.click();
   }
 });
 
@@ -596,10 +641,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  if (isRadarVisible) {
-    radarCanvas.width = radarCanvas.clientWidth;
-    radarCanvas.height = radarCanvas.clientHeight;
-  }
+  glassHud.syncCanvasResolution();
 });
 
 // =========================================================================
@@ -614,7 +656,6 @@ function triggerCrash(reason) {
   crashScreen.classList.remove('hidden');
   playerGroup.visible = false;
 
-  // 3D Fireball Debris Burst
   const count = 260;
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(count * 3);
@@ -663,16 +704,15 @@ function updateCamera(dt) {
   const spec = physics.spec;
 
   if (simMode === 'INTRO') {
-    // Live Cinematic 3D Hangar Showcase Orbit framing the gleaming aircraft cleanly in the upper-center sky above the intro card!
-    const angle = elapsed * 0.28 + camOrbitYaw + 0.55;
-    const radius = (spec.id === 'b2' ? 56 : spec.id === 'fighter' ? 30 : 46) * camZoom;
+    const angle = elapsed * 0.24 + camOrbitYaw + 0.55;
+    const radius = (spec.id === 'b2' ? 56 : spec.id === 'fighter' ? 29 : 45) * camZoom;
     camera.position.set(
       playerGroup.position.x + Math.sin(angle) * radius,
-      playerGroup.position.y + 10.5 + Math.sin(elapsed * 0.4) * 1.6,
+      playerGroup.position.y + 9.5 + Math.sin(elapsed * 0.35) * 1.4,
       playerGroup.position.z + Math.cos(angle) * radius
     );
-    camera.lookAt(playerGroup.position.x, playerGroup.position.y - 5.5, playerGroup.position.z);
-    camera.fov = 48;
+    camera.lookAt(playerGroup.position.x, playerGroup.position.y - 3.5, playerGroup.position.z);
+    camera.fov = 46;
     camera.updateProjectionMatrix();
     return;
   }
@@ -694,7 +734,6 @@ function updateCamera(dt) {
 
   if (mode === 'CHASE') {
     const [ox, oy, oz] = spec.chaseOffset;
-    // Rotate chase offset by player's heading + gentle orbit offset
     const e = new THREE.Euler().setFromQuaternion(playerGroup.quaternion, 'YXZ');
     const yaw = e.y + camOrbitYaw;
     const dist = oz * camZoom;
@@ -717,7 +756,6 @@ function updateCamera(dt) {
     camera.position.copy(smoothCamPos);
     camera.lookAt(smoothCamLook);
 
-    // Dynamic speed FOV breathing!
     const targetFov = 54 + Math.min(16, (physics.iasKts / 500) * 16);
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 4);
     camera.updateProjectionMatrix();
@@ -734,7 +772,6 @@ function updateCamera(dt) {
     camera.fov = 50;
     camera.updateProjectionMatrix();
   } else {
-    // FREE 3D ORBIT CAMERA
     const e = new THREE.Euler().setFromQuaternion(playerGroup.quaternion, 'YXZ');
     const orbitYaw = e.y + camOrbitYaw + elapsed * 0.14;
     const r = 56 * camZoom;
@@ -788,7 +825,7 @@ function updateWaypointsOverlay() {
     const isLocked = autopilot.destination && autopilot.destination.id === ap.id;
     el.style.display = 'block';
     el.classList.toggle('locked', Boolean(isLocked));
-    el.innerHTML = `<span>${ap.icao}</span>${ap.shortLabel} · ${distKm}km`;
+    el.innerHTML = `<span>${ap.icao}</span>${ap.shortLabel} · ${distKm} km`;
     el.style.left = `${sx}px`;
     el.style.top = `${sy}px`;
   }
@@ -801,12 +838,10 @@ function animate() {
   const dt = rawDt * (simMode === 'FLYING' ? timeScale : 1);
   elapsed += rawDt;
 
-  // Always animate clouds, water waves, airport beacons & live aircraft idling fans!
   world.update(rawDt);
   airports.update(elapsed, physics.position, autopilot.destination);
 
   if (simMode === 'FLYING') {
-    // 1. Gather Manual or Autopilot Control Inputs
     let inputs = {
       pitch: 0,
       roll: 0,
@@ -821,7 +856,6 @@ function animate() {
     if (autopilot.engaged && apOut) {
       inputs = apOut;
     } else {
-      // Manual flight controls (W/Up = pitch down nose, S/Down = pitch up nose like real flight stick!)
       if (keys.w || keys.ArrowUp) inputs.pitch -= 1;
       if (keys.s || keys.ArrowDown) inputs.pitch += 1;
 
@@ -835,7 +869,6 @@ function animate() {
         if (keys.e) inputs.yaw += 1;
       }
 
-      // Smooth throttle control with Space (+) and Shift (- / wheel brake on ground)
       if (keys[' ']) {
         inputs.throttle = Math.min(1.0, physics.throttle + rawDt * 0.72);
       }
@@ -845,18 +878,19 @@ function animate() {
       }
     }
 
-    // 2. Step 6-DOF Aerodynamic Flight Physics
     const res = physics.step(dt, inputs);
     if (res.crashed) {
       triggerCrash(res.reason);
     }
+    if (physics.pendingCallout) {
+      showToast(physics.pendingCallout, 1400);
+      audio.playTone(physics.pendingCallout.includes('RETARD') ? 540 : 780, 0.08, 0.05);
+    }
 
-    // Update 3D aircraft transform & control surfaces
     playerGroup.position.copy(physics.position);
     playerGroup.quaternion.copy(physics.quaternion);
     activeModel.updateVisuals(physics, elapsed);
 
-    // 3. Touchdown feedback, tire smoke & rubber/dirt skids!
     if (physics.justTouchedDown) {
       audio.playTouchdown();
       const fpm = Math.round(physics.touchdownSinkMps * 3.28084 * 60);
@@ -868,7 +902,6 @@ function animate() {
       }
     }
 
-    // Rolling tire skids & high-speed tire dust
     if (physics.onGround && physics.speedMps > 6) {
       const pArr = skidGeo.attributes.position.array;
       const cArr = skidGeo.attributes.color.array;
@@ -896,7 +929,6 @@ function animate() {
       }
     }
 
-    // Jet Exhaust Contrails & High-G Wingtip Condensation Vortices
     if (physics.speedMps > 45 && physics.engineN1 > 0.45) {
       const tArr = trailGeo.attributes.position.array;
       const offsets = Math.abs(physics.gLoad) > 2.2 ? physics.spec.wingtipOffsets : physics.spec.exhaustOffsets;
@@ -910,7 +942,6 @@ function animate() {
       trailGeo.attributes.position.needsUpdate = true;
     }
 
-    // 4. Manual Arrival Detection on any Portfolio Runway (land & taxi/slow below 35 kts on runway!)
     if (physics.onGround && physics.onRunway && physics.iasKts < 38 && !autopilot.engaged) {
       for (const ap of AIRPORTS_DATA) {
         if (ap.id === 'start') continue;
@@ -923,7 +954,6 @@ function animate() {
       }
     }
 
-    // 5. Refresh Glass-Cockpit PFD, Mini-Radar & Telemetry DOM
     glassHud.drawPFD(physics, autopilot);
     glassHud.drawRadar(glassHud.miniRadarCtx, miniRadarCanvas, physics, autopilot, true);
     if (isRadarVisible) {
@@ -932,7 +962,7 @@ function animate() {
 
     aoaText.textContent = `${physics.aoaDeg.toFixed(1)}°`;
     gforceText.textContent = `${physics.gLoad.toFixed(1)} G`;
-    gforceText.style.color = physics.gLoad > 4.5 ? '#fb923c' : physics.gLoad > 7.5 ? '#f43f5e' : '#f8fafc';
+    gforceText.style.color = physics.gLoad > 4.5 ? '#f59e0b' : physics.gLoad > 7.5 ? '#ef4444' : '#f8fafc';
     ldText.textContent = physics.onGround ? '—' : Math.max(0, physics.liftToDrag).toFixed(1);
     aglText.textContent = `${Math.round(physics.aglFt)} FT`;
 
@@ -941,46 +971,45 @@ function animate() {
       physics.spec.id === 'fighter' && thrPct > 85 ? `${thrPct}% AB` : `${thrPct}%`;
     throttleFill.style.width = `${thrPct}%`;
 
-    gearText.textContent = physics.gearDown ? 'DOWN [G]' : 'UP [G]';
-    gearText.style.color = physics.gearDown ? '#34d399' : '#fbbf24';
-    flapsText.textContent = `${physics.flapsIndex * 15}° [V]`;
+    gearText.textContent = physics.gearDown ? 'DOWN' : 'UP';
+    flapsText.textContent = `${physics.flapsIndex * 15}°`;
     surfaceText.textContent = physics.surfaceType;
-    surfaceText.style.color = physics.onGround ? (physics.onRunway ? '#34d399' : '#fb923c') : '#38bdf8';
+    surfaceText.style.color = physics.onGround ? (physics.onRunway ? '#22c55e' : '#f59e0b') : '#38bdf8';
+    if (fbwStatusText) {
+      fbwStatusText.textContent = physics.envelopeStatus;
+      fbwStatusText.style.color = physics.envelopeStatus === 'NORMAL LAW' ? '#8b9bb0' : '#f59e0b';
+    }
 
     syncAutopilotUI();
 
-    // Update ATC Banner dynamically
     if (autopilot.engaged) {
-      atcText.textContent = `ATC: ${autopilot.statusMessage}`;
+      atcText.textContent = autopilot.statusMessage;
     } else if (autopilot.destination) {
       const d = autopilot.destination;
       const distKm = (autopilot.distToDestM / 1000).toFixed(1);
       if (physics.onGround && physics.iasKts < physics.spec.vRotateKts * 0.85) {
-        atcText.textContent = `ATC: HOLD [SPACE] FOR FULL THRUST (ROTATE ${physics.spec.vRotateKts} KTS WITH [S]) OR PRESS [F] FOR AUTOPILOT`;
+        atcText.textContent = `HOLD [SPACE] FOR TAKEOFF THRUST (VR ${physics.spec.vRotateKts} KT) OR PRESS [F] FOR AUTOPILOT`;
       } else if (physics.onGround) {
-        atcText.textContent = `ATC: VR REACHED — PULL BACK [S] TO ROTATE!`;
+        atcText.textContent = `VR REACHED — PULL BACK [S] TO ROTATE`;
       } else {
-        atcText.textContent = `ATC: ${d.icao} ${d.title} · DIST ${distKm} KM · RWY ${d.rwyNumA} · PRESS [F] FOR AUTO-LAND`;
+        atcText.textContent = `ROUTING ${d.icao} ${d.title} · ${distKm} KM · RWY ${d.rwyNumA} · [F] AUTO-LAND`;
       }
     } else {
       atcText.textContent = physics.onGround
-        ? `ATC: HOLD [SPACE] TO TAKE OFF OR SELECT A DESTINATION (RIGHT) + PRESS [F] FOR AUTOPILOT`
-        : `ATC: FREE FLIGHT OVER LAURENTIAN TEST RANGE · SELECT ANY AIRFIELD (RIGHT) TO LAND`;
+        ? `SELECT A DESTINATION AIRFIELD (RIGHT) AND PRESS [F], OR HOLD [SPACE] FOR MANUAL TAKEOFF`
+        : `FREE FLIGHT · SELECT ANY AIRFIELD ON RIGHT TO PROGRAM ILS APPROACH`;
     }
 
-    // Safety alerts
     stallWarning.classList.toggle('hidden', !physics.isStalling);
     gpwsAlert.classList.toggle('hidden', !physics.gpwsActive);
     overspeedAlert.classList.toggle('hidden', !physics.isOverspeed);
 
     audio.update(physics, true, elapsed);
   } else {
-    // Keep fans gently idling on intro tarmac
     activeModel.updateVisuals(physics, elapsed);
     audio.update(physics, false, elapsed);
   }
 
-  // Update volumetric tire smoke puffs
   for (let i = smokePuffs.length - 1; i >= 0; i--) {
     const p = smokePuffs[i];
     p.life -= rawDt * 0.72;
@@ -994,7 +1023,6 @@ function animate() {
     }
   }
 
-  // Update crash debris if active
   if (activeExplosion) {
     const arr = activeExplosion.geo.attributes.position.array;
     for (let i = 0; i < activeExplosion.vels.length; i++) {
@@ -1006,7 +1034,6 @@ function animate() {
     activeExplosion.geo.attributes.position.needsUpdate = true;
   }
 
-  // Keep dynamic sun shadow frustum locked onto the aircraft!
   atmosphere.updateShadowAnchor(playerGroup.position);
 
   updateCamera(rawDt);
