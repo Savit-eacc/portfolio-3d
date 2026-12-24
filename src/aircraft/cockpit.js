@@ -161,10 +161,10 @@ export function buildVirtualCockpit3D(aircraftId = 'a220') {
     group.add(seatBase, seatBack, cushion, headrest, consoleBox, stick);
   });
 
-  // Overhead Control Panel Brow with subtle backlit annunciator strip (tucked cleanly inside dorsal crown!)
-  const overheadBrow = new THREE.Mesh(new THREE.BoxGeometry(width * 0.56, 0.09, 0.48), frameMat);
-  overheadBrow.position.set(0, 0.46, -0.14);
-  overheadBrow.rotation.x = 0.16;
+  // Overhead Control Panel Brow with subtle backlit annunciator strip (tucked cleanly inside sleek dorsal crown!)
+  const overheadBrow = new THREE.Mesh(new THREE.BoxGeometry(width * 0.42, 0.08, 0.44), frameMat);
+  overheadBrow.position.set(0, 0.42, 0.06);
+  overheadBrow.rotation.x = 0.18;
   group.add(overheadBrow);
 
   // Collimated Semi-Transparent Captain HUD Combiner Glass (Directly in front of Left Seat!)

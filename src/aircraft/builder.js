@@ -115,34 +115,60 @@ function createA220SkinTextures(fuselageStations) {
   const zToPy = (z) => ((z - zMin) / (zMax - zMin)) * size;
   const uvToPx = (u, v) => [u * size, v * size];
 
-  // Clean pearl radome nose cone (z = -19.00 .. -17.30) + satin-matte dielectric finish & lightning diverters
-  const radomeEndPy = zToPy(-17.35);
-  ctx.fillStyle = '#f6f8fb';
-  ctx.fillRect(0, 0, size, radomeEndPy);
-  rCtx.fillStyle = '#5c5c5c'; // subtle satin dielectric radome roughness (~0.36)
+  // Seamless Airbus pearl-white radome blending smoothly into the nose (ZERO vertical bulkhead chop!)
+  // Taper the blue belly & cyan cheatline gracefully downward under the lower nose chin like real Airbus livery!
+  const radomeEndPy = zToPy(-17.45);
+  const chinFadeStartPy = zToPy(-14.60);
+  const chinFadeEndPy = zToPy(-17.85);
+  const drawNoseBellySweep = (dir) => {
+    const xBase = dir > 0 ? 0 : size;
+    const xBellyEdge = dir > 0 ? size * 0.205 : size * 0.795;
+    // White fairing mask smoothly sweeping the blue belly stripe down under the chin into a sleek aerodynamic point!
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.moveTo(xBase, 0);
+    ctx.lineTo(xBellyEdge, 0);
+    ctx.lineTo(xBellyEdge, chinFadeStartPy);
+    ctx.quadraticCurveTo(dir > 0 ? size * 0.165 : size * 0.835, zToPy(-16.65), xBase, chinFadeEndPy);
+    ctx.closePath();
+    ctx.fill();
+
+    // Sleek electric-cyan ribbon hugging the curving nose belly taper!
+    ctx.strokeStyle = '#0ea5e9';
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.moveTo(dir > 0 ? size * 0.184 : size * 0.816, chinFadeStartPy);
+    ctx.quadraticCurveTo(dir > 0 ? size * 0.148 : size * 0.852, zToPy(-16.65), xBase, chinFadeEndPy + 10);
+    ctx.stroke();
+  };
+  drawNoseBellySweep(1);
+  drawNoseBellySweep(-1);
+
+  // Subtle dielectric composite sheen on radome cone (no dull matte step!)
+  rCtx.fillStyle = '#3a3a3a';
   rCtx.fillRect(0, 0, size, radomeEndPy);
 
-  // Crisp radome parting hinge seam & weather-radar latch marks
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
-  ctx.lineWidth = 2.4;
+  // Whisper-thin flush radome parting hairline seam (realistic Airbus composite seam — zero bulkhead ring!)
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.10)';
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.moveTo(0, radomeEndPy);
   ctx.lineTo(size, radomeEndPy);
   ctx.stroke();
-  bCtx.strokeStyle = '#484848';
-  bCtx.lineWidth = 3.0;
+  bCtx.strokeStyle = '#727272';
+  bCtx.lineWidth = 1.5;
   bCtx.beginPath();
   bCtx.moveTo(0, radomeEndPy);
   bCtx.lineTo(size, radomeEndPy);
   bCtx.stroke();
 
-  // Subtle radome metallic lightning diverter strips radiating from nose tip
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
-  ctx.lineWidth = 2;
-  [0.12, 0.30, 0.44, 0.56, 0.70, 0.88].forEach((uDiv) => {
+  // Delicate dielectric radome lightning diverter strips
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.30)';
+  ctx.lineWidth = 1.2;
+  [0.14, 0.32, 0.45, 0.55, 0.68, 0.86].forEach((uDiv) => {
     ctx.beginPath();
-    ctx.moveTo(uDiv * size, 12);
-    ctx.lineTo(uDiv * size, radomeEndPy - 6);
+    ctx.moveTo(uDiv * size, 20);
+    ctx.lineTo(uDiv * size, radomeEndPy - 8);
     ctx.stroke();
   });
 
@@ -228,32 +254,33 @@ function createA220SkinTextures(fuselageStations) {
   };
 
   // Sample exact smooth polygon curves for both Front Windscreens & both Side Panoramic Windows
+  // Fitted cleanly onto the sleek C²-continuous swept Airbus A220-300 nose loft!
   const buildA220FrontPane = (sideSign, expandM = 0, duPad = 0) => {
-    const duCenter = Math.max(0.0012, 0.0064 - duPad);
+    const duCenter = Math.max(0.0012, 0.0052 - duPad);
     const pts = [];
-    // Lower sill sweeping cleanly from center V-post (z=-16.56, y=1.08) out to A-pillar bottom (z=-15.54, y=1.10)
+    // Lower sill sweeping cleanly from center V-post (z=-16.72, y=1.06) out to A-pillar bottom (z=-15.65, y=1.06)
     const botSteps = 10;
     for (let i = 0; i <= botSteps; i++) {
       const t = i / botSteps;
-      const z = THREE.MathUtils.lerp(-16.56 - expandM * 0.85, -15.54 + expandM * 0.35, t);
-      const y = THREE.MathUtils.lerp(1.08 - expandM * 0.55, 1.10 - expandM * 0.55, t);
+      const z = THREE.MathUtils.lerp(-16.72 - expandM * 0.85, -15.65 + expandM * 0.35, t);
+      const y = THREE.MathUtils.lerp(1.06 - expandM * 0.55, 1.08 - expandM * 0.55, t);
       if (i === 0) pts.push(centerEdgePt(z, sideSign, duCenter));
       else pts.push(projPt(z, y, sideSign));
     }
-    // Swept raked A-pillar edge climbing from (z=-15.54, y=1.10) aft-and-up to (z=-14.74, y=1.74)
+    // Swept raked A-pillar edge climbing from (z=-15.65, y=1.08) aft-and-up to (z=-14.84, y=1.74)
     const apSteps = 6;
     for (let i = 1; i <= apSteps; i++) {
       const t = i / apSteps;
-      const z = THREE.MathUtils.lerp(-15.54 + expandM * 0.35, -14.74 + expandM * 0.35, t);
-      const y = THREE.MathUtils.lerp(1.10 - expandM * 0.55, 1.74 + expandM * 0.55, t);
+      const z = THREE.MathUtils.lerp(-15.65 + expandM * 0.35, -14.84 + expandM * 0.35, t);
+      const y = THREE.MathUtils.lerp(1.08 - expandM * 0.55, 1.74 + expandM * 0.55, t);
       pts.push(projPt(z, y, sideSign));
     }
-    // Upper brow sweeping gracefully forward-and-inward from A-pillar top to center V-post top (z=-15.36)
+    // Upper brow sweeping gracefully forward-and-inward from A-pillar top to center V-post top (z=-15.46)
     const topSteps = 8;
     for (let i = 1; i <= topSteps; i++) {
       const t = i / topSteps;
-      const z = THREE.MathUtils.lerp(-14.74 + expandM * 0.35, -15.36 + expandM * 0.65, t);
-      const y = THREE.MathUtils.lerp(1.74 + expandM * 0.55, 1.76 + expandM * 0.55, t);
+      const z = THREE.MathUtils.lerp(-14.84 + expandM * 0.35, -15.46 + expandM * 0.65, t);
+      const y = THREE.MathUtils.lerp(1.74 + expandM * 0.55, 1.74 + expandM * 0.55, t);
       if (i === topSteps) pts.push(centerEdgePt(z, sideSign, duCenter));
       else pts.push(projPt(z, y, sideSign));
     }
@@ -262,46 +289,44 @@ function createA220SkinTextures(fuselageStations) {
 
   const buildA220SidePane = (sideSign, expandM = 0) => {
     const pts = [];
-    // Front edge right aft of raked A-pillar: bottom (z=-15.40, y=1.10) -> top (z=-14.60, y=1.73)
-    // Walk clockwise/counter-clockwise cleanly: bottom-front -> aft sill -> curved aft corner -> upper brow -> top-front
-    const botFrontZ = -15.39 - expandM * 0.35;
-    const botMidZ = -14.42;
-    const botAftZ = -13.66 + expandM * 0.55;
-    const topAftZ = -13.84 + expandM * 0.55;
-    const topFrontZ = -14.59 - expandM * 0.35;
+    const botFrontZ = -15.50 - expandM * 0.35;
+    const botMidZ = -14.52;
+    const botAftZ = -13.78 + expandM * 0.55;
+    const topAftZ = -13.98 + expandM * 0.55;
+    const topFrontZ = -14.70 - expandM * 0.35;
 
-    // Lower sill (gently rising slightly toward the iconic A220 rear sill upsweep!)
+    // Lower sill (sleek A220 rear sill upsweep!)
     for (let i = 0; i <= 8; i++) {
       const t = i / 8;
       const z = THREE.MathUtils.lerp(botFrontZ, botMidZ, t);
-      const y = THREE.MathUtils.lerp(1.10, 1.13, t) - expandM * 0.55;
+      const y = THREE.MathUtils.lerp(1.08, 1.12, t) - expandM * 0.55;
       pts.push(projPt(z, y, sideSign));
     }
     for (let i = 1; i <= 6; i++) {
       const t = i / 6;
       const z = THREE.MathUtils.lerp(botMidZ, botAftZ, t);
-      const y = THREE.MathUtils.lerp(1.13, 1.24, t * t) - expandM * 0.55;
+      const y = THREE.MathUtils.lerp(1.12, 1.24, t * t) - expandM * 0.55;
       pts.push(projPt(z, y, sideSign));
     }
-    // Signature A220 sleek rounded-trapezoid rear vertical-aft sweep!
+    // Signature A220 sleek rounded-trapezoid rear sweep!
     for (let i = 1; i <= 5; i++) {
       const t = i / 5;
       const z = THREE.MathUtils.lerp(botAftZ, topAftZ, t);
-      const y = THREE.MathUtils.lerp(1.24 - expandM * 0.55, 1.66 + expandM * 0.55, t);
+      const y = THREE.MathUtils.lerp(1.24 - expandM * 0.55, 1.68 + expandM * 0.55, t);
       pts.push(projPt(z, y, sideSign));
     }
     // Upper brow sweeping forward to A-pillar top
     for (let i = 1; i <= 8; i++) {
       const t = i / 8;
       const z = THREE.MathUtils.lerp(topAftZ, topFrontZ, t);
-      const y = THREE.MathUtils.lerp(1.66, 1.73, Math.sqrt(t)) + expandM * 0.55;
+      const y = THREE.MathUtils.lerp(1.68, 1.74, Math.sqrt(t)) + expandM * 0.55;
       pts.push(projPt(z, y, sideSign));
     }
     // Front A-pillar edge returning down to bottom-front
     for (let i = 1; i < 6; i++) {
       const t = i / 6;
       const z = THREE.MathUtils.lerp(topFrontZ, botFrontZ, t);
-      const y = THREE.MathUtils.lerp(1.73 + expandM * 0.55, 1.10 - expandM * 0.55, t);
+      const y = THREE.MathUtils.lerp(1.74 + expandM * 0.55, 1.08 - expandM * 0.55, t);
       pts.push(projPt(z, y, sideSign));
     }
     return pts;
@@ -667,7 +692,7 @@ function createB2RamTextures() {
 }
 
 /**
- * Procedural White Airbus Safety Spiral Swirl Texture for PW1524G Turbofan Spinners
+ * Procedural White Airbus Safety Spiral Swirl Texture for PW1500G Turbofan Spinners
  */
 function createSpinnerSpiralTexture() {
   const s = 256;
@@ -678,7 +703,7 @@ function createSpinnerSpiralTexture() {
   ctx.fillStyle = '#141a24';
   ctx.fillRect(0, 0, s, s);
   ctx.strokeStyle = '#f8fafc';
-  ctx.lineWidth = 24;
+  ctx.lineWidth = 26;
   ctx.beginPath();
   ctx.moveTo(0, s * 0.14);
   ctx.quadraticCurveTo(s * 0.48, s * 0.45, s, s * 0.88);
@@ -686,6 +711,97 @@ function createSpinnerSpiralTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+/**
+ * Procedural 1024x512 Collins Aerospace PW1500G Forward Fan Cowl PBR Texture Set (Albedo + Bump)
+ * - Clean factory-fresh Airbus pearl-white composite nacelle (ZERO tin-can stripes, ZERO duplicated graphics!)
+ * - Crisp C-duct fan cowl door seams, flush metallic latches, subtle longitudinal Airbus cobalt/cyan accent line,
+ *   and authentic small red ICAO "DANGER — JET INTAKE" chevron markers on both cheeks
+ */
+function createPW1500GCowlTextures() {
+  const w = 1024;
+  const h = 512;
+  const make = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const cCol = make();
+  const ctx = cCol.getContext('2d');
+  const cBump = make();
+  const bCtx = cBump.getContext('2d');
+
+  // LatheGeometry UV (flipY = false): u = circumference (0..1), v = 0 (inlet shoulder) -> 1 (reverser seam)
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0.00, '#eaeff5'); // flush shoulder behind bare-aluminum inlet lip
+  g.addColorStop(0.14, '#f8fafc'); // gleaming pearl-white composite fan cowl
+  g.addColorStop(0.92, '#f1f5f9');
+  g.addColorStop(1.00, '#e2e8f0'); // C-duct translating reverser parting lip
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, w, h);
+
+  // Subtle inlet-lip parting seam (v = 0.14) & acoustic inspection ring (v = 0.54)
+  [0.14, 0.54].forEach((vf, idx) => {
+    const py = vf * h;
+    ctx.strokeStyle = idx === 0 ? 'rgba(15, 23, 42, 0.24)' : 'rgba(15, 23, 42, 0.10)';
+    ctx.lineWidth = idx === 0 ? 2.0 : 1.4;
+    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
+    bCtx.strokeStyle = idx === 0 ? '#505050' : '#6c6c6c';
+    bCtx.lineWidth = idx === 0 ? 2.6 : 1.6;
+    bCtx.beginPath(); bCtx.moveTo(0, py); bCtx.lineTo(w, py); bCtx.stroke();
+  });
+
+  // Top & bottom C-duct clamshell door hinge seams + flush latch recesses
+  [0.0, 0.50].forEach((uf) => {
+    const px = uf * w;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.20)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath(); ctx.moveTo(px, h * 0.14); ctx.lineTo(px, h); ctx.stroke();
+    bCtx.strokeStyle = '#4e4e4e';
+    bCtx.lineWidth = 2.4;
+    bCtx.beginPath(); bCtx.moveTo(px, h * 0.14); bCtx.lineTo(px, h); bCtx.stroke();
+  });
+
+  // Side cheek details (u = 0.25 outboard, u = 0.75 inboard):
+  //   - Razor-slim longitudinal Airbus cobalt & cyan accent line along lower cheek
+  //   - Compact authentic red ICAO "JET INTAKE" warning triangle & arrow
+  //   - Flush anodized inspection latches & starter-air vent
+  [0.25, 0.75].forEach((uf) => {
+    const cx = uf * w;
+    // Sleek longitudinal slim cobalt + cyan cheatline running cleanly front-to-back along lower side!
+    const stripeU = uf === 0.25 ? cx - 64 : cx + 56;
+    ctx.fillStyle = '#0f2d6e';
+    ctx.fillRect(stripeU, h * 0.18, 10, h * 0.80);
+    ctx.fillStyle = '#0ea5e9';
+    ctx.fillRect(stripeU + (uf === 0.25 ? 11 : -5), h * 0.18, 4, h * 0.80);
+
+    // Compact authentic red ICAO Jet Intake Warning Triangle (pointing forward toward v=0 inlet!)
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.moveTo(cx, h * 0.21);
+    ctx.lineTo(cx - 10, h * 0.265);
+    ctx.lineTo(cx + 10, h * 0.265);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(cx - 2, h * 0.275, 4, 18);
+
+    // Flush anodized cowling latches
+    ctx.fillStyle = '#94a3b8';
+    [0.36, 0.68, 0.88].forEach((vf) => {
+      ctx.fillRect(cx - 38, vf * h - 3, 12, 6);
+      ctx.fillRect(cx + 26, vf * h - 3, 12, 6);
+    });
+  });
+
+  const map = new THREE.CanvasTexture(cCol);
+  map.flipY = false;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 16;
+
+  const bumpMap = new THREE.CanvasTexture(cBump);
+  bumpMap.flipY = false;
+  bumpMap.anisotropy = 8;
+  return { map, bumpMap };
 }
 
 function createA220TailTexture() {
@@ -833,13 +949,15 @@ function createGearAssembly(restLength, numWheels = 2, wheelRadius = 0.54, isSte
       metalness: doorSpec.metalness !== undefined ? doorSpec.metalness : 0.12
     });
     if (doorSpec.type === 'main') {
-      const door = new THREE.Mesh(new THREE.BoxGeometry(0.055, barrelLen * 0.96, 0.86), doorMat);
-      door.position.set(doorSpec.side * 0.24, -barrelLen * 0.50, 0.02);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.052, barrelLen * 0.86, 0.56), doorMat);
+      door.position.set(doorSpec.side * 0.22, -barrelLen * 0.48, 0.02);
       unit.add(door);
     } else if (doorSpec.type === 'nose') {
-      [-0.25, 0.25].forEach((dx) => {
-        const nd = new THREE.Mesh(new THREE.BoxGeometry(0.045, barrelLen * 0.68, 0.72), doorMat);
-        nd.position.set(dx, -barrelLen * 0.36, -0.05);
+      // Compact, tucked nose-gear bay side doors hugging the upper nosewheel well (no boxy slab!)
+      [-0.22, 0.22].forEach((dx) => {
+        const nd = new THREE.Mesh(new THREE.BoxGeometry(0.036, barrelLen * 0.42, 0.46), doorMat);
+        nd.position.set(dx, -barrelLen * 0.24, -0.04);
+        nd.rotation.z = dx > 0 ? -0.14 : 0.14;
         unit.add(nd);
       });
     }
@@ -1014,31 +1132,35 @@ function createCadA220Model() {
   const body = new THREE.Group();
   root.add(body);
 
-  // 1A. 22-Station High-Density Sculpted Double-Bubble Fuselage Loft (silky NURBS-grade nose & tail curvature!)
+  // 1A. 27-Station C²-Continuous Aerodynamic Airbus A220-300 Fuselage Loft
+  //     Pure convex streamlined ogive nose (monotonically tapering upper contour — ZERO concave bulkhead step
+  //     and ZERO bulbous radome!), cosine-clustered tangent-rounded parabolic radome tip at z = -19.00 m!
   const fuselageStations = [
-    { z: -19.00, w: 0.02, hTop: 0.02, hBot: 0.02, cy: -0.36, expTop: 2.00, expBot: 2.00 },
-    { z: -18.86, w: 0.26, hTop: 0.25, hBot: 0.24, cy: -0.34, expTop: 2.00, expBot: 2.00 },
-    { z: -18.55, w: 0.62, hTop: 0.52, hBot: 0.49, cy: -0.30, expTop: 2.00, expBot: 2.00 },
-    { z: -18.10, w: 1.02, hTop: 0.79, hBot: 0.75, cy: -0.25, expTop: 2.00, expBot: 2.00 },
-    { z: -17.35, w: 1.28, hTop: 0.98, hBot: 0.97, cy: -0.16, expTop: 2.00, expBot: 2.08 },
-    { z: -16.70, w: 1.40, hTop: 1.09, hBot: 1.12, cy: -0.07, expTop: 2.06, expBot: 2.15 }, // Nose lower windshield sill
-    { z: -16.20, w: 1.51, hTop: 1.31, hBot: 1.25, cy: -0.01, expTop: 2.12, expBot: 2.20 },
-    { z: -15.65, w: 1.56, hTop: 1.56, hBot: 1.39, cy:  0.07, expTop: 2.16, expBot: 2.25 }, // Mid curved windshield
-    { z: -15.10, w: 1.65, hTop: 1.75, hBot: 1.50, cy:  0.15, expTop: 2.20, expBot: 2.28 }, // Upper brow
-    { z: -14.50, w: 1.71, hTop: 1.85, hBot: 1.61, cy:  0.21, expTop: 2.20, expBot: 2.32 },
-    { z: -13.90, w: 1.74, hTop: 1.89, hBot: 1.68, cy:  0.24, expTop: 2.20, expBot: 2.35 }, // Aft side window edge
-    { z: -13.20, w: 1.75, hTop: 1.91, hBot: 1.72, cy:  0.25, expTop: 2.20, expBot: 2.35 },
-    { z: -12.00, w: 1.75, hTop: 1.92, hBot: 1.74, cy:  0.26, expTop: 2.20, expBot: 2.35 },
-    { z:  -8.50, w: 1.75, hTop: 1.92, hBot: 1.74, cy:  0.26, expTop: 2.20, expBot: 2.35 },
-    { z:  -4.20, w: 1.82, hTop: 1.92, hBot: 1.96, cy:  0.26, expTop: 2.20, expBot: 2.55 },
-    { z:   0.50, w: 1.90, hTop: 1.92, hBot: 2.08, cy:  0.26, expTop: 2.20, expBot: 2.65 },
-    { z:   4.60, w: 1.82, hTop: 1.92, hBot: 1.92, cy:  0.26, expTop: 2.20, expBot: 2.50 },
-    { z:   7.80, w: 1.75, hTop: 1.92, hBot: 1.74, cy:  0.26, expTop: 2.20, expBot: 2.35 },
-    { z:  10.80, w: 1.64, hTop: 1.80, hBot: 1.48, cy:  0.42, expTop: 2.15, expBot: 2.20 },
-    { z:  13.60, w: 1.36, hTop: 1.48, hBot: 1.10, cy:  0.68, expTop: 2.10, expBot: 2.10 },
-    { z:  16.30, w: 0.92, hTop: 1.00, hBot: 0.70, cy:  0.96, expTop: 2.00, expBot: 2.00 },
-    { z:  18.40, w: 0.44, hTop: 0.48, hBot: 0.36, cy:  1.16, expTop: 2.00, expBot: 2.00 },
-    { z:  19.50, w: 0.19, hTop: 0.20, hBot: 0.19, cy:  1.24, expTop: 2.00, expBot: 2.00 }
+    { z: -19.000, w: 0.004, hTop: 0.004, hBot: 0.004, cy: -0.490, expTop: 2.00, expBot: 2.00 }, // Smooth closed radome apex
+    { z: -18.985, w: 0.105, hTop: 0.100, hBot: 0.100, cy: -0.490, expTop: 2.00, expBot: 2.00 }, // Tangent spherical tip start
+    { z: -18.935, w: 0.225, hTop: 0.212, hBot: 0.213, cy: -0.482, expTop: 2.00, expBot: 2.00 },
+    { z: -18.820, w: 0.375, hTop: 0.350, hBot: 0.350, cy: -0.470, expTop: 2.00, expBot: 2.00 },
+    { z: -18.600, w: 0.555, hTop: 0.510, hBot: 0.510, cy: -0.450, expTop: 2.00, expBot: 2.00 },
+    { z: -18.250, w: 0.765, hTop: 0.695, hBot: 0.695, cy: -0.410, expTop: 2.00, expBot: 2.02 },
+    { z: -17.800, w: 0.985, hTop: 0.890, hBot: 0.880, cy: -0.350, expTop: 2.00, expBot: 2.05 },
+    { z: -17.250, w: 1.205, hTop: 1.095, hBot: 1.070, cy: -0.265, expTop: 2.02, expBot: 2.10 }, // Sleek radome junction
+    { z: -16.700, w: 1.385, hTop: 1.280, hBot: 1.240, cy: -0.165, expTop: 2.06, expBot: 2.16 }, // Lower windshield sill
+    { z: -16.100, w: 1.535, hTop: 1.470, hBot: 1.403, cy: -0.045, expTop: 2.12, expBot: 2.22 }, // Mid raked 4-pane glass
+    { z: -15.450, w: 1.645, hTop: 1.665, hBot: 1.550, cy:  0.080, expTop: 2.18, expBot: 2.28 }, // Upper windshield brow
+    { z: -14.750, w: 1.715, hTop: 1.820, hBot: 1.653, cy:  0.175, expTop: 2.20, expBot: 2.32 }, // Smooth flight-deck crown
+    { z: -13.950, w: 1.742, hTop: 1.900, hBot: 1.715, cy:  0.235, expTop: 2.20, expBot: 2.34 }, // Aft side-window blend
+    { z: -13.100, w: 1.750, hTop: 1.920, hBot: 1.735, cy:  0.255, expTop: 2.20, expBot: 2.35 },
+    { z: -12.200, w: 1.750, hTop: 1.920, hBot: 1.740, cy:  0.260, expTop: 2.20, expBot: 2.35 },
+    { z:  -8.500, w: 1.750, hTop: 1.920, hBot: 1.740, cy:  0.260, expTop: 2.20, expBot: 2.35 },
+    { z:  -4.200, w: 1.820, hTop: 1.920, hBot: 1.960, cy:  0.260, expTop: 2.20, expBot: 2.55 },
+    { z:   0.500, w: 1.900, hTop: 1.920, hBot: 2.080, cy:  0.260, expTop: 2.20, expBot: 2.65 },
+    { z:   4.600, w: 1.820, hTop: 1.920, hBot: 1.920, cy:  0.260, expTop: 2.20, expBot: 2.50 },
+    { z:   7.800, w: 1.750, hTop: 1.920, hBot: 1.740, cy:  0.260, expTop: 2.20, expBot: 2.35 },
+    { z:  10.800, w: 1.640, hTop: 1.800, hBot: 1.480, cy:  0.420, expTop: 2.15, expBot: 2.20 },
+    { z:  13.600, w: 1.360, hTop: 1.480, hBot: 1.100, cy:  0.680, expTop: 2.10, expBot: 2.10 },
+    { z:  16.300, w: 0.920, hTop: 1.000, hBot: 0.700, cy:  0.960, expTop: 2.00, expBot: 2.00 },
+    { z:  18.400, w: 0.440, hTop: 0.480, hBot: 0.360, cy:  1.160, expTop: 2.00, expBot: 2.00 },
+    { z:  19.500, w: 0.190, hTop: 0.200, hBot: 0.190, cy:  1.240, expTop: 2.00, expBot: 2.00 }
   ];
 
   const { map: skinMap, bumpMap: skinBump, roughnessMap: skinRough, alphaMap: skinAlpha, emissiveMap: skinEmissive } =
@@ -1168,7 +1290,7 @@ function createCadA220Model() {
   body.add(cabinLiner);
 
   // Seamless compound-curved ITO aviation glass shell (-16 mm flush-recessed behind the 4 curved nose panes!)
-  const a220GlassPatch = (zMid, uMid) => zMid > -16.85 && zMid < -13.45 && uMid > 0.285 && uMid < 0.715;
+  const a220GlassPatch = (zMid, uMid) => zMid > -17.05 && zMid < -13.55 && uMid > 0.275 && uMid < 0.725;
   const cockpitGlass = new THREE.Mesh(buildLoftedFuselage(fuselageStations, 72, a220GlassPatch, true, -0.016), glassMat);
   cockpitGlass.renderOrder = 3;
   body.add(cockpitGlass);
@@ -1184,29 +1306,29 @@ function createCadA220Model() {
     return pts;
   };
 
-  // Recessed center V-post structural thickness rib (gives solid 3D pillar depth from both inside & side views!)
-  frameGroup.add(buildSurfaceStrut(sampleRecessedMeridian(0.500, -16.60, -15.30, 8, -0.024), 0.022, windowFrameMat));
+  // Recessed center V-post structural thickness rib (slim 16 mm profile for crisp panoramic cockpit view!)
+  frameGroup.add(buildSurfaceStrut(sampleRecessedMeridian(0.500, -16.75, -15.42, 8, -0.024), 0.016, windowFrameMat));
 
   // Recessed swept A-pillar structural thickness ribs (Port & Starboard)
   [1, -1].forEach((sideSign) => {
     const pts = [];
     for (let i = 0; i <= 6; i++) {
       const t = i / 6;
-      const z = THREE.MathUtils.lerp(-15.47, -14.67, t);
-      const y = THREE.MathUtils.lerp(1.10, 1.74, t);
+      const z = THREE.MathUtils.lerp(-15.58, -14.77, t);
+      const y = THREE.MathUtils.lerp(1.08, 1.74, t);
       const { u } = projectWorldYZToFuselageUV(fuselageStations, z, y, sideSign);
       pts.push(evalFuselagePoint(fuselageStations, z, u, -0.024));
     }
-    frameGroup.add(buildSurfaceStrut(pts, 0.020, windowFrameMat));
+    frameGroup.add(buildSurfaceStrut(pts, 0.017, windowFrameMat));
 
     // Articulated matte-black windshield wiper parked flush along each front lower sill!
-    const pMidUV = projectWorldYZToFuselageUV(fuselageStations, -16.24, 1.09, sideSign);
-    const pTipUV = projectWorldYZToFuselageUV(fuselageStations, -15.86, 1.12, sideSign);
-    const wPivot = evalFuselagePoint(fuselageStations, -16.56, 0.50 - sideSign * 0.024, 0.016);
-    const wMid = evalFuselagePoint(fuselageStations, -16.24, pMidUV.u, 0.016);
-    const wTip = evalFuselagePoint(fuselageStations, -15.86, pTipUV.u, 0.016);
-    frameGroup.add(buildSurfaceStrut([wPivot, wMid, wTip], 0.0085, darkMetalMat));
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.024, 0.025, 8), darkMetalMat);
+    const pMidUV = projectWorldYZToFuselageUV(fuselageStations, -16.38, 1.07, sideSign);
+    const pTipUV = projectWorldYZToFuselageUV(fuselageStations, -15.98, 1.09, sideSign);
+    const wPivot = evalFuselagePoint(fuselageStations, -16.72, 0.50 - sideSign * 0.020, 0.012);
+    const wMid = evalFuselagePoint(fuselageStations, -16.38, pMidUV.u, 0.012);
+    const wTip = evalFuselagePoint(fuselageStations, -15.98, pTipUV.u, 0.012);
+    frameGroup.add(buildSurfaceStrut([wPivot, wMid, wTip], 0.0075, darkMetalMat));
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.022, 8), darkMetalMat);
     hub.position.copy(wPivot);
     frameGroup.add(hub);
 
@@ -1328,117 +1450,277 @@ function createCadA220Model() {
   const aileronR = createConformingWingControlSurface(a220WingStations,  1, 11.88, 15.48, 0.70, 1.00, 'trailing', wingMat);
   body.add(aileronL.holder, aileronR.holder);
 
-  // 1E. PW1524G Geared Turbofans (Lofted Barrel + 18 Swept Titanium Fan Blades + Translating Reversers)
+  // 1E. Authentic Pratt & Whitney PW1500G (PW1524G) Geared Turbofans (12:1 Ultra-High Bypass Collins Nacelle!)
+  //     - True 1.85 m (73 in) 18-blade wide-chord swept titanium fan clearly visible inside open acoustic intake
+  //     - Smoothly lofted 2.32 m Collins composite cowl + polished bare-aluminum inlet lip + inboard strake
+  //     - Concentric cold bypass duct cavity + brushed Inconel core nozzle + signature long pointed exhaust plug
+  //     - Sculpted close-coupled over-cowl underwing pylon with bare-titanium aft thermal boat-tail fairing!
   const fanRotors = [];
   const reverserSleeves = [];
   const exhaustGlows = [];
   const spinnerSwirlMat = new THREE.MeshStandardMaterial({
     map: createSpinnerSpiralTexture(),
-    roughness: 0.32,
-    metalness: 0.45
+    roughness: 0.28,
+    metalness: 0.40
+  });
+  const { map: cowlMap, bumpMap: cowlBump } = createPW1500GCowlTextures();
+  const cowlMat = new THREE.MeshPhysicalMaterial({
+    map: cowlMap,
+    bumpMap: cowlBump,
+    bumpScale: 0.008,
+    roughness: 0.23,
+    metalness: 0.08,
+    clearcoat: 0.90,
+    clearcoatRoughness: 0.075,
+    envMapIntensity: 0.80
+  });
+  const revCowlMat = new THREE.MeshPhysicalMaterial({
+    color: 0xeef2f7,
+    roughness: 0.25,
+    metalness: 0.09,
+    clearcoat: 0.88,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 0.78
+  });
+  const lipAlumMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe6edf5,
+    roughness: 0.18,
+    metalness: 0.78,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 0.95
+  });
+  const intakeLinerMat = new THREE.MeshStandardMaterial({
+    color: 0x5c6674,
+    roughness: 0.68,
+    metalness: 0.18,
+    side: THREE.BackSide
+  });
+  const fanBladeMat = new THREE.MeshStandardMaterial({
+    color: 0x7a8899,
+    roughness: 0.26,
+    metalness: 0.78
+  });
+  const inconelMat = new THREE.MeshPhysicalMaterial({
+    color: 0x8a909b,
+    roughness: 0.34,
+    metalness: 0.72,
+    clearcoat: 0.22,
+    envMapIntensity: 0.88
   });
 
-  [-5.75, 5.75].forEach((ex) => {
-    const eng = new THREE.Group();
-    eng.position.set(ex, -1.36, -2.45);
-    // PW1524G nacelle scaled to true A220-300 proportions (~2.3 m outer diameter)
-    eng.scale.set(0.92, 0.92, 1.0);
+  // Custom twisted wide-chord swept PW1500G fan blade geometry (exact 0.925 m tip radius = 1.85 m / 73" fan!)
+  const buildSweptFanBladeGeo = () => {
+    const stations = [
+      { r: 0.24, chord: 0.24, thick: 0.022, twist: 0.72, sweepZ:  0.02, leanY:  0.00 },
+      { r: 0.44, chord: 0.31, thick: 0.019, twist: 0.56, sweepZ: -0.02, leanY:  0.03 },
+      { r: 0.68, chord: 0.35, thick: 0.015, twist: 0.40, sweepZ: -0.05, leanY:  0.05 },
+      { r: 0.915, chord: 0.32, thick: 0.010, twist: 0.28, sweepZ: -0.01, leanY: 0.03 }
+    ];
+    const pos = [];
+    const idx = [];
+    const pCount = 5; // closed diamond-airfoil blade cross-section
+    stations.forEach((st) => {
+      const c = Math.cos(st.twist);
+      const s = Math.sin(st.twist);
+      const hc = st.chord * 0.5;
+      const ht = st.thick * 0.5;
+      // Local blade profile in (tangential Y, axial Z)
+      const prof = [
+        [0, -hc],       // LE
+        [ht, 0],        // suction side
+        [0,  hc],       // TE
+        [-ht, 0],       // pressure side
+        [0, -hc]
+      ];
+      prof.forEach(([py, pz]) => {
+        const ry = py * c - pz * s + st.leanY;
+        const rz = py * s + pz * c + st.sweepZ;
+        pos.push(st.r, ry, rz);
+      });
+    });
+    for (let i = 0; i < stations.length - 1; i++) {
+      const a0 = i * pCount;
+      const b0 = (i + 1) * pCount;
+      for (let p = 0; p < pCount - 1; p++) {
+        idx.push(a0 + p, b0 + p, a0 + p + 1);
+        idx.push(b0 + p, b0 + p + 1, a0 + p + 1);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  };
+  const sweptBladeGeo = buildSweptFanBladeGeo();
 
+  // Shared PW1500G Lathe Geometries (exact 1:1 true meters: 1.85 m fan, 2.33 m outer cowl, 0.71 m ground clearance!)
+  // 1. Sleek Collins Forward Fan Cowl Shell (z = -2.02 inlet shoulder -> z = +0.24 C-duct reverser seam — ZERO overlap!)
+  const pwOuterCowlGeo = new THREE.LatheGeometry([
+    new THREE.Vector2(1.00, -2.02), // blends cleanly behind brushed-aluminum intake lip
+    new THREE.Vector2(1.10, -1.78),
+    new THREE.Vector2(1.155, -1.25),
+    new THREE.Vector2(1.165, -0.50), // iconic plump GTF gear-housing swell (2.33 m max OD!)
+    new THREE.Vector2(1.142,  0.24), // crisp C-duct translating reverser parting seam!
+    new THREE.Vector2(1.060,  0.24)
+  ], 36);
+  pwOuterCowlGeo.rotateX(Math.PI / 2);
+
+  // Dark internal thrust-reverser cascade grid (hidden cleanly under sleeve when stowed; exposed on reverse thrust!)
+  const pwCascadeGeo = new THREE.CylinderGeometry(1.06, 1.01, 0.62, 28, 1, true);
+  pwCascadeGeo.rotateX(Math.PI / 2);
+
+  // 2. Smooth Lofted Brushed Bare-Aluminum Thermal Anti-Ice Intake Lip (no bulbous donut torus!)
+  const pwLipGeo = new THREE.LatheGeometry([
+    new THREE.Vector2(0.935, -1.68), // inner acoustic throat
+    new THREE.Vector2(0.925, -1.94), // throat minimum (1.85 m exact!)
+    new THREE.Vector2(0.945, -2.09),
+    new THREE.Vector2(0.985, -2.16), // sleek rounded aerodynamic highlight
+    new THREE.Vector2(1.025, -2.13),
+    new THREE.Vector2(1.055, -2.02), // flush overlap onto white composite cowl
+    new THREE.Vector2(1.040, -1.98)
+  ], 36);
+  pwLipGeo.rotateX(Math.PI / 2);
+
+  // 3. Open-Ended Acoustic-Lined Intake Duct (NEVER blocks the fan!!)
+  const pwIntakeDuctGeo = new THREE.CylinderGeometry(0.935, 0.930, 1.05, 32, 1, true);
+  pwIntakeDuctGeo.rotateX(Math.PI / 2);
+
+  // 4. Seamless Pearl-White Translating Thrust-Reverser Aft Fan Cowl & Cold-Bypass Nozzle (z = +0.25 -> +1.58!)
+  const pwRevSleeveGeo = new THREE.LatheGeometry([
+    new THREE.Vector2(1.138, 0.25),
+    new THREE.Vector2(1.135, 0.32),
+    new THREE.Vector2(1.078, 0.88),
+    new THREE.Vector2(0.988, 1.38),
+    new THREE.Vector2(0.922, 1.58), // crisp cold-bypass nozzle exit lip
+    new THREE.Vector2(0.888, 1.58),
+    new THREE.Vector2(0.918, 0.90)
+  ], 36);
+  pwRevSleeveGeo.rotateX(Math.PI / 2);
+
+  // 5. Concentric Inner Core Cowl + Tapered Brushed-Inconel Hot Exhaust Nozzle
+  const pwCoreNozzleGeo = new THREE.LatheGeometry([
+    new THREE.Vector2(0.68, 0.40),
+    new THREE.Vector2(0.65, 1.30),
+    new THREE.Vector2(0.61, 1.75),
+    new THREE.Vector2(0.54, 2.15),
+    new THREE.Vector2(0.47, 2.36), // clean circular metallic core exhaust rim
+    new THREE.Vector2(0.43, 2.36),
+    new THREE.Vector2(0.44, 1.90)
+  ], 28);
+  pwCoreNozzleGeo.rotateX(Math.PI / 2);
+
+  // 6. Signature PW1500G Long, Sleek, Smoothly Pointed Exhaust Centerbody Cone (Tail Plug!)
+  const pwExhaustPlugGeo = new THREE.LatheGeometry([
+    new THREE.Vector2(0.35, 1.92),
+    new THREE.Vector2(0.32, 2.22),
+    new THREE.Vector2(0.24, 2.55),
+    new THREE.Vector2(0.13, 2.86),
+    new THREE.Vector2(0.03, 3.08),
+    new THREE.Vector2(0.004, 3.14)
+  ], 24);
+  pwExhaustPlugGeo.rotateX(Math.PI / 2);
+
+  [-5.65, 5.65].forEach((ex) => {
+    const eng = new THREE.Group();
+    // Exact close-coupled forward underwing PW1500G placement (0.71 m tarmac clearance, zero wing LE clip!)
+    eng.position.set(ex, -1.58, -2.85);
+    eng.rotation.x = 0.025; // authentic slight nose-up installed thrust line (+1.4°)
+
+    // Sculpted Aerodynamic Underwing Pylon (over-cowl scarf fairing + bare-titanium aft exhaust heat-shield!)
     const pylon = new THREE.Mesh(
       buildLoftedVerticalFin([
-        { y: 0.72, z: -0.60, chord: 3.35, thickness: 0.12 },
-        { y: 1.48, z:  0.15, chord: 3.70, thickness: 0.14 }
-      ], 10),
+        { y: 0.72, z: -0.95, chord: 3.30, thickness: 0.125 }, // wraps smoothly over upper cowl spine
+        { y: 1.15, z:  0.25, chord: 3.95, thickness: 0.135 }, // climbs cleanly into wing LE & belly
+        { y: 1.48, z:  1.05, chord: 3.55, thickness: 0.120 }  // blends into lower wing box
+      ], 12),
       whiteMat
     );
     pylon.castShadow = true;
     eng.add(pylon);
 
-    // Iconic PW1524G Inboard Nacelle Aerodynamic Vortex-Generator Chine / Strake!
+    // Metallic Inconel Pylon Boat-Tail Thermal Exhaust Fairing tapering cleanly above the hot core nozzle!
+    const heatShield = new THREE.Mesh(
+      buildLoftedVerticalFin([
+        { y: 0.56, z: 1.40, chord: 1.35, thickness: 0.14 },
+        { y: 0.88, z: 1.55, chord: 1.65, thickness: 0.14 }
+      ], 10),
+      inconelMat
+    );
+    eng.add(heatShield);
+
+    // Iconic PW1500G Inboard Nacelle Aerodynamic Vortex-Generator Chine / Strake!
     const inboardSign = ex > 0 ? -1 : 1;
-    const strake = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.035, 0.94), whiteMat);
-    strake.position.set(inboardSign * 1.28, 0.14, -0.82);
+    const strake = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.032, 0.92), whiteMat);
+    strake.position.set(inboardSign * 1.24, 0.16, -0.82);
     strake.rotation.z = inboardSign * 0.12;
-    strake.rotation.y = inboardSign * 0.08;
+    strake.rotation.y = inboardSign * 0.07;
     eng.add(strake);
 
-    const cowlGeo = new THREE.LatheGeometry([
-      new THREE.Vector2(1.02, -2.05),
-      new THREE.Vector2(1.14, -1.97),
-      new THREE.Vector2(1.22, -1.35),
-      new THREE.Vector2(1.24, -0.35),
-      new THREE.Vector2(1.19,  0.72),
-      new THREE.Vector2(1.06,  1.60),
-      new THREE.Vector2(0.95,  1.60),
-      new THREE.Vector2(1.00, -2.00)
-    ], 32);
-    cowlGeo.rotateX(Math.PI / 2);
-    const cowl = new THREE.Mesh(cowlGeo, whiteMat);
+    // Outer Composite Collins Forward Cowl + Brushed Bare-Aluminum Inlet Lip + Open Acoustic Duct!
+    const cowl = new THREE.Mesh(pwOuterCowlGeo, cowlMat);
     cowl.castShadow = true;
+    cowl.receiveShadow = true;
     eng.add(cowl);
 
-    const lip = new THREE.Mesh(new THREE.TorusGeometry(1.10, 0.10, 14, 32), chromeMat);
-    lip.position.z = -1.99;
+    const cascade = new THREE.Mesh(pwCascadeGeo, darkMetalMat);
+    cascade.position.z = 0.54;
+    eng.add(cascade);
+
+    const lip = new THREE.Mesh(pwLipGeo, lipAlumMat);
     eng.add(lip);
 
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(1.248, 1.248, 0.60, 32, 1, true), cobaltMat);
-    band.rotation.x = Math.PI / 2;
-    band.position.z = -0.55;
-    eng.add(band);
+    const intakeDuct = new THREE.Mesh(pwIntakeDuctGeo, intakeLinerMat);
+    intakeDuct.position.z = -1.25;
+    eng.add(intakeDuct);
 
-    const revSleeve = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.20, 1.10, 1.02, 24, 1, true),
-      whiteMat
-    );
-    revSleeve.rotation.x = Math.PI / 2;
-    revSleeve.position.z = 1.02;
+    // Clean Pearl-White Translating Reverser Aft Fan Cowl (slides +0.48 m aft exposing cascade grid!)
+    const revSleeve = new THREE.Mesh(pwRevSleeveGeo, revCowlMat);
+    revSleeve.castShadow = true;
+    revSleeve.receiveShadow = true;
+    revSleeve.position.z = 0;
     eng.add(revSleeve);
     reverserSleeves.push(revSleeve);
 
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.00, 0.94, 2.1, 24), darkMetalMat);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.z = -0.88;
-    eng.add(barrel);
+    // Dark Bypass Guide-Vane Backing Ring strictly BEHIND the fan (z = -0.82) — gives real 3D fan depth!
+    const fanBackplate = new THREE.Mesh(new THREE.CircleGeometry(0.92, 24), darkMetalMat);
+    fanBackplate.rotation.y = Math.PI; // faces forward toward -Z intake!
+    fanBackplate.position.z = -0.78;
+    eng.add(fanBackplate);
 
+    // 18-Blade Wide-Chord Swept Titanium PW1500G Geared Fan + White Airbus Spiral Spinner!
     const fan = new THREE.Group();
-    fan.position.z = -1.45;
-    const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.30, 0.68, 18), spinnerSwirlMat);
+    fan.position.z = -1.26;
+    const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.62, 20), spinnerSwirlMat);
     spinner.rotation.x = -Math.PI / 2;
-    spinner.position.z = -0.20;
+    spinner.position.z = -0.24;
     fan.add(spinner);
 
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), whiteMat);
-    dot.position.set(0.13, 0.08, -0.30);
-    fan.add(dot);
-
-    const bladeGeo = new THREE.BoxGeometry(0.94, 0.15, 0.032);
     for (let b = 0; b < 18; b++) {
       const ang = (b / 18) * Math.PI * 2;
-      const blade = new THREE.Mesh(bladeGeo, titaniumMat);
-      blade.position.set(Math.cos(ang) * 0.49, Math.sin(ang) * 0.49, 0);
+      const blade = new THREE.Mesh(sweptBladeGeo, fanBladeMat);
       blade.rotation.z = ang;
-      blade.rotation.x = 0.48;
       fan.add(blade);
     }
     eng.add(fan);
     fanRotors.push(fan);
 
-    const coreNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.50, 1.12, 22), titaniumMat);
-    coreNozzle.rotation.x = Math.PI / 2;
-    coreNozzle.position.z = 2.02;
+    // Inner Concentric Metallic Core Exhaust Nozzle + Signature Pointed PW1500G Exhaust Centerbody Plug!
+    const coreNozzle = new THREE.Mesh(pwCoreNozzleGeo, inconelMat);
+    coreNozzle.castShadow = true;
     eng.add(coreNozzle);
 
-    const plug = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.00, 16), darkMetalMat);
-    plug.rotation.x = Math.PI / 2;
-    plug.position.z = 2.75;
+    const plug = new THREE.Mesh(pwExhaustPlugGeo, inconelMat);
     eng.add(plug);
 
+    // Subtle heat-plume glow strictly aft of exhaust cone
     const glow = new THREE.Mesh(
-      new THREE.ConeGeometry(0.42, 1.85, 14),
-      new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.10 })
+      new THREE.ConeGeometry(0.38, 1.75, 14),
+      new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.08 })
     );
     glow.rotation.x = Math.PI / 2;
-    glow.position.z = 3.45;
+    glow.position.z = 3.65;
     eng.add(glow);
     exhaustGlows.push(glow);
 
@@ -1604,9 +1886,9 @@ function createCadA220Model() {
       const spinStep = 0.07 + n1Norm * 0.48;
       fanRotors.forEach((f) => { f.rotation.z += spinStep; });
 
-      // Translating thrust reverser sleeves
-      const revOpen = state.reverseActive ? 0.52 : 0;
-      reverserSleeves.forEach((s) => { s.position.z += (1.02 + revOpen - s.position.z) * 0.18; });
+      // Translating thrust reverser sleeves (base position.z = 0 -> slides +0.48 m aft on reverse!)
+      const revOpen = state.reverseActive ? 0.48 : 0;
+      reverserSleeves.forEach((s) => { s.position.z += (revOpen - s.position.z) * 0.18; });
 
       exhaustGlows.forEach((g) => {
         g.scale.set(0.75 + n1Norm * 0.4, 0.35 + n1Norm * 1.1, 0.75 + n1Norm * 0.4);

@@ -1,9 +1,26 @@
 import * as THREE from 'three';
-import { AIRPORTS_DATA } from '../core/config.js';
+import { AIRPORTS_DATA, WATER_LEVEL } from '../core/config.js';
+import { getTerrainHeight } from '../world/terrain.js';
 
 const _tmpVec = new THREE.Vector3();
 const _tmpLook = new THREE.Vector3();
 const _tmpUp = new THREE.Vector3();
+
+/**
+ * Guarantee any external/drone/tower camera never clips underground or underwater!
+ * Converts render-local FloatingOrigin position to double-precision world (X, Z) and clamps Y >= ground + clearance.
+ */
+function clampAboveGround(localPos, floatingOrigin, minClearance = 1.8) {
+  const worldX = localPos.x + (floatingOrigin ? floatingOrigin.originX : 0);
+  const worldZ = localPos.z + (floatingOrigin ? floatingOrigin.originZ : 0);
+  const groundWorldY = Math.max(WATER_LEVEL, getTerrainHeight(worldX, worldZ));
+  const minLocalY = groundWorldY + minClearance - (floatingOrigin ? floatingOrigin.originY : 0);
+  if (localPos.y < minLocalY) {
+    localPos.y = minLocalY;
+    return true;
+  }
+  return false;
+}
 
 /**
  * MSFS-Grade 5-Mode Camera Suite
@@ -110,11 +127,11 @@ export class CameraRig {
         this.dronePitch = THREE.MathUtils.clamp(this.dronePitch - dy * 0.0045, -1.35, 1.35);
       } else {
         this.orbitYaw -= dx * 0.0055;
-        this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + dy * 0.0045, -0.25, 1.15);
+        this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + dy * 0.0045, -0.18, 1.15);
       }
     });
     this.domElement.addEventListener('wheel', (e) => {
-      this.orbitDist = THREE.MathUtils.clamp(this.orbitDist + e.deltaY * 0.045, 22, 145);
+      this.orbitDist = THREE.MathUtils.clamp(this.orbitDist + e.deltaY * 0.045, 16, 145);
     }, { passive: true });
     this.domElement.addEventListener('dblclick', () => this.recenterLook());
 
@@ -142,6 +159,7 @@ export class CameraRig {
       const camZ = acPos.z + Math.cos(ang) * dist;
       const camY = acPos.y + 5.2 + Math.sin(time * 0.42) * 0.9;
       this.camera.position.set(camX, camY, camZ);
+      clampAboveGround(this.camera.position, floatingOrigin, 2.2);
       this.camera.up.set(0, 1, 0);
       this.camera.lookAt(acPos.x, acPos.y + 1.3, acPos.z - 2.5);
       this.camera.fov = 44;
@@ -215,6 +233,7 @@ export class CameraRig {
         // Air-to-air tracking telephoto chase perch
         _tmpVec.set(65, 16, 48).applyQuaternion(acQuat).add(acPos);
         this.camera.position.lerp(_tmpVec, Math.min(1, dt * 2.5));
+        clampAboveGround(this.camera.position, floatingOrigin, 4.0);
       }
       this.camera.up.set(0, 1, 0);
       this.camera.lookAt(acPos);
@@ -236,6 +255,7 @@ export class CameraRig {
       if (this._droneKeys.has('j')) this.dronePos.addScaledVector(right, -spd);
       if (this._droneKeys.has('o')) this.dronePos.y += spd * 0.7;
       if (this._droneKeys.has('u')) this.dronePos.y -= spd * 0.7;
+      clampAboveGround(this.dronePos, floatingOrigin, 1.6);
 
       this.camera.position.copy(this.dronePos);
       this.camera.quaternion.setFromEuler(new THREE.Euler(this.dronePitch, this.droneYaw, 0, 'YXZ'));
@@ -255,16 +275,19 @@ export class CameraRig {
     const desiredX = acPos.x + Math.sin(totalYaw) * cosP * baseDist;
     const desiredY = acPos.y + Math.sin(this.orbitPitch) * baseDist + 4.0;
     const desiredZ = acPos.z + Math.cos(totalYaw) * cosP * baseDist;
+    _tmpVec.set(desiredX, desiredY, desiredZ);
+    clampAboveGround(_tmpVec, floatingOrigin, 1.8);
 
     if (!this._initialized) {
-      this._smoothPos.set(desiredX, desiredY, desiredZ);
+      this._smoothPos.copy(_tmpVec);
       this._smoothLook.copy(acPos);
       this._initialized = true;
     } else {
       const k = Math.min(1, dt * 9.5);
-      this._smoothPos.x += (desiredX - this._smoothPos.x) * k;
-      this._smoothPos.y += (desiredY - this._smoothPos.y) * k;
-      this._smoothPos.z += (desiredZ - this._smoothPos.z) * k;
+      this._smoothPos.x += (_tmpVec.x - this._smoothPos.x) * k;
+      this._smoothPos.y += (_tmpVec.y - this._smoothPos.y) * k;
+      this._smoothPos.z += (_tmpVec.z - this._smoothPos.z) * k;
+      clampAboveGround(this._smoothPos, floatingOrigin, 1.8);
       this._smoothLook.lerp(acPos, Math.min(1, dt * 14));
     }
 
