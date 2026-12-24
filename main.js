@@ -190,18 +190,24 @@ function resetArchTriggers() {
 }
 
 /**
- * Detect when the aircraft flies or rolls through any Portfolio Airport's glowing Runway Arch (localZ = 0)!
- * Opens that airport's portfolio section dossier immediately upon crossing the arch (and re-arms once >120 m clear).
+ * Detect when the aircraft flies or rolls through a Portfolio Airport's glowing Runway Arch (localZ = 0)!
+ * Opens that airport's portfolio section dossier once per visit (re-arms only after departing >1.5 km clear
+ * of the airport, and never fires on departure takeoff/climbout or for non-destination airports under AP).
  */
 function checkRunwayArchCrossing() {
   if (!gameStarted || modalOpen || crashTimer > 0) return;
+  // Never re-open a departure airfield's dossier while taxiing, taking off, or climbing out!
+  if (autopilot.enabled && (autopilot.phase === 'TAXI' || autopilot.phase === 'TAKEOFF' || autopilot.phase === 'CLIMB')) {
+    return;
+  }
   for (let i = 0; i < AIRPORTS_DATA.length; i++) {
     const ap = AIRPORTS_DATA[i];
     if (ap.id === 'start') continue;
 
     const dx = fdm.position.x - ap.x;
     const dz = fdm.position.z - ap.z;
-    if (dx * dx + dz * dz > 1100 * 1100) {
+    // Only re-arm this airport's arch after the aircraft has genuinely departed the airfield (> 1.5 km away)
+    if (dx * dx + dz * dz > 1500 * 1500) {
       archPrevLocalZ.delete(ap.id);
       archTriggeredSet.delete(ap.id);
       continue;
@@ -213,15 +219,12 @@ function checkRunwayArchCrossing() {
     const lz = dx * sin + dz * cos;
     const altAboveRwy = fdm.position.y - ap.elevation;
 
-    // Re-arm arch trigger once aircraft clears 120 m away from the arch plane
-    if (Math.abs(lz) > 120 || Math.abs(lx) > 85) {
-      archTriggeredSet.delete(ap.id);
-    }
-
     const prevLz = archPrevLocalZ.get(ap.id);
     archPrevLocalZ.set(ap.id, lz);
 
     if (archTriggeredSet.has(ap.id)) continue;
+    // During an automated inter-runway transfer, only open the active destination's dossier
+    if (autopilot.enabled && autopilot.destination && autopilot.destination.id !== ap.id) continue;
 
     const insideWidth = Math.abs(lx) <= RUNWAY_HALF_WID + 12;
     const insideHeight = altAboveRwy >= -3 && altAboveRwy <= 42;
