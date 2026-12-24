@@ -692,9 +692,10 @@ export class AvionicsRenderer {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Extended ILS feather
-      const vx = -Math.sin(dest.angle);
-      const vz = -Math.cos(dest.angle);
+      // Extended ILS feather aligned to the active best-side approach runway end!
+      const appAngle = autopilot?.approachAngle !== undefined ? autopilot.approachAngle : dest.angle;
+      const vx = -Math.sin(appAngle);
+      const vz = -Math.cos(appAngle);
       const fafX = toSx(dest.x - vx * 3400);
       const fafY = toSy(dest.z - vz * 3400);
       ctx.strokeStyle = '#38bdf8';

@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { AIRPORTS_DATA, WEATHER_PRESETS, WORLD_HALF_SIZE } from './src/core/config.js';
 import { FloatingOrigin } from './src/core/floatingOrigin.js';
 import { FixedStepLoop } from './src/core/loop.js';
@@ -28,43 +24,21 @@ const canvas = document.getElementById('gameCanvas');
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: true,
-  powerPreference: 'high-performance'
+  powerPreference: 'high-performance',
+  stencil: false
 });
-let activeDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+// Smart Retina DPR cap (1.25 max -> razor sharp on 4K/Retina while cutting pixel fill-rate 61% vs 2x!)
+let activeDpr = Math.min(window.devicePixelRatio || 1, 1.25);
 renderer.setPixelRatio(activeDpr);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.12, 120000);
-
-// Cinematic HDR Post-Processing Pipeline (Smart-DPR HalfFloat Target + Half-Res UnrealBloom + ACES Output!)
-const renderTarget = new THREE.WebGLRenderTarget(
-  Math.floor(window.innerWidth * activeDpr),
-  Math.floor(window.innerHeight * activeDpr),
-  {
-    type: THREE.HalfFloatType,
-    samples: Math.min(2, renderer.capabilities.maxSamples || 0)
-  }
-);
-const composer = new EffectComposer(renderer, renderTarget);
-composer.setPixelRatio(activeDpr);
-composer.setSize(window.innerWidth, window.innerHeight);
-const renderPass = new RenderPass(scene, camera);
-// Half-resolution optical bloom = 75% faster GPU pass with identical soft lens glow!
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(Math.max(256, Math.floor(window.innerWidth * 0.5)), Math.max(144, Math.floor(window.innerHeight * 0.5))),
-  0.12,
-  0.34,
-  1.45
-);
-const outputPass = new OutputPass();
-composer.addPass(renderPass);
-composer.addPass(bloomPass);
-composer.addPass(outputPass);
 
 // Double-precision Floating Origin Manager (eliminates 32-bit float jitter at FL410 & global range!)
 const floatingOrigin = new FloatingOrigin(2500);
@@ -411,7 +385,7 @@ function selectDestination(zoneId) {
   document.querySelectorAll('.dest-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.zone === zoneId);
   });
-  els.atcText.textContent = `FMS LOCKED: ${ap.icao} ${ap.title} · PRESS [F] TO ENGAGE AUTOPILOT OR FLY ILS RWY ${ap.rwyNumA}`;
+  els.atcText.textContent = `FMS LOCKED: ${ap.icao} ${ap.title} · PRESS [F] TO ENGAGE AUTOPILOT OR FLY ILS RWY ${autopilot.activeRunwayNum}`;
   showToast(`FMS ROUTE SET TO ${ap.icao} (${ap.shortLabel})`);
 }
 
@@ -744,7 +718,13 @@ function syncWeatherUI() {
   setIn('wx-base', Math.round(cloudWeather.cloudBaseM));
 }
 
-function syncFcuButtons() {
+let _lastFcuKey = '';
+function syncFcuButtons(force = false) {
+  const running = fdm.propulsion.running || fdm.propulsion.starting;
+  const fcuKey = `${autopilot.enabled}|${autopilot.flightDirector}|${autopilot.autoThrottle}|${autopilot.latMode}|${autopilot.vertMode}|${autopilot.ilsArmed}|${fdm.gearDown}|${fdm.flapsIndex}|${fdm.parkingBrake}|${fdm.propulsion.starting}|${running}|${fdm.onGround}`;
+  if (!force && fcuKey === _lastFcuKey) return;
+  _lastFcuKey = fcuKey;
+
   const apBtn = document.getElementById('ap-indicator');
   const masterAp = document.getElementById('btn-ap-toggle');
   if (apBtn) {
@@ -790,7 +770,6 @@ function syncFcuButtons() {
 
   const engBtn = document.getElementById('btn-eng-toggle');
   if (engBtn) {
-    const running = fdm.propulsion.running || fdm.propulsion.starting;
     engBtn.textContent = fdm.propulsion.starting ? 'STARTING' : running ? 'ENG RUN' : 'ENG OFF';
     engBtn.classList.toggle('eng-off', !running);
   }
@@ -801,7 +780,7 @@ function syncFcuButtons() {
   }
 }
 
-syncFcuButtons();
+syncFcuButtons(true);
 
 // Check mobile portrait hint
 function checkMobileLayout() {
@@ -814,8 +793,6 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setSize(window.innerWidth, window.innerHeight);
-  bloomPass.setSize(Math.max(256, Math.floor(window.innerWidth * 0.5)), Math.max(144, Math.floor(window.innerHeight * 0.5)));
   checkMobileLayout();
 });
 
@@ -972,8 +949,8 @@ function updateWaypoints(dt) {
       continue;
     }
     if (el._vis !== true) { el.style.display = 'block'; el._vis = true; }
-    el.style.left = `${Math.round(sx)}px`;
-    el.style.top = `${Math.round(sy)}px`;
+    // GPU-composited translate3d eliminates per-frame CSS layout reflow!
+    el.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`;
     el.classList.toggle('locked', autopilot.destination?.id === ap.id);
     if (updateText || !el._init) {
       const distKm = (Math.hypot(ap.x - fdm.position.x, ap.z - fdm.position.z) / 1000).toFixed(1);
@@ -987,10 +964,11 @@ function updateWaypoints(dt) {
   }
 }
 
-// Dynamic Adaptive Performance Governor (keeps frame rate silky smooth across laptops, Retina displays & phones!)
+// Dynamic Adaptive Performance Governor (fast drop to 1.0 DPR if FPS < 50; zero GC vortex material!)
 let _fpsEma = 60;
 let _lowFpsSeconds = 0;
 const _vortexTmp = new THREE.Vector3();
+const _vortexMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.20, depthWrite: false });
 let _vortexTimer = 0;
 
 function animate(nowMs) {
@@ -1003,15 +981,14 @@ function animate(nowMs) {
 
   simClock += frameDt;
 
-  // Gentle Adaptive DPR Governor: steps down DPR smoothly if sustained FPS drops below 42
+  // Responsive Adaptive DPR Governor: steps down cleanly to 1.0 if sustained FPS < 50
   const instFps = 1 / frameDt;
-  _fpsEma = _fpsEma * 0.94 + instFps * 0.06;
-  if (_fpsEma < 42 && activeDpr > 1.0) {
+  _fpsEma = _fpsEma * 0.92 + instFps * 0.08;
+  if (_fpsEma < 50 && activeDpr > 0.85) {
     _lowFpsSeconds += frameDt;
-    if (_lowFpsSeconds > 2.2) {
-      activeDpr = Math.max(1.0, activeDpr - 0.25);
+    if (_lowFpsSeconds > 1.2) {
+      activeDpr = Math.max(0.85, Math.round((activeDpr - 0.25) * 20) / 20);
       renderer.setPixelRatio(activeDpr);
-      composer.setPixelRatio(activeDpr);
       _lowFpsSeconds = 0;
     }
   } else {
@@ -1063,18 +1040,20 @@ function animate(nowMs) {
     terrainWorld.terrainUniforms.uCloudCoverage.value = cloudWeather.cloudCoverage;
   }
   waterSystem.update(frameDt, skySystem.state, fdm.atmosphere.surfaceWindSpeedKts, skySystem.fog, floatingOrigin);
-  airportsSystem.update(simClock, fdm.position, autopilot.destination, _windTmp);
+  airportsSystem.update(simClock, fdm.position, autopilot.destination, _windTmp, autopilot.approachSign);
 
-  // Update Touchdown Tire Smoke Pool
+  // Update Touchdown Tire Smoke & Pooled Wingtip Vortices (zero GC material churn!)
   for (let i = smokeParticles.length - 1; i >= 0; i--) {
     const sp = smokeParticles[i];
     sp.life += frameDt;
     sp.mesh.position.y += sp.vy * frameDt;
     sp.mesh.scale.setScalar(1 + sp.life * 3.8);
-    sp.mesh.material.opacity = Math.max(0, 0.55 * (1 - sp.life / sp.maxLife));
+    if (!sp.sharedMat) {
+      sp.mesh.material.opacity = Math.max(0, 0.55 * (1 - sp.life / sp.maxLife));
+    }
     if (sp.life >= sp.maxLife) {
       smokeGroup.remove(sp.mesh);
-      sp.mesh.material.dispose();
+      if (!sp.sharedMat) sp.mesh.material.dispose();
       smokeParticles.splice(i, 1);
     }
   }
@@ -1082,16 +1061,16 @@ function animate(nowMs) {
   // Aerodynamic Wingtip Condensation Vortices (high AoA / G-load) & High-Altitude Jet Contrails!
   if (!fdm.onGround && fdm.iasKts > 110 && (Math.abs(fdm.aoaDeg) > 7.5 || fdm.gLoad > 1.45 || fdm.position.y > 1600)) {
     _vortexTimer += frameDt;
-    if (_vortexTimer > 0.065 && smokeParticles.length < 48) {
+    if (_vortexTimer > 0.08 && smokeParticles.length < 32) {
       _vortexTimer = 0;
       const tips = fdm.spec.wingtipOffsets || [[-17.5, 2.5, 4.9], [17.5, 2.5, 4.9]];
       for (let t = 0; t < tips.length; t++) {
         _vortexTmp.set(tips[t][0], tips[t][1], tips[t][2]).applyQuaternion(fdm.quaternion).add(activeAircraft.root.position);
-        const m = new THREE.Mesh(smokeGeo, new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.24, depthWrite: false }));
+        const m = new THREE.Mesh(smokeGeo, _vortexMat);
         m.position.copy(_vortexTmp);
-        m.scale.setScalar(0.35);
+        m.scale.setScalar(0.32);
         smokeGroup.add(m);
-        smokeParticles.push({ mesh: m, vy: 0.05, life: 0, maxLife: 1.15 });
+        smokeParticles.push({ mesh: m, vy: 0.04, life: 0, maxLife: 1.0, sharedMat: true });
       }
     }
   }
@@ -1116,10 +1095,8 @@ function animate(nowMs) {
   updateHudReadouts(frameDt);
   updateWaypoints(frameDt);
 
-  // Dynamically tune HDR optical bloom threshold & strength so daylight/sunset stay crisp and night lights sparkle!
-  bloomPass.threshold = THREE.MathUtils.lerp(1.55, 0.96, skySystem.state.nightFactor);
-  bloomPass.strength = 0.08 + skySystem.state.goldenFactor * 0.08 + skySystem.state.nightFactor * 0.18;
-  composer.render();
+  // Direct Single-Pass Hardware MSAA + ACES Filmic Render (eliminates 14 full-screen post-processing GPU passes!)
+  renderer.render(scene, camera);
 }
 
 

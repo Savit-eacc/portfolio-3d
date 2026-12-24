@@ -863,7 +863,7 @@ export function buildAirports(worldRoot) {
     skywayHoops,
     beaconMaterials,
     apronFloodLights,
-    update(time, playerWorldPos, activeDestination, windWorld = null) {
+    update(time, playerWorldPos, activeDestination, windWorld = null, approachSign = 1) {
       const rabbitIdx = 9 - (Math.floor(time * 12) % 10);
 
       const wSpeed = windWorld ? Math.hypot(windWorld.x, windWorld.z) : 3.0;
@@ -921,8 +921,9 @@ export function buildAirports(worldRoot) {
         skywayGroup.visible = true;
         hoopMat.color.set(activeDestination.accent);
         hoopMat.emissive.set(activeDestination.accent);
-        const vx = -Math.sin(activeDestination.angle);
-        const vz = -Math.cos(activeDestination.angle);
+        const appAngle = approachSign > 0 ? activeDestination.angle : activeDestination.angle + Math.PI;
+        const vx = -Math.sin(appAngle);
+        const vz = -Math.cos(appAngle);
         const tdzAlong = -RUNWAY_HALF_LEN + 280;
 
         for (let i = 0; i < skywayHoops.length; i++) {
@@ -933,7 +934,7 @@ export function buildAirports(worldRoot) {
           const hy = activeDestination.elevation + 14 + distBeforeTdz * 0.0524;
           const hoop = skywayHoops[i];
           hoop.position.set(hx, hy, hz);
-          hoop.rotation.y = activeDestination.angle;
+          hoop.rotation.y = appAngle;
           hoop.scale.setScalar(1.0 + 0.06 * Math.sin(time * 4 - i * 0.6));
         }
       } else {
