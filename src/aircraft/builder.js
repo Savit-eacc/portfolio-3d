@@ -1520,11 +1520,16 @@ function createCadA220Model() {
       spoilers.forEach((s) => { s.pivot.rotation.x = -sp * 0.82; });
 
       // Gear Retraction, Oleo Strut Compression & Nosewheel Steering!
+      // Real Airbus A220-300 kinematics:
+      //   - Nose gear retracts FORWARD & UPWARD (+rx swings -Y wheel toward -Z nose bay)
+      //   - Left main gear (-X) retracts INWARD (+rz swings -Y wheel toward +X center belly bay!)
+      //   - Right main gear (+X) retracts INWARD (-rz swings -Y wheel toward -X center belly bay!)
       const gd = state.gearDeploy !== undefined ? state.gearDeploy : 1;
+      const retract = 1 - gd;
       gearGroup.visible = gd > 0.04;
-      noseGear.unit.rotation.x = (1 - gd) * 1.48;
-      leftGear.unit.rotation.z = -(1 - gd) * 1.48;
-      rightGear.unit.rotation.z = (1 - gd) * 1.48;
+      noseGear.unit.rotation.x = retract * 1.52;
+      leftGear.unit.rotation.z = retract * 1.52;
+      rightGear.unit.rotation.z = -retract * 1.52;
 
       const comp = state.wheelCompressions || [0.18, 0.22, 0.22];
       noseGear.bogie.position.y = comp[0] * 0.42;
@@ -1877,11 +1882,20 @@ function createCadB2Model() {
       dragLTop.pivot.rotation.x = -openL;
       dragLBot.pivot.rotation.x = openL;
 
+      // Real Northrop Grumman B-2 Spirit kinematics:
+      //   - Main 4-wheel bogies retract UPWARD & FORWARD straight into the deep wing-root bays (+rx, zero sideways swing!)
+      //   - Nose twin-wheel gear retracts UPWARD & AFT into the forward centerbody bay (-rx!)
       const gd = state.gearDeploy !== undefined ? state.gearDeploy : 1;
+      const retract = 1 - gd;
       gearGroup.visible = gd > 0.04;
-      noseGear.unit.rotation.x = (1 - gd) * 1.48;
-      leftGear.unit.rotation.z = -(1 - gd) * 1.48;
-      rightGear.unit.rotation.z = (1 - gd) * 1.48;
+      noseGear.unit.rotation.x = -retract * 1.50;
+      noseGear.unit.position.y = gearSpec[0].attachPos[1] + retract * 0.40;
+      leftGear.unit.rotation.z = 0;
+      rightGear.unit.rotation.z = 0;
+      leftGear.unit.rotation.x = retract * 1.50;
+      rightGear.unit.rotation.x = retract * 1.50;
+      leftGear.unit.position.y = gearSpec[1].attachPos[1] + retract * 0.45;
+      rightGear.unit.position.y = gearSpec[2].attachPos[1] + retract * 0.45;
 
       const comp = state.wheelCompressions || [0.18, 0.22, 0.22];
       noseGear.bogie.position.y = comp[0] * 0.38;

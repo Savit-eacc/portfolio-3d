@@ -210,6 +210,23 @@ for (const id of ['a220', 'b2']) {
   model.updateVisuals({ ...neutralState, noseSteerRad: 0.5 }, 0);
   const nw1 = samplePos(model.rig.noseGear.steerMarker);
   assert(nw1.x - nw0.x > 0.35, `Nosewheel Steer RIGHT (+0.5 rad) -> Tire swings RIGHT (+${(nw1.x - nw0.x).toFixed(3)}m)`);
+
+  // Landing Gear Retraction Direction Verification!
+  model.updateVisuals({ ...neutralState, gearDeploy: 1.0 }, 0);
+  const lg0 = samplePos(model.rig.leftGear.tireMeshes[0]);
+  const rg0 = samplePos(model.rig.rightGear.tireMeshes[0]);
+  const ng0 = samplePos(model.rig.noseGear.tireMeshes[0]);
+  model.updateVisuals({ ...neutralState, gearDeploy: 0.25 }, 0);
+  const lg1 = samplePos(model.rig.leftGear.tireMeshes[0]);
+  const rg1 = samplePos(model.rig.rightGear.tireMeshes[0]);
+  const ng1 = samplePos(model.rig.noseGear.tireMeshes[0]);
+  if (id === 'a220') {
+    assert(lg1.x > lg0.x + 1.0 && rg1.x < rg0.x - 1.0 && lg1.y > lg0.y + 0.8 && ng1.z < ng0.z - 1.0,
+      `A220 Gear Retraction: Main gears fold INWARD into belly (L ΔX=+${(lg1.x - lg0.x).toFixed(2)}m, R ΔX=${(rg1.x - rg0.x).toFixed(2)}m), Nose folds FORWARD (ΔZ=${(ng1.z - ng0.z).toFixed(2)}m)`);
+  } else {
+    assert(Math.abs(lg1.x - lg0.x) < 0.05 && Math.abs(rg1.x - rg0.x) < 0.05 && lg1.y > lg0.y + 1.0 && lg1.z < lg0.z - 1.0 && ng1.z > ng0.z + 1.0,
+      `B-2 Gear Retraction: Main bogies retract UPWARD+FORWARD (ΔX=${(lg1.x - lg0.x).toFixed(3)}m, ΔY=+${(lg1.y - lg0.y).toFixed(2)}m, ΔZ=${(lg1.z - lg0.z).toFixed(2)}m), Nose retracts UP+AFT (ΔZ=+${(ng1.z - ng0.z).toFixed(2)}m)`);
+  }
 }
 
 if (!allPassed) {
