@@ -28,21 +28,23 @@ const splashProgressEl = document.getElementById('haryana-progress-fill');
 const splashStatusEl = document.getElementById('haryana-status-text');
 
 function setSplashProgress(pct, label) {
-  if (splashProgressEl) splashProgressEl.style.width = `${pct}%`;
+  if (splashProgressEl) splashProgressEl.style.transform = `scaleX(${Math.max(0.05, Math.min(1, pct / 100))})`;
   if (splashStatusEl && label) splashStatusEl.textContent = label;
 }
 
 let splashDismissed = false;
 let simReady = false;
+let fastBootRequested = false;
 function dismissHaryanaSplash() {
   if (splashDismissed) return;
   splashDismissed = true;
   if (splashEl) {
     splashEl.classList.add('splash-exit');
-    setTimeout(() => splashEl.classList.add('hidden'), 600);
+    setTimeout(() => splashEl.classList.add('hidden'), 800);
   }
 }
 splashEl?.addEventListener('click', () => {
+  fastBootRequested = true;
   if (simReady) dismissHaryanaSplash();
 });
 
@@ -1275,66 +1277,91 @@ function animate(nowMs) {
 }
 
 // =========================================================================
-// 5. CHUNKED INSTANT-FIRST-PAINT ASYNC BOOT SEQUENCE
-//    Keeps the Haryana Map ("Jai Haryana") intro animating at silky 60 FPS!
+// 5. ZERO-JANK TIMED BOOT SEQUENCE
+//    Keeps the main thread 100% idle during the 1.45s Haryana SVG border draw-in
+//    so the stroke & JAI HARYANA reveal run at an uninterrupted 60/120 FPS,
+//    then micro-chunks WebGL setup while ONLY GPU-composited halo/sheen breathe!
 // =========================================================================
-function bootSimulatorChunked() {
-  setSplashProgress(26, 'INITIALIZING WEBGL2 ENGINE & TERRAIN...');
-  requestAnimationFrame(() => {
-    renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      powerPreference: 'high-performance',
-      stencil: false
-    });
-    // Stable DPR cap: 0.85 on phone GPUs (5x less shading vs 3x Retina), 1.0 on desktop with hardware MSAA!
-    const dprCap = isMobileGpu ? 0.85 : 1.0;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.shadowMap.enabled = !isMobileGpu;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.shadowMap.autoUpdate = false;
-    if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
-
-    terrainWorld = buildTerrainWorld(worldRoot);
-    waterSystem = buildWaterSurface(worldRoot);
-
-    setSplashProgress(56, 'BUILDING ATMOSPHERE, RUNWAYS & TAXIWAY ALPHA...');
-    requestAnimationFrame(() => {
-      skySystem = new SkyAtmosphereSystem(renderer, scene);
-      cloudWeather = new VolumetricCloudWeatherSystem(scene);
-      airportsSystem = buildAirports(worldRoot);
-      skySystem.bindWorld(terrainWorld, airportsSystem);
-
-      setSplashProgress(84, 'ASSEMBLING AIRBUS A220-300 & 6-DOF FLIGHT DYNAMICS...');
-      requestAnimationFrame(() => {
-        aeroVapor = new AeroVaporSystem(scene);
-        mountAircraft('a220', false);
-        applySpawnPosition(selectedSpawnMode);
-        applyWeatherPreset('scattered');
-        if (els.staticContent && !els.staticContent.innerHTML) {
-          els.staticContent.innerHTML = buildStandardPortfolioHTML();
-        }
-        syncFcuButtons(true);
-        simReady = true;
-        lastFrameMs = performance.now();
-        requestAnimationFrame(animate);
-
-        // Pre-warm first WebGL frame smoothly underneath splash!
-        renderer.shadowMap.needsUpdate = true;
-        setSplashProgress(100, 'JAI HARYANA · READY FOR FLIGHT');
-
-        // Hold ~3.2 s so the full monochrome Haryana border draw, breathing glow & JAI HARYANA reveal shine cleanly (tap/click skips anytime)
-        const elapsed = performance.now() - splashStartMs;
-        const waitMs = Math.max(450, 3200 - elapsed);
-        setTimeout(dismissHaryanaSplash, waitMs);
-      });
-    });
-  });
+function yieldFrame(ms = 24) {
+  return new Promise((resolve) => setTimeout(() => requestAnimationFrame(resolve), fastBootRequested ? 0 : ms));
 }
 
-// Kick off chunked initialization on the very next paint frame after instant Haryana splash!
-requestAnimationFrame(bootSimulatorChunked);
+async function bootSimulatorSmooth() {
+  // Phase 0 (0.0s -> 1.45s): Keep JS main thread completely clear while SVG border draws smoothly!
+  setSplashProgress(22, 'JAI HARYANA · PREPARING FLIGHT DECK...');
+  const drawGuardUntil = splashStartMs + 1420;
+  while (!fastBootRequested && performance.now() < drawGuardUntil) {
+    await new Promise((r) => setTimeout(r, 80));
+  }
+
+  // Stage 1: Lightweight WebGL2 Renderer
+  setSplashProgress(38, 'INITIALIZING WEBGL2 ENGINE...');
+  await yieldFrame(16);
+  renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+    stencil: false
+  });
+  const dprCap = isMobileGpu ? 0.85 : 1.0;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = !isMobileGpu;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
+
+  // Stage 2: Multi-Biome Terrain & Water
+  setSplashProgress(54, 'GENERATING ALPINE TERRAIN & OCEAN...');
+  await yieldFrame(32);
+  terrainWorld = buildTerrainWorld(worldRoot);
+  waterSystem = buildWaterSurface(worldRoot);
+
+  // Stage 3: Sky, Rayleigh/Mie Atmosphere & Volumetric Clouds
+  setSplashProgress(68, 'BUILDING ATMOSPHERE & VOLUMETRIC CLOUDS...');
+  await yieldFrame(32);
+  skySystem = new SkyAtmosphereSystem(renderer, scene);
+  cloudWeather = new VolumetricCloudWeatherSystem(scene);
+
+  // Stage 4: International & Alpine Airports + Parallel Taxiway Alpha
+  setSplashProgress(80, 'CONSTRUCTING RUNWAYS & TAXIWAY ALPHA...');
+  await yieldFrame(32);
+  airportsSystem = buildAirports(worldRoot);
+  skySystem.bindWorld(terrainWorld, airportsSystem);
+
+  // Stage 5: Airbus A220-300 CAD Loft + Aero Vapor
+  setSplashProgress(92, 'ASSEMBLING AIRBUS A220-300 & 6-DOF FDM...');
+  await yieldFrame(32);
+  aeroVapor = new AeroVaporSystem(scene);
+  mountAircraft('a220', false);
+  applySpawnPosition(selectedSpawnMode);
+  applyWeatherPreset('scattered');
+  syncFcuButtons(true);
+
+  // Stage 6: Pre-warm 1 frame underneath splash & defer Standard Portfolio HTML to idle time!
+  setSplashProgress(100, 'JAI HARYANA · READY FOR FLIGHT');
+  await yieldFrame(16);
+  simReady = true;
+  lastFrameMs = performance.now();
+  if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+
+  const populateStatic = () => {
+    if (els.staticContent && !els.staticContent.innerHTML) {
+      els.staticContent.innerHTML = buildStandardPortfolioHTML();
+    }
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(populateStatic);
+  else setTimeout(populateStatic, 1200);
+
+  // Smooth GPU-composited exit after ~3.2s total theatrical showcase (instant if user already clicked!)
+  const elapsed = performance.now() - splashStartMs;
+  const waitMs = fastBootRequested ? 40 : Math.max(350, 3200 - elapsed);
+  setTimeout(dismissHaryanaSplash, waitMs);
+}
+
+bootSimulatorSmooth();
