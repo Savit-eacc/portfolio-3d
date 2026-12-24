@@ -1327,9 +1327,9 @@ function bootSimulatorChunked() {
         renderer.shadowMap.needsUpdate = true;
         setSplashProgress(100, 'JAI HARYANA · READY FOR FLIGHT');
 
-        // Hold tasteful minimum ~1.65 s so the Haryana map draw & "JAI HARYANA" reveal complete gracefully
+        // Hold ~3.2 s so the full monochrome Haryana border draw, breathing glow & JAI HARYANA reveal shine cleanly (tap/click skips anytime)
         const elapsed = performance.now() - splashStartMs;
-        const waitMs = Math.max(220, 1650 - elapsed);
+        const waitMs = Math.max(450, 3200 - elapsed);
         setTimeout(dismissHaryanaSplash, waitMs);
       });
     });
