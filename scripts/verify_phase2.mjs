@@ -70,7 +70,7 @@ function initAirborne(aircraftId, altM, iasKts, flapsIndex = 0, fbwMode = 'DIREC
   return fdm;
 }
 
-for (const id of ['a220', 'b2']) {
+for (const id of ['a220']) {
   const spec = AIRCRAFT_SPECS[id];
   console.log(`\n-------------------------------------------------------------------`);
   console.log(`AIRCRAFT: ${spec.name} (${id.toUpperCase()})`);

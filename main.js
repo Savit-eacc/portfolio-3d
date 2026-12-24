@@ -275,21 +275,22 @@ function renderAtcLog(latestMsg, radioLog = []) {
 }
 atc.bind(spatialAudio, renderAtcLog);
 
-function mountAircraft(id, preserveFlight = false) {
-  activeAircraftId = id;
+function mountAircraft(id = 'a220', preserveFlight = false) {
+  const safeId = 'a220';
+  activeAircraftId = safeId;
   if (activeAircraft) {
     scene.remove(activeAircraft.root);
     if (activeAircraft.effectsRoot) scene.remove(activeAircraft.effectsRoot);
   }
-  fdm.setAircraft(id, preserveFlight);
-  activeAircraft = createAircraftModel(id);
+  fdm.setAircraft(safeId, preserveFlight);
+  activeAircraft = createAircraftModel(safeId);
   scene.add(activeAircraft.root);
   if (activeAircraft.effectsRoot) scene.add(activeAircraft.effectsRoot);
   if (aeroVapor) aeroVapor.reset();
 
   // Attempt optional external glTF 2.0 / GLB model upgrade (falls back seamlessly to CAD loft!)
-  loadHybridAircraftModel(id, (glbLoaded) => {
-    if (glbLoaded && activeAircraftId === id) {
+  loadHybridAircraftModel(safeId, (glbLoaded) => {
+    if (glbLoaded && activeAircraftId === safeId) {
       scene.remove(activeAircraft.root);
       if (activeAircraft.effectsRoot) scene.remove(activeAircraft.effectsRoot);
       activeAircraft = glbLoaded;
@@ -297,12 +298,6 @@ function mountAircraft(id, preserveFlight = false) {
       if (activeAircraft.effectsRoot) scene.add(activeAircraft.effectsRoot);
     }
   });
-
-  document.querySelectorAll('.hangar-card').forEach((c) => {
-    c.classList.toggle('active', c.dataset.aircraft === id);
-  });
-  const acBtnVal = document.querySelector('#btn-aircraft-cycle .cmd-val');
-  if (acBtnVal) acBtnVal.textContent = id === 'a220' ? 'Airbus A220' : 'B2 Spirit';
 }
 
 function applySpawnPosition(mode = selectedSpawnMode) {
@@ -792,14 +787,7 @@ const inputManager = new InputManager({
 });
 inputManager.bindTouchControls(els.mobileControls);
 
-// Intro Hangar Cards, Spawn Position & Atmosphere Pills
-document.querySelectorAll('.hangar-card').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    if (!simReady) return;
-    mountAircraft(btn.dataset.aircraft, false);
-    applySpawnPosition(selectedSpawnMode);
-  });
-});
+// Intro Spawn Position & Atmosphere Pills
 
 document.querySelectorAll('.spawn-pill').forEach((pill) => {
   pill.addEventListener('click', () => {
@@ -863,11 +851,6 @@ document.getElementById('btn-hero-fly')?.addEventListener('click', () => {
 });
 
 // Top Command Bar & ATC Radio Controls
-document.getElementById('btn-aircraft-cycle')?.addEventListener('click', () => {
-  const next = activeAircraftId === 'a220' ? 'b2' : 'a220';
-  mountAircraft(next, true);
-  showToast(`ACTIVE AIRCRAFT: ${AIRCRAFT_SPECS[next].name}`);
-});
 document.getElementById('btn-cam-cycle')?.addEventListener('click', cycleCamera);
 document.getElementById('btn-atc-toggle')?.addEventListener('click', () => toggleAtcPanel());
 els.atcBox?.addEventListener('click', () => toggleAtcPanel());
@@ -1704,8 +1687,8 @@ async function bootSimulatorSmooth() {
   airportsSystem = buildAirports(worldRoot);
   skySystem.bindWorld(terrainWorld, airportsSystem);
 
-  // Stage 5: Airbus A220-300 CAD Loft + Aero Vapor
-  setSplashProgress(88, 'ASSEMBLING AIRBUS A220 & 6-DOF FDM...');
+  // Stage 5: Haryana Airways Airbus A220 CAD Loft + Aero Vapor
+  setSplashProgress(88, 'ASSEMBLING HARYANA AIRWAYS A220...');
   await yieldFrame(24);
   aeroVapor = new AeroVaporSystem(scene);
   mountAircraft('a220', false);

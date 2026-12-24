@@ -50,7 +50,7 @@ const assert = (cond, msg) => {
   }
 };
 
-for (const id of ['a220', 'b2']) {
+for (const id of ['a220']) {
   console.log(`\n================ PHASE 1 AUDIT: ${id.toUpperCase()} ================`);
   const spec = AIRCRAFT_SPECS[id];
   const model = createAircraftModel(id);

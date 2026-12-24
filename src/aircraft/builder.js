@@ -6,7 +6,6 @@ import {
   buildLoftedVerticalFin,
   buildSurfaceStrut,
   createConformingWingControlSurface,
-  createHingedSurface,
   createTaperedHingedRudder,
   evalFuselagePoint,
   evalWingSurface,
@@ -91,27 +90,30 @@ function createA220SkinTextures(fuselageStations) {
   eCtx.fillStyle = '#000000';
   eCtx.fillRect(0, 0, size, size);
 
-  // Gleaming Glacier Pearl-Ivory upper fuselage & Deep Obsidian Carbon-Graphite belly
-  // separated by a sculpted Brushed Champagne-Gold & Satin Platinum dual cheatline!
+  // HARYANA AIRWAYS Flagship Livery:
+  // Gleaming Pearl-Ivory upper fuselage & Deep Royal Heritage Emerald-Teal belly
+  // separated by a sculpted Burnished Imperial Gold & Warm Marigold-Saffron dual cheatline!
   // u = 0 / 1 is belly bottom; u = 0.25 starboard; u = 0.50 dorsal crown; u = 0.75 port
   const grad = ctx.createLinearGradient(0, 0, size, 0);
-  grad.addColorStop(0.000, '#090c12');
-  grad.addColorStop(0.140, '#121824');
-  grad.addColorStop(0.170, '#1c2434');
-  grad.addColorStop(0.175, '#b88c1e');
-  grad.addColorStop(0.184, '#f0d788');
-  grad.addColorStop(0.191, '#c99c28');
-  grad.addColorStop(0.197, '#cbd5e1');
-  grad.addColorStop(0.206, '#f6f8fb');
+  grad.addColorStop(0.000, '#041d19');
+  grad.addColorStop(0.135, '#073029');
+  grad.addColorStop(0.168, '#0c473d');
+  grad.addColorStop(0.173, '#ea6d15');
+  grad.addColorStop(0.178, '#c28114');
+  grad.addColorStop(0.186, '#f7d572');
+  grad.addColorStop(0.193, '#d9931c');
+  grad.addColorStop(0.199, '#e2e8f0');
+  grad.addColorStop(0.207, '#f7f9fc');
   grad.addColorStop(0.500, '#fcfdff');
-  grad.addColorStop(0.794, '#f6f8fb');
-  grad.addColorStop(0.803, '#cbd5e1');
-  grad.addColorStop(0.809, '#c99c28');
-  grad.addColorStop(0.816, '#f0d788');
-  grad.addColorStop(0.825, '#b88c1e');
-  grad.addColorStop(0.830, '#1c2434');
-  grad.addColorStop(0.860, '#121824');
-  grad.addColorStop(1.000, '#090c12');
+  grad.addColorStop(0.793, '#f7f9fc');
+  grad.addColorStop(0.801, '#e2e8f0');
+  grad.addColorStop(0.807, '#d9931c');
+  grad.addColorStop(0.814, '#f7d572');
+  grad.addColorStop(0.822, '#c28114');
+  grad.addColorStop(0.827, '#ea6d15');
+  grad.addColorStop(0.832, '#0c473d');
+  grad.addColorStop(0.865, '#073029');
+  grad.addColorStop(1.000, '#041d19');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
@@ -120,15 +122,15 @@ function createA220SkinTextures(fuselageStations) {
   const zToPy = (z) => ((z - zMin) / (zMax - zMin)) * size;
   const uvToPx = (u, v) => [u * size, v * size];
 
-  // Seamless Glacier Pearl-Ivory radome blending smoothly into the nose (ZERO vertical bulkhead chop!)
-  // Taper the obsidian belly & brushed champagne-gold cheatline gracefully downward under the lower nose chin!
+  // Seamless Pearl-Ivory radome blending smoothly into the nose (ZERO vertical bulkhead chop!)
+  // Taper the Royal Emerald belly & Imperial Gold / Saffron cheatline gracefully under the nose chin!
   const radomeEndPy = zToPy(-17.45);
   const chinFadeStartPy = zToPy(-14.60);
   const chinFadeEndPy = zToPy(-17.85);
   const drawNoseBellySweep = (dir) => {
     const xBase = dir > 0 ? 0 : size;
     const xBellyEdge = dir > 0 ? size * 0.207 : size * 0.793;
-    ctx.fillStyle = '#f6f8fb';
+    ctx.fillStyle = '#f7f9fc';
     ctx.beginPath();
     ctx.moveTo(xBase, 0);
     ctx.lineTo(xBellyEdge, 0);
@@ -137,19 +139,26 @@ function createA220SkinTextures(fuselageStations) {
     ctx.closePath();
     ctx.fill();
 
-    // Sleek brushed champagne-gold + satin-platinum dual ribbon hugging the curving nose belly taper!
-    ctx.strokeStyle = '#d4af37';
-    ctx.lineWidth = 17;
+    // Sculpted Warm Saffron + Burnished Imperial Gold dual ribbon hugging the curving nose belly taper!
+    ctx.strokeStyle = '#ea6d15';
+    ctx.lineWidth = 22;
     ctx.beginPath();
-    ctx.moveTo(dir > 0 ? size * 0.183 : size * 0.817, chinFadeStartPy);
-    ctx.quadraticCurveTo(dir > 0 ? size * 0.148 : size * 0.852, zToPy(-16.65), xBase, chinFadeEndPy + 10);
+    ctx.moveTo(dir > 0 ? size * 0.180 : size * 0.820, chinFadeStartPy);
+    ctx.quadraticCurveTo(dir > 0 ? size * 0.146 : size * 0.854, zToPy(-16.65), xBase, chinFadeEndPy + 12);
     ctx.stroke();
 
-    ctx.strokeStyle = '#f5df94';
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#d9931c';
+    ctx.lineWidth = 15;
     ctx.beginPath();
-    ctx.moveTo(dir > 0 ? size * 0.184 : size * 0.816, chinFadeStartPy);
-    ctx.quadraticCurveTo(dir > 0 ? size * 0.149 : size * 0.851, zToPy(-16.65), xBase, chinFadeEndPy + 10);
+    ctx.moveTo(dir > 0 ? size * 0.185 : size * 0.815, chinFadeStartPy);
+    ctx.quadraticCurveTo(dir > 0 ? size * 0.151 : size * 0.849, zToPy(-16.65), xBase, chinFadeEndPy + 9);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#fae08c';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(dir > 0 ? size * 0.186 : size * 0.814, chinFadeStartPy);
+    ctx.quadraticCurveTo(dir > 0 ? size * 0.152 : size * 0.848, zToPy(-16.65), xBase, chinFadeEndPy + 9);
     ctx.stroke();
   };
   drawNoseBellySweep(1);
@@ -183,7 +192,7 @@ function createA220SkinTextures(fuselageStations) {
     ctx.stroke();
   });
 
-  // Swept Obsidian Carbon-Graphite & Brushed Champagne-Gold Aft Tail Wave rising smoothly into vertical fin!
+  // Swept Royal Heritage Emerald-Teal, Warm Saffron & Burnished Imperial Gold Aft Tail Wave!
   const waveStartPy = zToPy(7.6);
   const waveCrownPy = zToPy(13.0);
   const drawTailWave = (dir) => {
@@ -191,44 +200,55 @@ function createA220SkinTextures(fuselageStations) {
     const xEdge = dir > 0 ? size * 0.196 : size * 0.804;
     const xMid = dir > 0 ? size * 0.36 : size * 0.64;
 
-    // Fine satin-platinum leading shadow accent ribbon
-    ctx.fillStyle = '#cbd5e1';
+    // Warm Marigold-Saffron leading sweep ribbon
+    ctx.fillStyle = '#ea6d15';
     ctx.beginPath();
-    ctx.moveTo(xEdge, waveStartPy - 40);
-    ctx.quadraticCurveTo(xMid, waveStartPy + 52, size * 0.5, waveCrownPy - 38);
+    ctx.moveTo(xEdge, waveStartPy - 48);
+    ctx.quadraticCurveTo(xMid, waveStartPy + 44, size * 0.5, waveCrownPy - 46);
     ctx.lineTo(size * 0.5, size);
     ctx.lineTo(xBase, size);
-    ctx.lineTo(xBase, waveStartPy - 40);
+    ctx.lineTo(xBase, waveStartPy - 48);
     ctx.closePath();
     ctx.fill();
 
-    // Sculpted Brushed Champagne-Gold aerodynamic wave ribbon
-    const goldGrad = ctx.createLinearGradient(0, waveStartPy - 32, 0, waveCrownPy + 10);
-    goldGrad.addColorStop(0.0, '#b88c1e');
-    goldGrad.addColorStop(0.5, '#f2da8a');
-    goldGrad.addColorStop(1.0, '#d4af37');
+    // Sculpted Burnished Imperial Gold aerodynamic wave ribbon
+    const goldGrad = ctx.createLinearGradient(0, waveStartPy - 34, 0, waveCrownPy + 10);
+    goldGrad.addColorStop(0.0, '#c28114');
+    goldGrad.addColorStop(0.5, '#f9db7c');
+    goldGrad.addColorStop(1.0, '#d9931c');
     ctx.fillStyle = goldGrad;
     ctx.beginPath();
-    ctx.moveTo(xEdge, waveStartPy - 30);
-    ctx.quadraticCurveTo(xMid, waveStartPy + 62, size * 0.5, waveCrownPy - 28);
+    ctx.moveTo(xEdge, waveStartPy - 34);
+    ctx.quadraticCurveTo(xMid, waveStartPy + 58, size * 0.5, waveCrownPy - 32);
     ctx.lineTo(size * 0.5, size);
     ctx.lineTo(xBase, size);
-    ctx.lineTo(xBase, waveStartPy - 30);
+    ctx.lineTo(xBase, waveStartPy - 34);
     ctx.closePath();
     ctx.fill();
 
-    // Deep gleaming Obsidian Carbon-Graphite tail body
-    const tailGrad = ctx.createLinearGradient(0, waveStartPy, 0, size);
-    tailGrad.addColorStop(0.0, '#1c2434');
-    tailGrad.addColorStop(0.45, '#111722');
-    tailGrad.addColorStop(1.0, '#080b11');
-    ctx.fillStyle = tailGrad;
+    // Fine pearl-white aerodynamic hairline accent
+    ctx.fillStyle = '#f8fafc';
     ctx.beginPath();
-    ctx.moveTo(xEdge, waveStartPy + 2);
-    ctx.quadraticCurveTo(xMid, waveStartPy + 94, size * 0.5, waveCrownPy + 8);
+    ctx.moveTo(xEdge, waveStartPy - 6);
+    ctx.quadraticCurveTo(xMid, waveStartPy + 86, size * 0.5, waveCrownPy - 4);
     ctx.lineTo(size * 0.5, size);
     ctx.lineTo(xBase, size);
-    ctx.lineTo(xBase, waveStartPy + 2);
+    ctx.lineTo(xBase, waveStartPy - 6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Deep gleaming Royal Peacock Emerald-Teal tail body
+    const tailGrad = ctx.createLinearGradient(0, waveStartPy, 0, size);
+    tailGrad.addColorStop(0.0, '#105448');
+    tailGrad.addColorStop(0.45, '#093830');
+    tailGrad.addColorStop(1.0, '#041d18');
+    ctx.fillStyle = tailGrad;
+    ctx.beginPath();
+    ctx.moveTo(xEdge, waveStartPy + 4);
+    ctx.quadraticCurveTo(xMid, waveStartPy + 96, size * 0.5, waveCrownPy + 8);
+    ctx.lineTo(size * 0.5, size);
+    ctx.lineTo(xBase, size);
+    ctx.lineTo(xBase, waveStartPy + 4);
     ctx.closePath();
     ctx.fill();
 
@@ -598,23 +618,38 @@ function createA220SkinTextures(fuselageStations) {
       ctx.strokeRect(-5, -10, 10, 20);
     });
 
-    // Crisp 1:1 Un-Stretched Bespoke "SAVIT AEROSPACE" Forward Livery Wordmark + Champagne-Gold Accent Rule!
-    // (Zero manufacturer model-name markings painted on the fuselage!)
-    const titlePx = (0.50 - sideSign * 0.153) * size;
-    const titlePy = zToPy(-6.8);
-    drawUprightText('SAVIT   AEROSPACE', titlePx, titlePy, sideSign, '800 18px "Inter", "Helvetica Neue", sans-serif', '#0f172a');
+    // Crisp 1:1 Un-Stretched Flagship "HARYANA AIRWAYS" Forward Fuselage Billboard Wordmark!
+    // Paired with a heritage saffron/gold/emerald wing-speed crest and burnished gold accent rule!
+    const titlePx = (0.50 - sideSign * 0.148) * size;
+    const titlePy = zToPy(-6.25);
+    drawUprightText('HARYANA  AIRWAYS', titlePx, titlePy, sideSign, '800 25px "Instrument Sans", "Inter", "Helvetica Neue", sans-serif', '#062c25');
 
-    // Fine brushed champagne-gold underline accent + geometric delta crest right beneath wordmark
+    // Miniature heritage wing-chevron badge right beside L1/R1 ahead of wordmark
+    const crestPy = zToPy(-10.85);
+    const crestPx = (0.50 - sideSign * 0.152) * size;
+    withTrueAspect(ctx, crestPx, crestPy, () => {
+      // Three sleek tapering saffron / imperial gold / emerald speed bars
+      ctx.fillStyle = '#ea6d15';
+      ctx.fillRect(sideSign > 0 ? 5.2 : -8.6, -15, 3.4, 30);
+      ctx.fillStyle = '#e5a424';
+      ctx.fillRect(-1.8, -17, 3.6, 34);
+      ctx.fillStyle = '#0c4a3e';
+      ctx.fillRect(sideSign > 0 ? -8.6 : 5.2, -13, 3.4, 26);
+    });
+
+    // Dual brushed Imperial Gold + Warm Saffron underline speed rule beneath wordmark
     const rulePx = (0.50 - sideSign * 0.175) * size;
     ctx.save();
-    ctx.fillStyle = '#c99c28';
-    ctx.fillRect(rulePx - 3.5, zToPy(-9.4), 7.0, zToPy(-4.2) - zToPy(-9.4));
+    ctx.fillStyle = '#d9931c';
+    ctx.fillRect(rulePx - 3.8, zToPy(-10.15), 6.0, zToPy(-2.35) - zToPy(-10.15));
+    ctx.fillStyle = '#ea6d15';
+    ctx.fillRect(rulePx + (sideSign > 0 ? -6.8 : 2.8), zToPy(-10.15), 2.6, zToPy(-2.35) - zToPy(-10.15));
     ctx.restore();
 
-    // Crisp 1:1 Aft Registration "C-SAVT" above aft cabin windows (ahead of the sweeping gold/obsidian tail wave!)
-    const regPx = (0.50 - sideSign * 0.160) * size;
-    const regPy = zToPy(7.0);
-    drawUprightText('C-SAVT', regPx, regPy, sideSign, '700 14px "Inter", "Helvetica Neue", sans-serif', '#0f172a');
+    // Crisp 1:1 Flagship Indian/Haryana Registration "VT-HRY" above aft cabin windows!
+    const regPx = (0.50 - sideSign * 0.156) * size;
+    const regPy = zToPy(6.95);
+    drawUprightText('VT-HRY', regPx, regPy, sideSign, '700 16.5px "Inter", "Helvetica Neue", sans-serif', '#062c25');
   };
   drawFlankDetails(1);
   drawFlankDetails(-1);
@@ -696,343 +731,8 @@ function createA220SkinTextures(fuselageStations) {
   return { map, bumpMap, roughnessMap, alphaMap, emissiveMap };
 }
 
-function createB2RamTextures() {
-  const size = 1024;
-  const cCol = document.createElement('canvas');
-  cCol.width = size;
-  cCol.height = size;
-  const ctx = cCol.getContext('2d');
-
-  const cBump = document.createElement('canvas');
-  cBump.width = size;
-  cBump.height = size;
-  const bCtx = cBump.getContext('2d');
-
-  ctx.fillStyle = '#4a4f59';
-  ctx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = '#808080';
-  bCtx.fillRect(0, 0, size, size);
-
-  for (let i = 0; i < 42; i++) {
-    const px = (i * 193) % 900;
-    const py = (i * 271) % 900;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(104, 112, 124, 0.12)' : 'rgba(28, 32, 40, 0.14)';
-    ctx.fillRect(px, py, 60 + (i % 5) * 28, 40 + (i % 4) * 22);
-  }
-
-  ctx.strokeStyle = 'rgba(30, 34, 42, 0.34)';
-  ctx.lineWidth = 1.5;
-  bCtx.strokeStyle = '#525252';
-  bCtx.lineWidth = 3;
-  for (let y = 48; y < size; y += 72) {
-    ctx.beginPath();
-    bCtx.beginPath();
-    for (let x = 0; x <= size; x += 32) {
-      const yy = y + ((x / 32) % 2 === 0 ? 0 : 14);
-      if (x === 0) { ctx.moveTo(x, yy); bCtx.moveTo(x, yy); }
-      else { ctx.lineTo(x, yy); bCtx.lineTo(x, yy); }
-    }
-    ctx.stroke();
-    bCtx.stroke();
-  }
-
-  ctx.fillStyle = 'rgba(100, 116, 139, 0.24)';
-  ctx.fillRect(480, 0, 64, size);
-
-  // Subtle Low-Visibility Tactical USAF Star-and-Bar & "82-1066" RAM Stencils
-  ctx.save();
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.26)';
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
-  ctx.lineWidth = 2.0;
-  // Low-vis roundel bars + center star on mid-wing skin
-  const sx = 248, sy = 520;
-  ctx.fillRect(sx - 56, sy - 9, 36, 18);
-  ctx.fillRect(sx + 20, sy - 9, 36, 18);
-  ctx.beginPath();
-  for (let p = 0; p < 10; p++) {
-    const a = -Math.PI / 2 + (p * Math.PI) / 5;
-    const rr = p % 2 === 0 ? 18 : 7.5;
-    const px = sx + Math.cos(a) * rr;
-    const py = sy + Math.sin(a) * rr;
-    if (p === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.font = '700 18px "Inter", "Arial", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('USAF  82-1066', 768, 520);
-  ctx.restore();
-
-  const map = new THREE.CanvasTexture(cCol);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = THREE.RepeatWrapping;
-  map.wrapT = THREE.RepeatWrapping;
-  map.anisotropy = 16;
-
-  const bumpMap = new THREE.CanvasTexture(cBump);
-  bumpMap.wrapS = THREE.RepeatWrapping;
-  bumpMap.wrapT = THREE.RepeatWrapping;
-  return { map, bumpMap };
-}
-
 /**
- * High-Resolution 2048x2048 Northrop Grumman B-2 Spirit Stealth Canopy PBR Texture Set (flipY = false!):
- * - Matches the exact RAM stealth-grey skin tone (`#4a4f59`) with radar-absorbent sawtooth seam accents
- * - Analytically projects the authentic 4-pane curved wrap-around B-2 Spirit stealth windscreen directly onto
- *   `b2CanopyStations` via `projectWorldYZToFuselageUV`:
- *     * 2 wide, low-slung swept front windscreens meeting at a sharply-raked center V-post
- *     * 2 swept-back trapezoidal side-quarter windows with signature forward-raked stealth rear edge
- *     * Flush dark-graphite RAM sealant border + conductive bronze-gold perimeter retainer + razor-sharp alphaMap cutout
- *     * Dual flush overhead ACES II ejection escape hatch seams behind the windscreen
- */
-function createB2CanopyTextures(canopyStations) {
-  const size = 2048;
-  const make = () => { const c = document.createElement('canvas'); c.width = size; c.height = size; return c; };
-  const cCol = make(), cBump = make(), cRough = make(), cAlpha = make();
-  const ctx = cCol.getContext('2d');
-  const bCtx = cBump.getContext('2d');
-  const rCtx = cRough.getContext('2d');
-  const aCtx = cAlpha.getContext('2d');
-
-  // Base Northrop Grumman B-2 Spirit RAM matte charcoal-grey coating matching `ramMap`
-  ctx.fillStyle = '#4a4f59';
-  ctx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = '#808080';
-  bCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = '#868686'; // satin-matte RAM stealth finish (~0.52 roughness)
-  rCtx.fillRect(0, 0, size, size);
-  aCtx.fillStyle = '#ffffff'; // opaque everywhere except curved 4-pane glass cutouts!
-  aCtx.fillRect(0, 0, size, size);
-
-  const zMin = canopyStations[0].z;
-  const zMax = canopyStations[canopyStations.length - 1].z;
-  const uvToPx = (u, v) => [u * size, v * size];
-  const projPt = (z, y, sideSign) => {
-    const { u, v } = projectWorldYZToFuselageUV(canopyStations, z, y, sideSign);
-    return uvToPx(u, v);
-  };
-  const centerEdgePt = (z, sideSign, duHalf = 0.0085) => {
-    const u = 0.50 - sideSign * duHalf;
-    const v = (z - zMin) / (zMax - zMin);
-    return uvToPx(u, v);
-  };
-
-  // Subtle RAM stealth coating panel variation & radar-absorbent sawtooth access seams
-  for (let i = 0; i < 32; i++) {
-    const px = (i * 257) % 1800;
-    const py = (i * 389) % 1800;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(104, 114, 128, 0.08)' : 'rgba(22, 26, 34, 0.10)';
-    ctx.fillRect(px, py, 95 + (i % 5) * 44, 70 + (i % 4) * 34);
-  }
-  ctx.strokeStyle = 'rgba(22, 26, 34, 0.36)';
-  ctx.lineWidth = 2.0;
-  bCtx.strokeStyle = '#626262';
-  bCtx.lineWidth = 2.4;
-  [-8.75, -3.65, -1.35, 1.85].forEach((zSeam) => {
-    const py = ((zSeam - zMin) / (zMax - zMin)) * size;
-    ctx.beginPath();
-    bCtx.beginPath();
-    for (let x = 0; x <= size; x += 48) {
-      const yy = py + ((x / 48) % 2 === 0 ? 0 : 18);
-      if (x === 0) { ctx.moveTo(x, yy); bCtx.moveTo(x, yy); }
-      else { ctx.lineTo(x, yy); bCtx.lineTo(x, yy); }
-    }
-    ctx.stroke();
-    bCtx.stroke();
-  });
-
-  // Authentic Dual Overhead ACES II Ejection Escape Hatch Outlines on Dorsal Crown (z = -5.72 .. -4.32 m)
-  [1, -1].forEach((sideSign) => {
-    const uIn = 0.50 - sideSign * 0.015;
-    const uOut = 0.50 - sideSign * 0.118;
-    const xA = Math.min(uIn, uOut) * size;
-    const wH = Math.abs(uOut - uIn) * size;
-    const yA = ((-5.72 - zMin) / (zMax - zMin)) * size;
-    const yB = ((-4.32 - zMin) / (zMax - zMin)) * size;
-    ctx.strokeStyle = 'rgba(18, 22, 30, 0.62)';
-    ctx.lineWidth = 3.0;
-    ctx.strokeRect(xA, yA, wH, yB - yA);
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
-    ctx.lineWidth = 1.4;
-    ctx.strokeRect(xA + 5, yA + 5, wH - 10, yB - yA - 10);
-    bCtx.strokeStyle = '#4e4e4e';
-    bCtx.lineWidth = 3.2;
-    bCtx.strokeRect(xA, yA, wH, yB - yA);
-  });
-
-  // =========================================================================
-  // AUTHENTIC 4-PANE NORTHROP GRUMMAN B-2 SPIRIT ANGULAR STEALTH VISOR WINDSCREEN
-  //   - 2 wide, low-slung angular V-swept front windscreens meeting at a razor-raked center V-post
-  //   - 2 angular swept-back stealth side-quarter windows with iconic forward-raked stealth rear edge
-  //   - Flush matte-obsidian RAM surround bezel + signature conductive gold-bronze ITO perimeter gasket
-  // =========================================================================
-  const buildB2FrontPane = (sideSign, expandM = 0, duPad = 0) => {
-    const duCenter = Math.max(0.0010, 0.0056 - duPad);
-    const pts = [];
-    // Razor-straight V-swept lower stealth sill: nose prow (z=-8.22, y=1.68) -> sharp lower A-pillar corner (z=-7.12, y=1.52)
-    const botSteps = 10;
-    for (let i = 0; i <= botSteps; i++) {
-      const t = i / botSteps;
-      const z = THREE.MathUtils.lerp(-8.22 - expandM * 0.90, -7.12 + expandM * 0.25, t);
-      const y = THREE.MathUtils.lerp(1.68 - expandM * 0.42, 1.52 - expandM * 0.48, t);
-      if (i === 0) pts.push(centerEdgePt(z, sideSign, duCenter));
-      else pts.push(projPt(z, y, sideSign));
-    }
-    // Sharply raked stealth A-pillar climbing from (z=-7.12, y=1.52) to (z=-6.38, y=2.03)
-    const apSteps = 6;
-    for (let i = 1; i <= apSteps; i++) {
-      const t = i / apSteps;
-      const z = THREE.MathUtils.lerp(-7.12 + expandM * 0.25, -6.38 + expandM * 0.25, t);
-      const y = THREE.MathUtils.lerp(1.52 - expandM * 0.48, 2.03 + expandM * 0.42, t);
-      pts.push(projPt(z, y, sideSign));
-    }
-    // Crisp angular upper V-brow sweeping forward from A-pillar top to center V-post top (z=-6.96, y=2.14)
-    const topSteps = 8;
-    for (let i = 1; i <= topSteps; i++) {
-      const t = i / topSteps;
-      const z = THREE.MathUtils.lerp(-6.38 + expandM * 0.25, -6.96 + expandM * 0.60, t);
-      const y = THREE.MathUtils.lerp(2.03 + expandM * 0.42, 2.14 + expandM * 0.36, t);
-      if (i === topSteps) pts.push(centerEdgePt(z, sideSign, duCenter));
-      else pts.push(projPt(z, y, sideSign));
-    }
-    return pts;
-  };
-
-  const buildB2SidePane = (sideSign, expandM = 0) => {
-    const pts = [];
-    const botFrontZ = -6.96 - expandM * 0.22;
-    const botAftZ = -5.04 + expandM * 0.48;
-    const topAftZ = -5.50 + expandM * 0.40; // Iconic Northrop Grumman forward-raked stealth rear edge!
-    const topFrontZ = -6.22 - expandM * 0.22;
-
-    // Straight sleek lower stealth sill sweeping cleanly aft
-    for (let i = 0; i <= 10; i++) {
-      const t = i / 10;
-      const z = THREE.MathUtils.lerp(botFrontZ, botAftZ, t);
-      const y = THREE.MathUtils.lerp(1.52, 1.59, t) - expandM * 0.46;
-      pts.push(projPt(z, y, sideSign));
-    }
-    // Iconic forward-raked stealth trailing edge climbing cleanly to upper aft corner
-    for (let i = 1; i <= 5; i++) {
-      const t = i / 5;
-      const z = THREE.MathUtils.lerp(botAftZ, topAftZ, t);
-      const y = THREE.MathUtils.lerp(1.59 - expandM * 0.46, 2.00 + expandM * 0.38, t);
-      pts.push(projPt(z, y, sideSign));
-    }
-    // Straight sleek upper stealth brow returning forward to A-pillar top
-    for (let i = 1; i <= 7; i++) {
-      const t = i / 7;
-      const z = THREE.MathUtils.lerp(topAftZ, topFrontZ, t);
-      const y = THREE.MathUtils.lerp(2.00, 2.03, t) + expandM * 0.40;
-      pts.push(projPt(z, y, sideSign));
-    }
-    // Front A-pillar edge returning straight down to front sill
-    for (let i = 1; i < 6; i++) {
-      const t = i / 6;
-      const z = THREE.MathUtils.lerp(topFrontZ, botFrontZ, t);
-      const y = THREE.MathUtils.lerp(2.03 + expandM * 0.40, 1.52 - expandM * 0.46, t);
-      pts.push(projPt(z, y, sideSign));
-    }
-    return pts;
-  };
-
-  // Step 1: Flush matte-obsidian RAM radar-absorbent surround bezel wrapping all 4 stealth panes
-  const maskOuterFrontR = buildB2FrontPane(1, 0.068, 0.0070);
-  const maskOuterFrontL = buildB2FrontPane(-1, 0.068, 0.0070);
-  const maskOuterSideR = buildB2SidePane(1, 0.068);
-  const maskOuterSideL = buildB2SidePane(-1, 0.068);
-
-  const drawMask = (targetCtx, fillColor, strokeColor = null, strokeW = 0) => {
-    [maskOuterFrontR, maskOuterFrontL, maskOuterSideR, maskOuterSideL].forEach((poly) => {
-      traceRoundedPoly(targetCtx, poly, 4.5);
-      targetCtx.fillStyle = fillColor;
-      targetCtx.fill();
-      if (strokeColor && strokeW > 0) {
-        targetCtx.strokeStyle = strokeColor;
-        targetCtx.lineWidth = strokeW;
-        targetCtx.stroke();
-      }
-    });
-  };
-
-  drawMask(ctx, '#161b23', '#2b323e', 3.5);
-  drawMask(bCtx, '#6a6a6a', '#3e3e3e', 3.5);
-  drawMask(rCtx, '#989898'); // matte stealth RAM bezel surround
-
-  // Bridge A-pillar RAM fascia smoothly between front & side panes on both sides
-  [1, -1].forEach((sideSign) => {
-    const fPane = buildB2FrontPane(sideSign, 0.042, 0.0070);
-    const sPane = buildB2SidePane(sideSign, 0.042);
-    ctx.fillStyle = '#161b23';
-    ctx.beginPath();
-    ctx.moveTo(fPane[10][0], fPane[10][1]);
-    ctx.lineTo(sPane[0][0], sPane[0][1]);
-    ctx.lineTo(sPane[22][0], sPane[22][1]);
-    ctx.lineTo(fPane[16][0], fPane[16][1]);
-    ctx.closePath();
-    ctx.fill();
-  });
-
-  // Step 2: Conductive metallic gold-bronze ITO perimeter radar gasket + razor-crisp angular 4-pane cutout!
-  [1, -1].forEach((sideSign) => {
-    const frontGlass = buildB2FrontPane(sideSign, 0, 0);
-    const sideGlass = buildB2SidePane(sideSign, 0);
-    [frontGlass, sideGlass].forEach((poly, pIdx) => {
-      const rCorner = pIdx === 0 ? 3.5 : 4.2;
-
-      // Flush stealth RAM retainer seal
-      traceRoundedPoly(ctx, poly, rCorner);
-      ctx.strokeStyle = '#1d232d';
-      ctx.lineWidth = 7.0;
-      ctx.stroke();
-
-      // Signature Northrop Grumman B-2 Spirit conductive gold-bronze ITO edge seal
-      traceRoundedPoly(ctx, poly, rCorner);
-      ctx.strokeStyle = '#b8944f';
-      ctx.lineWidth = 2.6;
-      ctx.stroke();
-
-      traceRoundedPoly(bCtx, poly, rCorner);
-      bCtx.strokeStyle = '#282828';
-      bCtx.lineWidth = 5.0;
-      bCtx.stroke();
-
-      // Anti-fringe obsidian fill inside pane before alpha cutout
-      traceRoundedPoly(ctx, poly, rCorner);
-      ctx.fillStyle = '#06080c';
-      ctx.fill();
-
-      // Cut physical angular stealth pane opening cleanly in alphaMap (#000000 = open glass!)
-      traceRoundedPoly(aCtx, poly, rCorner);
-      aCtx.fillStyle = '#000000';
-      aCtx.fill();
-    });
-  });
-
-  const map = new THREE.CanvasTexture(cCol);
-  map.flipY = false;
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 16;
-
-  const bumpMap = new THREE.CanvasTexture(cBump);
-  bumpMap.flipY = false;
-  bumpMap.anisotropy = 8;
-
-  const roughnessMap = new THREE.CanvasTexture(cRough);
-  roughnessMap.flipY = false;
-  roughnessMap.anisotropy = 8;
-
-  const alphaMap = new THREE.CanvasTexture(cAlpha);
-  alphaMap.flipY = false;
-  alphaMap.anisotropy = 16;
-
-  return { map, bumpMap, roughnessMap, alphaMap };
-}
-
-/**
- * Procedural White Airbus Safety Spiral Swirl Texture for PW1500G Turbofan Spinners
+ * Procedural Golden Safety Spiral Swirl Texture for Haryana Airways PW1500G Turbofan Spinners
  */
 function createSpinnerSpiralTexture() {
   const s = 256;
@@ -1040,9 +740,9 @@ function createSpinnerSpiralTexture() {
   c.width = s;
   c.height = s;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#0e131b';
+  ctx.fillStyle = '#07241f';
   ctx.fillRect(0, 0, s, s);
-  ctx.strokeStyle = '#f2da8a';
+  ctx.strokeStyle = '#f6cf65';
   ctx.lineWidth = 26;
   ctx.beginPath();
   ctx.moveTo(0, s * 0.14);
@@ -1054,10 +754,9 @@ function createSpinnerSpiralTexture() {
 }
 
 /**
- * Procedural 1024x512 Collins Aerospace PW1500G Forward Fan Cowl PBR Texture Set (Albedo + Bump)
- * - Clean factory-fresh Airbus pearl-white composite nacelle (ZERO tin-can stripes, ZERO duplicated graphics!)
- * - Crisp C-duct fan cowl door seams, flush metallic latches, subtle longitudinal Airbus cobalt/cyan accent line,
- *   and authentic small red ICAO "DANGER — JET INTAKE" chevron markers on both cheeks
+ * Procedural 1024x512 Collins Aerospace PW1500G Forward Fan Cowl PBR Texture Set (Haryana Airways Livery!)
+ * - Deep Royal Heritage Emerald-Teal composite fan cowl with Imperial Gold & Warm Saffron cheek speed bands
+ * - Crisp C-duct fan cowl door seams, flush metallic latches, and authentic red ICAO intake warning chevrons
  */
 function createPW1500GCowlTextures() {
   const w = 1024;
@@ -1069,12 +768,11 @@ function createPW1500GCowlTextures() {
   const bCtx = cBump.getContext('2d');
 
   // LatheGeometry UV (flipY = false): u = circumference (0..1), v = 0 (inlet shoulder) -> 1 (reverser seam)
-  // Bespoke Obsidian Carbon-Graphite metallic fan cowl with gleaming Champagne-Gold longitudinal speed band!
   const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0.00, '#1f2837'); // flush shoulder behind polished bare-aluminum inlet lip
-  g.addColorStop(0.14, '#141b26'); // gleaming obsidian-graphite composite fan cowl
-  g.addColorStop(0.92, '#101620');
-  g.addColorStop(1.00, '#0c1119'); // C-duct translating reverser parting lip
+  g.addColorStop(0.00, '#12564a'); // flush shoulder behind polished bare-aluminum inlet lip
+  g.addColorStop(0.14, '#0a3a32'); // gleaming Royal Heritage Emerald-Teal composite fan cowl
+  g.addColorStop(0.92, '#072d26');
+  g.addColorStop(1.00, '#05211c'); // C-duct translating reverser parting lip
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
@@ -1104,16 +802,17 @@ function createPW1500GCowlTextures() {
   });
 
   // Side cheek details (u = 0.25 outboard, u = 0.75 inboard):
-  //   - Razor-slim longitudinal Brushed Champagne-Gold & Satin-Platinum accent band
+  //   - Razor-slim longitudinal Burnished Imperial Gold + Warm Saffron + Pearl-Ivory accent stripes
   //   - Compact authentic red ICAO "JET INTAKE" warning triangle & arrow
-  //   - Flush anodized inspection latches
   [0.25, 0.75].forEach((uf) => {
     const cx = uf * w;
-    const stripeU = uf === 0.25 ? cx - 64 : cx + 52;
-    ctx.fillStyle = '#dfbe5c';
+    const stripeU = uf === 0.25 ? cx - 64 : cx + 50;
+    ctx.fillStyle = '#f2c752';
     ctx.fillRect(stripeU, h * 0.16, 12, h * 0.82);
+    ctx.fillStyle = '#ea6d15';
+    ctx.fillRect(stripeU + (uf === 0.25 ? -7 : 13), h * 0.16, 5.5, h * 0.82);
     ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(stripeU + (uf === 0.25 ? 14 : -6), h * 0.16, 3.5, h * 0.82);
+    ctx.fillRect(stripeU + (uf === 0.25 ? 14 : -5), h * 0.16, 3.0, h * 0.82);
 
     // Compact authentic red ICAO Jet Intake Warning Triangle (pointing forward toward v=0 inlet!)
     ctx.fillStyle = '#ef4444';
@@ -1144,6 +843,14 @@ function createPW1500GCowlTextures() {
   return { map, bumpMap };
 }
 
+/**
+ * High-Resolution 1024x1024 HARYANA AIRWAYS Vertical Tail Fin Livery Texture
+ * - Deep Royal Heritage Emerald-Teal vertical stabilizer
+ * - Symmetrical rising Burnished Imperial Gold, Warm Saffron & Pearl-Ivory aerodynamic wing ribbons
+ *   sweeping upward from the leading edge (u=0.5) toward both trailing edges (u=0 & u=1)
+ * - Authentic cartographic Haryana state silhouette crest in brushed Imperial Gold inside a delicate
+ *   heritage compass ring, rendered upright & un-mirrored on BOTH Port & Starboard sides!
+ */
 function createA220TailTexture() {
   const size = 1024;
   const c = document.createElement('canvas');
@@ -1158,47 +865,158 @@ function createA220TailTexture() {
   bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, size, size);
 
-  // Gleaming Deep Obsidian Carbon-Graphite vertical stabilizer base
+  // Gleaming Deep Royal Heritage Emerald-Teal vertical stabilizer base
   const g = ctx.createLinearGradient(0, size, 0, 0);
-  g.addColorStop(0.0, '#080b11');
-  g.addColorStop(0.55, '#131924');
-  g.addColorStop(1.0, '#1f2838');
+  g.addColorStop(0.0, '#041d18');
+  g.addColorStop(0.50, '#0a3d34');
+  g.addColorStop(1.0, '#125a4d');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
 
-  // Swept Brushed Champagne-Gold & Pearl-Ivory geometric flagship wing-chevron livery emblem!
-  const goldSwoosh = ctx.createLinearGradient(0, size * 0.82, size, size * 0.14);
-  goldSwoosh.addColorStop(0.0, '#b88c1e');
-  goldSwoosh.addColorStop(0.45, '#f2da8a');
-  goldSwoosh.addColorStop(1.0, '#d4af37');
-  ctx.fillStyle = goldSwoosh;
-  ctx.beginPath();
-  ctx.moveTo(0, size * 0.56);
-  ctx.quadraticCurveTo(size * 0.44, size * 0.39, size, size * 0.16);
-  ctx.lineTo(size, size * 0.33);
-  ctx.quadraticCurveTo(size * 0.48, size * 0.55, 0, size * 0.74);
-  ctx.closePath();
-  ctx.fill();
+  // Authentic simplified cartographic Haryana state outline (normalized around center 224,224 in 420x440)
+  const haryanaPts = [
+    [285, 40], [299, 53], [318, 67], [323, 90], [342, 96], [360, 102],
+    [343, 130], [315, 168], [312, 194], [318, 215], [324, 252], [317, 270],
+    [298, 272], [292, 306], [319, 317], [336, 306], [351, 323], [355, 342],
+    [355, 368], [326, 386], [307, 382], [301, 400], [292, 393], [296, 362],
+    [300, 346], [285, 338], [270, 360], [251, 357], [235, 342], [240, 359],
+    [224, 356], [229, 380], [216, 377], [200, 370], [205, 356], [216, 345],
+    [200, 322], [172, 302], [156, 260], [148, 244], [149, 223], [133, 226],
+    [115, 221], [96, 208], [72, 216], [66, 203], [73, 170], [60, 166],
+    [65, 148], [92, 143], [110, 158], [128, 160], [133, 192], [154, 163],
+    [178, 169], [211, 170], [231, 157], [226, 140], [232, 128], [251, 131],
+    [269, 120], [259, 113], [280, 94], [295, 76], [286, 55]
+  ];
 
-  // Crisp parallel glacier-white secondary aerodynamic blade
-  ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
-  ctx.beginPath();
-  ctx.moveTo(0, size * 0.77);
-  ctx.quadraticCurveTo(size * 0.48, size * 0.58, size, size * 0.36);
-  ctx.lineTo(size, size * 0.415);
-  ctx.quadraticCurveTo(size * 0.48, size * 0.635, 0, size * 0.825);
-  ctx.closePath();
-  ctx.fill();
+  // Exact vertical stabilizer stations matching `vFin` in createCadA220Model!
+  // Used to analytically invert sweep, taper & cosine NACA UV spacing so the Haryana map
+  // and circular heritage compass ring stand 100% plumb-vertical & un-sheared in 3D world space!
+  const vFinStations = [
+    { y: 1.58, z: 10.60, chord: 6.20 },
+    { y: 2.25, z: 12.10, chord: 4.65 },
+    { y: 5.15, z: 14.30, chord: 2.95 },
+    { y: 8.05, z: 16.45, chord: 1.30 }
+  ];
+  const projectTailZY = (zWorld, yWorld, sideDir) => {
+    let k = 0;
+    while (k < vFinStations.length - 2 && yWorld > vFinStations[k + 1].y) k++;
+    const a = vFinStations[k];
+    const b = vFinStations[k + 1];
+    const t = THREE.MathUtils.clamp((yWorld - a.y) / Math.max(1e-5, b.y - a.y), 0, 1);
+    const v = (k + t) / (vFinStations.length - 1);
+    const zLE = THREE.MathUtils.lerp(a.z, b.z, t);
+    const chord = THREE.MathUtils.lerp(a.chord, b.chord, t);
+    const cf = THREE.MathUtils.clamp((zWorld - zLE) / Math.max(0.05, chord), 0.002, 0.998);
+    // Exact inverse of cosine-spaced sampleNacaAirfoil: cf = 0.5 * (1 - cos(beta))
+    const frac = Math.acos(1 - 2 * cf) / Math.PI;
+    const u = 0.5 + sideDir * 0.5 * frac;
+    return [u * size, (1 - v) * size];
+  };
 
-  // Fine upper brushed-gold hairline speed blade
-  ctx.fillStyle = 'rgba(240, 215, 136, 0.75)';
-  ctx.beginPath();
-  ctx.moveTo(0, size * 0.48);
-  ctx.quadraticCurveTo(size * 0.42, size * 0.32, size, size * 0.09);
-  ctx.lineTo(size, size * 0.12);
-  ctx.quadraticCurveTo(size * 0.42, size * 0.35, 0, size * 0.51);
-  ctx.closePath();
-  ctx.fill();
+  // Draw IDENTICAL aerodynamic sweeping gold/saffron ribbons & plumb-vertical Haryana crest on BOTH fin flanks!
+  // Leading edge is u = 0.5 (px = 512); Port TE is u = 0 (px = 0); Starboard TE is u = 1 (px = 1024).
+  [-1, 1].forEach((sideDir) => {
+    const xLE = size * 0.5;
+    const xTE = sideDir < 0 ? 0 : size;
+    const xMid = xLE + sideDir * size * 0.25;
+
+    // 1. Swept lower Warm Marigold-Saffron rising wing ribbon (cradles below Haryana emblem!)
+    ctx.fillStyle = '#ea6d15';
+    ctx.beginPath();
+    ctx.moveTo(xLE, size * 0.91);
+    ctx.quadraticCurveTo(xMid, size * 0.82, xTE, size * 0.65);
+    ctx.lineTo(xTE, size * 0.72);
+    ctx.quadraticCurveTo(xMid, size * 0.88, xLE, size * 0.97);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2. Primary sweeping Burnished Imperial Gold wing ribbon
+    const goldWave = ctx.createLinearGradient(xLE, size * 0.86, xTE, size * 0.50);
+    goldWave.addColorStop(0.0, '#c28114');
+    goldWave.addColorStop(0.5, '#fae08c');
+    goldWave.addColorStop(1.0, '#e09c20');
+    ctx.fillStyle = goldWave;
+    ctx.beginPath();
+    ctx.moveTo(xLE, size * 0.80);
+    ctx.quadraticCurveTo(xMid, size * 0.71, xTE, size * 0.53);
+    ctx.lineTo(xTE, size * 0.625);
+    ctx.quadraticCurveTo(xMid, size * 0.80, xLE, size * 0.89);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3. Crisp Pearl-Ivory fine speed highlight blade
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+    ctx.beginPath();
+    ctx.moveTo(xLE, size * 0.772);
+    ctx.quadraticCurveTo(xMid, size * 0.682, xTE, size * 0.502);
+    ctx.lineTo(xTE, size * 0.520);
+    ctx.quadraticCurveTo(xMid, size * 0.700, xLE, size * 0.790);
+    ctx.closePath();
+    ctx.fill();
+
+    // 4. Plumb-Straight Vertical Flagship Imperial Gold Haryana Map Crest + True-Circle Compass Ring!
+    // World-space center (yCenter=5.32 m, zCenter=15.96 m): sits cleanly inside fin with generous LE/TE margin!
+    const yCenter = 5.32;
+    const zCenter = 15.96;
+    const drawProjectedCircle = (radiusM, strokeStyle, lineWidth) => {
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth;
+      ctx.beginPath();
+      const segs = 64;
+      for (let i = 0; i <= segs; i++) {
+        const ang = (i / segs) * Math.PI * 2;
+        const zW = zCenter - sideDir * Math.cos(ang) * radiusM;
+        const yW = yCenter + Math.sin(ang) * radiusM;
+        const [px, py] = projectTailZY(zW, yW, sideDir);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    };
+
+    // Subtle concentric brushed-gold true-circle compass ring & cardinal ticks framing Haryana
+    drawProjectedCircle(1.06, 'rgba(249, 219, 124, 0.44)', 3.2);
+    drawProjectedCircle(0.95, 'rgba(249, 219, 124, 0.22)', 1.8);
+    ctx.strokeStyle = 'rgba(249, 219, 124, 0.60)';
+    ctx.lineWidth = 2.6;
+    for (let k = 0; k < 4; k++) {
+      const ang = (k * Math.PI) / 2;
+      const [x0, y0] = projectTailZY(zCenter - sideDir * Math.cos(ang) * 0.95, yCenter + Math.sin(ang) * 0.95, sideDir);
+      const [x1, y1] = projectTailZY(zCenter - sideDir * Math.cos(ang) * 1.13, yCenter + Math.sin(ang) * 1.13, sideDir);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+
+    // Radiant golden Haryana silhouette projected in exact plumb-vertical world meters (0.0° tilt!)
+    // Cartographic orientation: +dxEast -> Viewer's Right (-sideDir * Z), +dyNorth -> Straight Up (+Y)!
+    const mPerUnit = 0.0052;
+    const [gx0, gy0] = projectTailZY(zCenter + sideDir * 0.8, yCenter + 0.9, sideDir);
+    const [gx1, gy1] = projectTailZY(zCenter - sideDir * 0.8, yCenter - 0.9, sideDir);
+    const mapGrad = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
+    mapGrad.addColorStop(0.0, '#fff3bf');
+    mapGrad.addColorStop(0.45, '#f5c84c');
+    mapGrad.addColorStop(1.0, '#cc8414');
+    ctx.fillStyle = mapGrad;
+    ctx.strokeStyle = '#fff9df';
+    ctx.lineWidth = 3.2;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    haryanaPts.forEach(([hx, hy], idx) => {
+      const dxEast = (hx - 210) * mPerUnit;
+      const dyNorth = -(hy - 220) * mPerUnit;
+      const zW = zCenter - sideDir * dxEast;
+      const yW = yCenter + dyNorth;
+      const [px, py] = projectTailZY(zW, yW, sideDir);
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  });
 
   // Subtle aerospace composite rib & spar seams
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
@@ -1638,22 +1456,24 @@ function createCadA220Model() {
     metalness: 0.10,
     envMapIntensity: 0.78
   });
-  // Sleek Obsidian Carbon-Graphite + Champagne-Gold Winglet & Rudder Livery Accent
+  // HARYANA AIRWAYS Royal Emerald-Teal + Imperial Gold + Saffron Winglet & Rudder Livery Accent
   const createWingletLiveryTex = () => {
     const c = document.createElement('canvas');
     c.width = 512; c.height = 512;
     const g = c.getContext('2d');
     const bg = g.createLinearGradient(0, 512, 0, 0);
-    bg.addColorStop(0.0, '#0a0e16');
-    bg.addColorStop(0.6, '#141b27');
-    bg.addColorStop(1.0, '#1f2939');
+    bg.addColorStop(0.0, '#041d18');
+    bg.addColorStop(0.55, '#0a3d34');
+    bg.addColorStop(1.0, '#12594c');
     g.fillStyle = bg;
     g.fillRect(0, 0, 512, 512);
-    // Bold brushed champagne-gold & white speed ribbon along curved winglet
-    g.fillStyle = '#e4c158';
-    g.fillRect(0, 224, 512, 58);
+    // Bold Burnished Imperial Gold + Warm Saffron + Pearl-Ivory speed ribbons along curved winglet
+    g.fillStyle = '#ea6d15';
+    g.fillRect(0, 198, 512, 24);
+    g.fillStyle = '#f2c752';
+    g.fillRect(0, 226, 512, 54);
     g.fillStyle = '#f8fafc';
-    g.fillRect(0, 290, 512, 16);
+    g.fillRect(0, 286, 512, 14);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
@@ -1662,13 +1482,13 @@ function createCadA220Model() {
   const wingletLiveryMat = new THREE.MeshStandardMaterial({
     map: createWingletLiveryTex(),
     roughness: 0.18,
-    metalness: 0.30,
+    metalness: 0.28,
     envMapIntensity: 0.92
   });
   const cobaltMat = new THREE.MeshStandardMaterial({
-    color: 0x111722,
+    color: 0x093a32,
     roughness: 0.18,
-    metalness: 0.30,
+    metalness: 0.28,
     envMapIntensity: 0.92
   });
   const chromeMat = new THREE.MeshStandardMaterial({
@@ -1901,7 +1721,7 @@ function createCadA220Model() {
     envMapIntensity: 0.82
   });
   const revCowlMat = new THREE.MeshStandardMaterial({
-    color: 0x151d2a,
+    color: 0x093830,
     roughness: 0.21,
     metalness: 0.26,
     envMapIntensity: 0.88
@@ -2471,398 +2291,12 @@ function createCadA220Model() {
   };
 }
 
-// =========================================================================
-// 2. NORTHROP GRUMMAN B-2 SPIRIT CAD-LOFTED BUILDER
-//    Exact Target Dimensions: Span 52.43 m, Length 21.03 m, Height 5.18 m
-// =========================================================================
-function createCadB2Model() {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-
-  const { map: ramMap, bumpMap: ramBump } = createB2RamTextures();
-  const ramMat = new THREE.MeshStandardMaterial({
-    map: ramMap,
-    bumpMap: ramBump,
-    bumpScale: 0.018,
-    roughness: 0.52,
-    metalness: 0.14,
-    envMapIntensity: 1.0,
-    emissive: new THREE.Color(0x132033),
-    emissiveIntensity: 0.04
-  });
-  const darkRamMat = new THREE.MeshStandardMaterial({ color: 0x141820, roughness: 0.54, metalness: 0.42 });
-  const heatTileMat = new THREE.MeshStandardMaterial({ color: 0x2d2a2e, roughness: 0.72, metalness: 0.55 });
-  // Authentic Northrop Grumman B-2 Spirit Smoked Gold-Indium-Tin-Oxide (ITO) Radar-Reflective Stealth Glazing
-  const goldCanopyMat = new THREE.MeshPhysicalMaterial({
-    color: 0x161108,
-    emissive: 0x181105,
-    emissiveIntensity: 0.14,
-    roughness: 0.025,
-    metalness: 0.80,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.015,
-    envMapIntensity: 2.55,
-    transparent: true,
-    opacity: 0.45,
-    side: THREE.DoubleSide,
-    depthWrite: false
-  });
-  const b2LinerMat = new THREE.MeshStandardMaterial({
-    color: 0x05070b,
-    roughness: 0.96,
-    side: THREE.BackSide
-  });
-
-  // 2A. Continuous 19-Station Reflexed-Airfoil Flying Wing
-  // Exact Span = 2 * 26.215 = 52.43 m; Exact Length: z = -10.51 .. +10.52 = 21.03 m!
-  // Centerline deck lowered cleanly below cockpit glareshield so the flying wing NEVER pokes gray behind the glass!
-  const halfSpan = [
-    { x:  0.000, y: 0.06, z: -10.51, chord: 21.03, thickness: 0.092, camber: 0.012, reflex: 0.018, twistDeg:  0.5 },
-    { x:  1.800, y: 0.14, z:  -9.35, chord: 18.35, thickness: 0.114, camber: 0.014, reflex: 0.019, twistDeg:  0.4 },
-    { x:  3.900, y: 0.20, z:  -7.95, chord: 15.35, thickness: 0.134, camber: 0.016, reflex: 0.021, twistDeg:  0.2 },
-    { x:  6.500, y: 0.12, z:  -6.25, chord: 14.25, thickness: 0.119, camber: 0.016, reflex: 0.020, twistDeg:  0.0 },
-    { x:  8.600, y: 0.08, z:  -4.88, chord: 13.48, thickness: 0.108, camber: 0.015, reflex: 0.018, twistDeg: -0.3 },
-    { x: 11.400, y: 0.06, z:  -3.05, chord: 10.60, thickness: 0.102, camber: 0.014, reflex: 0.016, twistDeg: -0.6 },
-    { x: 14.200, y: 0.05, z:  -1.22, chord:  6.40, thickness: 0.096, camber: 0.012, reflex: 0.015, twistDeg: -1.0 },
-    { x: 18.800, y: 0.04, z:   1.78, chord:  5.12, thickness: 0.088, camber: 0.010, reflex: 0.012, twistDeg: -1.6 },
-    { x: 23.400, y: 0.04, z:   4.78, chord:  3.52, thickness: 0.080, camber: 0.008, reflex: 0.010, twistDeg: -2.2 },
-    { x: 26.215, y: 0.06, z:   6.62, chord:  1.10, thickness: 0.062, camber: 0.004, reflex: 0.006, twistDeg: -2.6 }
-  ];
-
-  const fullStations = [];
-  for (let i = halfSpan.length - 1; i >= 1; i--) {
-    fullStations.push({ ...halfSpan[i], x: -halfSpan[i].x, rollRad: 0 });
-  }
-  for (let i = 0; i < halfSpan.length; i++) {
-    fullStations.push({ ...halfSpan[i], rollRad: 0 });
-  }
-
-  const b2Wing = new THREE.Mesh(buildLoftedAirfoilSurface(fullStations, 20, true), ramMat);
-  b2Wing.castShadow = true;
-  b2Wing.receiveShadow = true;
-  body.add(b2Wing);
-
-  // 2B. Authentic Northrop Grumman B-2 Spirit Blended Hawk-Beak Centerbody Spine & 4-Pane Stealth Canopy!
-  //     Flows continuously from sharp prow (z = -10.35 m) all the way aft between S-duct nacelles (z = +7.40 m) -> ZERO detached egg seam!
-  //     Peak strictly at y = 2.295 m -> Total Height = 2.295 - (-2.88) = 5.175 m (0.09% error vs 5.18 m exact spec!)
-  const b2CanopyStations = [
-    { z: -10.35, w: 0.24, hTop: 0.14, hBot: 0.08, cy: 0.42, expTop: 2.00, expBot: 2.0 }, // Hawk-beak nose tip blend
-    { z:  -9.40, w: 1.12, hTop: 0.46, hBot: 0.14, cy: 0.78, expTop: 2.15, expBot: 2.0 }, // Sloped radar nose deck
-    { z:  -8.40, w: 1.76, hTop: 0.74, hBot: 0.20, cy: 1.00, expTop: 2.32, expBot: 2.0 }, // Lower stealth windscreen prow (y=1.74 m)
-    { z:  -7.45, w: 2.16, hTop: 1.00, hBot: 0.26, cy: 1.06, expTop: 2.48, expBot: 2.0 }, // Steep angular 4-pane windscreen mid-plane
-    { z:  -6.45, w: 2.38, hTop: 1.15, hBot: 0.30, cy: 1.12, expTop: 2.42, expBot: 2.0 }, // Upper brow & A-pillar crown (y=2.27 m)
-    { z:  -5.40, w: 2.46, hTop: 1.165, hBot: 0.32, cy: 1.13, expTop: 2.30, expBot: 2.0 }, // Crown peak (y=2.295 m exact!)
-    { z:  -4.00, w: 2.50, hTop: 1.04, hBot: 0.34, cy: 1.06, expTop: 2.12, expBot: 2.0 }, // Dual ACES II ejection hatch deck
-    { z:  -2.20, w: 2.46, hTop: 0.86, hBot: 0.32, cy: 0.96, expTop: 1.94, expBot: 2.0 }, // Blended spine between S-duct inlets
-    { z:  -0.20, w: 2.28, hTop: 0.68, hBot: 0.28, cy: 0.86, expTop: 1.82, expBot: 2.0 }, // UARRSI refueling slipway ridge
-    { z:   2.20, w: 1.98, hTop: 0.48, hBot: 0.22, cy: 0.76, expTop: 1.72, expBot: 2.0 }, // Long tapered dorsal centerbody spine
-    { z:   4.80, w: 1.54, hTop: 0.26, hBot: 0.16, cy: 0.68, expTop: 1.65, expBot: 2.0 },
-    { z:   7.40, w: 0.95, hTop: 0.10, hBot: 0.10, cy: 0.62, expTop: 1.60, expBot: 2.0 }  // Seamless aft centerbody feathering
-  ];
-
-  const { map: b2CanMap, bumpMap: b2CanBump, roughnessMap: b2CanRough, alphaMap: b2CanAlpha } =
-    createB2CanopyTextures(b2CanopyStations);
-
-  const b2CanopySkinMat = new THREE.MeshStandardMaterial({
-    map: b2CanMap,
-    bumpMap: b2CanBump,
-    bumpScale: 0.016,
-    roughnessMap: b2CanRough,
-    roughness: 1.0,
-    metalness: 0.15,
-    envMapIntensity: 1.0,
-    emissive: new THREE.Color(0x132033),
-    emissiveIntensity: 0.04,
-    alphaMap: b2CanAlpha,
-    alphaTest: 0.5
-  });
-  const b2LinerCutMat = new THREE.MeshStandardMaterial({
-    color: 0x05070b,
-    roughness: 0.96,
-    alphaMap: b2CanAlpha,
-    alphaTest: 0.5,
-    side: THREE.BackSide
-  });
-
-  // High-resolution 64-segment stealth canopy shell WITH razor-crisp angular 4-pane alphaMap cutout!
-  const b2Fairing = new THREE.Mesh(buildLoftedFuselage(b2CanopyStations, 64, null, false, 0), b2CanopySkinMat);
-  b2Fairing.castShadow = true;
-  b2Fairing.receiveShadow = true;
-  body.add(b2Fairing);
-
-  const b2Liner = new THREE.Mesh(buildLoftedFuselage(b2CanopyStations, 64, null, false, -0.042), b2LinerCutMat);
-  body.add(b2Liner);
-
-  // Flush Recessed Smoked Gold-ITO Metallic Stealth Glass Patch directly beneath the 4 angular window apertures!
-  const b2GlassPatch = (zMid, uMid) => zMid > -8.40 && zMid < -4.85 && uMid > 0.24 && uMid < 0.76;
-  const b2Glass = new THREE.Mesh(buildLoftedFuselage(b2CanopyStations, 64, b2GlassPatch, true, -0.016), goldCanopyMat);
-  b2Glass.renderOrder = 3;
-  body.add(b2Glass);
-
-  // Recessed INTERIOR Structural Center V-Post & A-Pillars ONLY (-0.026 m inside glass — outer stealth skin stays 100% flush!)
-  const b2FrameGroup = new THREE.Group();
-  const sampleB2RecessedMer = (u, zA, zB, n = 8, off = -0.026) => {
-    const pts = [];
-    for (let i = 0; i <= n; i++) pts.push(evalFuselagePoint(b2CanopyStations, THREE.MathUtils.lerp(zA, zB, i / n), u, off));
-    return pts;
-  };
-  // Steeply raked recessed center V-post
-  b2FrameGroup.add(buildSurfaceStrut(sampleB2RecessedMer(0.500, -8.28, -6.90, 8, -0.026), 0.022, darkRamMat));
-  // Recessed swept A-pillars (Port & Starboard)
-  [1, -1].forEach((sideSign) => {
-    const pts = [];
-    for (let i = 0; i <= 6; i++) {
-      const t = i / 6;
-      const z = THREE.MathUtils.lerp(-7.04, -6.30, t);
-      const y = THREE.MathUtils.lerp(1.52, 2.03, t);
-      const { u } = projectWorldYZToFuselageUV(b2CanopyStations, z, y, sideSign);
-      pts.push(evalFuselagePoint(b2CanopyStations, z, u, -0.026));
-    }
-    b2FrameGroup.add(buildSurfaceStrut(pts, 0.020, darkRamMat));
-  });
-  body.add(b2FrameGroup);
-
-  const cockpit = buildVirtualCockpit3D('b2');
-  body.add(cockpit.group);
-
-  // Dorsal Universal Aerial Refueling Receptacle Slipway (UARRSI) flush along the blended dorsal spine!
-  const uarrsiFrame = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.06, 1.95), heatTileMat);
-  uarrsiFrame.position.set(0, 1.66, -0.95);
-  uarrsiFrame.rotation.x = 0.14;
-  const uarrsiTrough = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.07, 1.42), darkRamMat);
-  uarrsiTrough.position.set(0, 1.67, -0.98);
-  uarrsiTrough.rotation.x = 0.14;
-  body.add(uarrsiFrame, uarrsiTrough);
-
-  // 2C. Blended Dorsal S-Duct Sawtooth Nacelles + Ceramic Exhaust Troughs
-  const exhaustGlows = [];
-  [-3.65, 3.65].forEach((ix) => {
-    const nac = new THREE.Mesh(
-      buildLoftedFuselage([
-        { z: -4.2, w: 1.15, hTop: 0.52, hBot: 0.14, cy: 1.05, expTop: 2.3, expBot: 2.0 },
-        { z: -1.8, w: 1.52, hTop: 0.86, hBot: 0.14, cy: 1.10, expTop: 2.3, expBot: 2.0 },
-        { z:  1.4, w: 1.48, hTop: 0.78, hBot: 0.14, cy: 1.02, expTop: 2.2, expBot: 2.0 },
-        { z:  4.2, w: 1.22, hTop: 0.32, hBot: 0.10, cy: 0.84, expTop: 2.1, expBot: 2.0 }
-      ], 24),
-      ramMat
-    );
-    nac.position.x = ix;
-    nac.castShadow = true;
-    body.add(nac);
-
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.66, 0.34), darkRamMat);
-    mouth.position.set(ix, 1.26, -4.15);
-    mouth.rotation.y = ix < 0 ? 0.35 : -0.35;
-    body.add(mouth);
-
-    const splitter = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.66, 1.15), ramMat);
-    splitter.position.set(ix, 1.26, -4.25);
-    body.add(splitter);
-
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(2.20, 0.15, 3.1), heatTileMat);
-    deck.position.set(ix, 0.96, 5.6);
-    body.add(deck);
-
-    const glow = new THREE.Mesh(
-      new THREE.BoxGeometry(1.70, 0.10, 2.1),
-      new THREE.MeshBasicMaterial({ color: 0xa78bfa, transparent: true, opacity: 0.16 })
-    );
-    glow.position.set(ix, 1.06, 6.05);
-    body.add(glow);
-    exhaustGlows.push(glow);
-  });
-
-  // 2D. Leading-Edge Hinged Elevons, Beaver-Tail & Clamshell Wingtip Split Drag-Rudders (seamlessly RAM-matched!)
-  const b2ControlMat = new THREE.MeshStandardMaterial({
-    map: ramMap,
-    color: 0xd8dee6,
-    roughness: 0.52,
-    metalness: 0.16,
-    envMapIntensity: 0.95
-  });
-  const elevonL = createHingedSurface(5.4, 0.13, 0.92, b2ControlMat);
-  elevonL.pivot.position.set(-19.5, 0.06, 6.19);
-  elevonL.pivot.rotation.y = 0.295;
-  const elevonR = createHingedSurface(5.4, 0.13, 0.92, b2ControlMat);
-  elevonR.pivot.position.set(19.5, 0.06, 6.19);
-  elevonR.pivot.rotation.y = -0.295;
-
-  const beaverTail = createHingedSurface(1.3, 0.12, 0.62, b2ControlMat);
-  beaverTail.pivot.position.set(0, 0.62, 9.90);
-  body.add(elevonL.pivot, elevonR.pivot, beaverTail.pivot);
-
-  // Wingtip Clamshell Split Drag-Rudders (aligned cleanly along 27° trailing-edge sweep, exact 21.03 m length!)
-  const dragLTop = createHingedSurface(2.6, 0.09, 0.78, b2ControlMat);
-  dragLTop.pivot.position.set(-24.3, 0.08, 7.35);
-  dragLTop.pivot.rotation.y = -0.20;
-  const dragLBot = createHingedSurface(2.6, 0.09, 0.78, b2ControlMat);
-  dragLBot.pivot.position.set(-24.3, -0.04, 7.35);
-  dragLBot.pivot.rotation.y = -0.20;
-
-  const dragRTop = createHingedSurface(2.6, 0.09, 0.78, b2ControlMat);
-  dragRTop.pivot.position.set(24.3, 0.08, 7.35);
-  dragRTop.pivot.rotation.y = 0.20;
-  const dragRBot = createHingedSurface(2.6, 0.09, 0.78, b2ControlMat);
-  dragRBot.pivot.position.set(24.3, -0.04, 7.35);
-  dragRBot.pivot.rotation.y = 0.20;
-  body.add(dragLTop.pivot, dragLBot.pivot, dragRTop.pivot, dragRBot.pivot);
-
-  // 2E. Heavy 4-Wheel Main Bogie Gear + Twin Nose Gear (bottomY = -2.88 m exact -> Height = 5.18 m!) + Stealth Doors
-  const gearSpec = AIRCRAFT_SPECS.b2.gear.wheels;
-  const gearGroup = new THREE.Group();
-  const noseGear = createGearAssembly(gearSpec[0].restLength, 2, gearSpec[0].wheelRadius, true, { type: 'nose', color: 0x3b404a, roughness: 0.54, metalness: 0.25 });
-  noseGear.unit.position.set(...gearSpec[0].attachPos);
-  const leftGear = createGearAssembly(gearSpec[1].restLength, 4, gearSpec[1].wheelRadius, false, { type: 'main', side: -1, color: 0x3b404a, roughness: 0.54, metalness: 0.25 });
-  leftGear.unit.position.set(...gearSpec[1].attachPos);
-  const rightGear = createGearAssembly(gearSpec[2].restLength, 4, gearSpec[2].wheelRadius, false, { type: 'main', side: 1, color: 0x3b404a, roughness: 0.54, metalness: 0.25 });
-  rightGear.unit.position.set(...gearSpec[2].attachPos);
-  gearGroup.add(noseGear.unit, leftGear.unit, rightGear.unit);
-  body.add(gearGroup);
-
-  // Flush stealth nav lights, dorsal beacon, low-vis green formation strips & optimized night rig!
-  const navRed = createNavLight(0xff2233, 0.12);
-  navRed.position.set(-26.08, 0.12, 7.6);
-  const navGreen = createNavLight(0x22ff66, 0.12);
-  navGreen.position.set(26.08, 0.12, 7.6);
-  const beacon = createNavLight(0xf43f5e, 0.11);
-  beacon.position.set(0, 1.54, 0.95);
-  body.add(navRed, navGreen, beacon);
-
-  // Subtle green-cyan USAF low-visibility stealth formation strips on dorsal wingtips (keeps B-2 legible at night!)
-  const formMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.65 });
-  [-1, 1].forEach((s) => {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.03, 0.18), formMat);
-    strip.position.set(s * 22.8, 0.38, 6.4);
-    strip.rotation.y = -s * 0.54;
-    body.add(strip);
-  });
-
-  const b2BeaconLight = new THREE.PointLight(0xf43f5e, 0, 16, 1.8);
-  b2BeaconLight.position.set(0, 1.82, 0.95);
-  const b2LandingSpot = new THREE.SpotLight(0xfff6e0, 140, 280, Math.PI * 0.24, 0.58, 1.2);
-  b2LandingSpot.position.set(0, -1.25, -7.8);
-  const b2LandingTarget = new THREE.Object3D();
-  b2LandingTarget.position.set(0, -8.5, -78.0);
-  body.add(b2BeaconLight, b2LandingSpot, b2LandingTarget);
-  b2LandingSpot.target = b2LandingTarget;
-
-  const effectsRoot = new THREE.Group();
-  const haloB2R = createHaloSprite(0xff2233, 3.0, 0.9);
-  haloB2R.position.copy(navRed.position);
-  const haloB2G = createHaloSprite(0x22ff66, 3.0, 0.9);
-  haloB2G.position.copy(navGreen.position);
-  const haloB2Beacon = createHaloSprite(0xf43f5e, 2.4, 0.72);
-  haloB2Beacon.position.copy(beacon.position);
-  const b2Beam = createVolumetricBeam(44, 6.2, 0xfff3d4);
-  b2Beam.position.set(0, -1.55, -7.5);
-  b2Beam.rotation.x = -0.06;
-  effectsRoot.add(haloB2R, haloB2G, haloB2Beacon, b2Beam);
-
-  const rig = {
-    aileronL: elevonL,
-    aileronR: elevonR,
-    elevators: [elevonL, elevonR, beaverTail],
-    dragLTop,
-    dragLBot,
-    dragRTop,
-    dragRBot,
-    noseGear,
-    leftGear,
-    rightGear
-  };
-
-  return {
-    root,
-    effectsRoot,
-    rig,
-    cockpit,
-    updateVisuals(state, time = 0, skyState = null) {
-      const n1Norm = Math.max(0, (state.n1 - 20) / 80);
-      exhaustGlows.forEach((g) => {
-        g.material.opacity = 0.05 + n1Norm * 0.30;
-        g.scale.z = 0.75 + n1Norm * 0.75;
-      });
-      cockpit.throttlePivot.rotation.x = -0.35 - (state.throttle || 0) * 0.85;
-
-      const p = state.ctrlPitch || 0;
-      const r = state.ctrlRoll || 0;
-      const y = state.ctrlYaw || 0;
-      const fl = state.flapsPos || 0;
-      const sp = state.spoilersDeploy || 0;
-
-      // Exact aerodynamic signs:
-      // Pitch UP (p > 0) -> Elevons & Beaver-tail TE UP (rx < 0)
-      // Bank RIGHT (r > 0) -> Right elevon TE UP (rx < 0), Left elevon TE DOWN (rx > 0)
-      elevonR.pivot.rotation.x = -p * 0.34 - r * 0.34 + fl * 0.20;
-      elevonL.pivot.rotation.x = -p * 0.34 + r * 0.34 + fl * 0.20;
-      beaverTail.pivot.rotation.x = -p * 0.30;
-
-      // Wingtip Split Drag-Rudders:
-      // Yaw RIGHT (y > 0) -> RIGHT wingtip clamshell splits open (top UP [rx<0], bot DOWN [rx>0])!
-      // Airbrake / Spoilers -> BOTH tips open symmetrically!
-      const symDrag = sp * 0.72 + fl * 0.20;
-      const openR = Math.min(0.92, Math.max(0, y) * 0.68 + symDrag);
-      const openL = Math.min(0.92, Math.max(0, -y) * 0.68 + symDrag);
-      dragRTop.pivot.rotation.x = -openR;
-      dragRBot.pivot.rotation.x = openR;
-      dragLTop.pivot.rotation.x = -openL;
-      dragLBot.pivot.rotation.x = openL;
-
-      // Real Northrop Grumman B-2 Spirit kinematics:
-      //   - Main 4-wheel bogies retract UPWARD & FORWARD straight into the deep wing-root bays (+rx, zero sideways swing!)
-      //   - Nose twin-wheel gear retracts UPWARD & AFT into the forward centerbody bay (-rx!)
-      const gd = state.gearDeploy !== undefined ? state.gearDeploy : 1;
-      const retract = 1 - gd;
-      gearGroup.visible = gd > 0.04;
-      noseGear.unit.rotation.x = -retract * 1.50;
-      noseGear.unit.position.y = gearSpec[0].attachPos[1] + retract * 0.40;
-      leftGear.unit.rotation.z = 0;
-      rightGear.unit.rotation.z = 0;
-      leftGear.unit.rotation.x = retract * 1.50;
-      rightGear.unit.rotation.x = retract * 1.50;
-      leftGear.unit.position.y = gearSpec[1].attachPos[1] + retract * 0.45;
-      rightGear.unit.position.y = gearSpec[2].attachPos[1] + retract * 0.45;
-
-      const comp = state.wheelCompressions || [0.18, 0.22, 0.22];
-      noseGear.bogie.position.y = comp[0] * 0.38;
-      leftGear.bogie.position.y = comp[1] * 0.38;
-      rightGear.bogie.position.y = comp[2] * 0.38;
-      noseGear.steerPivot.rotation.y = -(state.noseSteerRad || 0);
-
-      if (state.onGround && state.speedMps > 0.2) {
-        const spin = state.speedMps * 0.03;
-        [noseGear, leftGear, rightGear].forEach((g) => {
-          g.tireMeshes.forEach((t) => { t.rotation.x -= spin; });
-        });
-      }
-
-      const night = skyState ? skyState.nightFactor : 0;
-      const dusk = skyState ? Math.max(night, skyState.goldenFactor * 0.65) : 0.35;
-      ramMat.emissiveIntensity = 0.04 + night * 0.30;
-      formMat.opacity = 0.20 + dusk * 0.75;
-      const landOn = gd > 0.5 || state.onGround;
-      b2LandingSpot.intensity = landOn ? (18 + night * 240 + dusk * 55) : 0;
-      b2Beam.visible = landOn && night > 0.25;
-      haloB2R.visible = night > 0.12;
-      haloB2G.visible = night > 0.12;
-      if (b2Beam.material) b2Beam.material.opacity = night * 0.065;
-
-      const bOn = (time % 1.2) < 0.14;
-      beacon.visible = bOn;
-      haloB2Beacon.visible = bOn;
-      b2BeaconLight.intensity = bOn ? (10 + dusk * 32) : 0;
-    }
-  };
-}
-
-export function createAircraftModel(aircraftId) {
-  if (aircraftId === 'b2') return createCadB2Model();
+export function createAircraftModel() {
   return createCadA220Model();
 }
 
-export async function loadHybridAircraftModel(aircraftId, onLoadedExternal) {
-  const spec = AIRCRAFT_SPECS[aircraftId] || AIRCRAFT_SPECS.a220;
-  const external = await tryLoadExternalAircraftGLB(aircraftId, spec);
+export async function loadHybridAircraftModel(aircraftId = 'a220', onLoadedExternal) {
+  const spec = AIRCRAFT_SPECS.a220;
+  const external = await tryLoadExternalAircraftGLB('a220', spec);
   if (external && onLoadedExternal) onLoadedExternal(external);
 }

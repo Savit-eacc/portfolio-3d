@@ -8,7 +8,7 @@ import {
 } from '../core/config.js';
 
 /**
- * Procedural soft radial optical bloom-halo sprite texture for airport runway, PAPI & ALSF-2 strobes!
+ * Procedural soft radial optical bloom-halo sprite texture for airport runway, PAPI, taxiway & ALSF-2 lights!
  */
 function createLightHaloTexture() {
   if (typeof document === 'undefined') return null;
@@ -158,31 +158,341 @@ function createRunwayTextures(numA = '36', numB = '18') {
   return { map, roughnessMap: sharedRoughnessMap };
 }
 
-function createHangar3D(width, height, depth, accentHex) {
+/**
+ * Procedural Tiled Concrete Apron PBR Texture (512x512):
+ * Realistic poured-concrete expansion-joint slabs, subtle tire patina, oil stains & joint sealant lines.
+ */
+function createApronConcreteTexture() {
+  if (typeof document === 'undefined') return null;
+  const s = 512;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d');
+
+  ctx.fillStyle = '#535e6d';
+  ctx.fillRect(0, 0, s, s);
+
+  // 4x4 concrete slab tone variations
+  const slab = s / 4;
+  for (let gx = 0; gx < 4; gx++) {
+    for (let gy = 0; gy < 4; gy++) {
+      const v = ((gx * 13 + gy * 29) % 14) - 7;
+      ctx.fillStyle = `rgb(${82 + v}, ${92 + v}, ${106 + v})`;
+      ctx.fillRect(gx * slab + 2, gy * slab + 2, slab - 4, slab - 4);
+    }
+  }
+
+  // Fine mineral aggregate speckle
+  for (let i = 0; i < 2400; i++) {
+    const x = Math.abs((Math.sin(i * 19.73) * 43758.5453) % 1) * s;
+    const y = Math.abs((Math.sin(i * 41.17) * 43758.5453) % 1) * s;
+    const d = (i % 2 === 0) ? 16 : -14;
+    ctx.fillStyle = `rgba(${96 + d}, ${106 + d}, ${118 + d}, 0.25)`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Subtle hydraulic / jet-blast weathering spots on concrete joints
+  for (let k = 0; k < 10; k++) {
+    const wx = ((k * 137) % s);
+    const wy = ((k * 211) % s);
+    const rad = 18 + (k % 4) * 11;
+    const g = ctx.createRadialGradient(wx, wy, 2, wx, wy, rad);
+    g.addColorStop(0, 'rgba(22, 28, 36, 0.24)');
+    g.addColorStop(1, 'rgba(22, 28, 36, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(wx - rad, wy - rad, rad * 2, rad * 2);
+  }
+
+  // Dark bitumen expansion-joint seams
+  ctx.strokeStyle = 'rgba(20, 26, 35, 0.58)';
+  ctx.lineWidth = 2.2;
+  for (let p = 0; p <= s; p += slab) {
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, s); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(s, p); ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(9, 20);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Procedural Tiled Weathered Taxiway Asphalt Texture (256x256):
+ * Darker fine-grain taxiway pavement distinct from lighter concrete terminal aprons.
+ */
+function createTaxiwayAsphaltTexture() {
+  if (typeof document === 'undefined') return null;
+  const s = 256;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d');
+
+  ctx.fillStyle = '#2e3642';
+  ctx.fillRect(0, 0, s, s);
+
+  for (let lane = 0; lane < 4; lane++) {
+    ctx.fillStyle = lane % 2 === 0 ? 'rgba(255,255,255,0.022)' : 'rgba(0,0,0,0.026)';
+    ctx.fillRect(lane * 64, 0, 64, s);
+  }
+  for (let i = 0; i < 1600; i++) {
+    const x = Math.abs((Math.sin(i * 14.31) * 43758.5453) % 1) * s;
+    const y = Math.abs((Math.sin(i * 63.89) * 43758.5453) % 1) * s;
+    const v = 38 + (i % 22);
+    ctx.fillStyle = `rgb(${v}, ${v + 5}, ${v + 12})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+  // Subtle tar crack repairs
+  ctx.strokeStyle = 'rgba(15, 19, 26, 0.42)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(22, 0); ctx.lineTo(38, 92); ctx.lineTo(29, 175); ctx.lineTo(44, 256);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 46);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Procedural Corrugated Steel MRO Hangar Cladding Texture (256x256) with Clerestory Window Band!
+ */
+function createHangarCladdingTexture() {
+  if (typeof document === 'undefined') return null;
+  const s = 256;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d');
+
+  ctx.fillStyle = '#d9e1eb';
+  ctx.fillRect(0, 0, s, s);
+
+  // Vertical standing-seam ribbed steel ribs
+  for (let x = 0; x < s; x += 8) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.fillRect(x, 0, 2, s);
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.14)';
+    ctx.fillRect(x + 4, 0, 2, s);
+  }
+
+  // Horizontal structural girt band & lower reinforced concrete plinth
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(0, 206, s, 50);
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(0, 202, s, 5);
+
+  // Upper translucent industrial clerestory ribbon windows
+  ctx.fillStyle = '#1e3a5f';
+  ctx.fillRect(0, 34, s, 32);
+  ctx.fillStyle = '#60a5fa';
+  for (let x = 6; x < s; x += 24) {
+    ctx.fillRect(x, 38, 18, 24);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(3, 1);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Procedural ARFF Airport Crash/Fire Rescue Station Facade (3 Apparatus Bays!)
+ */
+function createFirehouseFacadeTexture() {
+  if (typeof document === 'undefined') return null;
+  const w = 512;
+  const h = 256;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+
+  // Light architectural concrete walls + bold red ARFF stripe fascia
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#b91c1c';
+  ctx.fillRect(0, 0, w, 46);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(0, 46, w, 7);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 22px "Inter", "Arial", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('ARFF · FIRE & RESCUE STATION 1', w / 2, 24);
+
+  // 3 Roll-up apparatus bay doors with glass vision panels
+  for (let i = 0; i < 3; i++) {
+    const bx = 34 + i * 158;
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(bx - 5, 76, 134, 180);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(bx, 82, 124, 174);
+    // Horizontal sectional roll-up slats
+    for (let sy = 98; sy < 252; sy += 22) {
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(bx + 2, sy, 120, 18);
+    }
+    // Glazed door vision row
+    ctx.fillStyle = '#93c5fd';
+    for (let wx = 0; wx < 4; wx++) {
+      ctx.fillRect(bx + 8 + wx * 29, 122, 22, 14);
+    }
+    // Bay header badge
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(bx + 30, 58, 64, 18);
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 13px "Inter", "Arial", sans-serif';
+    ctx.fillText(`BAY ${i + 1}`, bx + 62, 67);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Procedural ICAO Red Surface-Painted Mandatory Runway Hold-Short Box ("36R-18L" / "36-18")
+ */
+function createSurfaceHoldBoxTexture(label) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(6, 6, 244, 116);
+  ctx.fillStyle = '#b91c1c';
+  ctx.fillRect(15, 15, 226, 98);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = label.length > 5 ? '900 44px "Inter", "Arial", sans-serif' : '900 56px "Inter", "Arial", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 128, 66);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Procedural High-Visibility Checkered Airport Ops ("FOLLOW ME") Texture
+ */
+function createCheckeredOpsTexture() {
+  if (typeof document === 'undefined') return null;
+  const s = 128;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d');
+  const cell = 32;
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 4; x++) {
+      ctx.fillStyle = (x + y) % 2 === 0 ? '#facc15' : '#111827';
+      ctx.fillRect(x * cell, y * cell, cell, cell);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Architectural MRO Aircraft Maintenance Hangar 3D Builder:
+ * Ribbed steel cladding, curved vaulted roof with red obstruction beacons, segmented bi-fold hangar doors,
+ * overhead guide beam, apron bay floodlights, and 2-story glazed engineering annex wing!
+ */
+function createHangar3D(width, height, depth, accentHex, sharedMats) {
   const g = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5, metalness: 0.28 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.36, metalness: 0.45 });
+  const wallMat = sharedMats?.hangarWallMat || new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5, metalness: 0.28 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.34, metalness: 0.48 });
   const bayMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
+  const doorPanelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.52, metalness: 0.45 });
+  const steelTrimMat = sharedMats?.jetwayLegMat || new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.72 });
 
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(width, height * 0.65, depth), wallMat);
-  walls.position.y = height * 0.325; walls.castShadow = true; walls.receiveShadow = true; g.add(walls);
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(width, height * 0.66, depth), wallMat);
+  walls.position.y = height * 0.33;
+  walls.castShadow = true;
+  walls.receiveShadow = true;
+  g.add(walls);
 
-  const archGeo = new THREE.CylinderGeometry(width * 0.52, width * 0.52, depth + 2, 18, 1, false, 0, Math.PI);
-  archGeo.rotateZ(Math.PI / 2); archGeo.rotateY(Math.PI / 2);
+  // Curved vaulted aerospace roof + overhanging eaves
+  const archGeo = new THREE.CylinderGeometry(width * 0.53, width * 0.53, depth + 3.2, 18, 1, false, 0, Math.PI);
+  archGeo.rotateZ(Math.PI / 2);
+  archGeo.rotateY(Math.PI / 2);
   const roof = new THREE.Mesh(archGeo, roofMat);
-  roof.scale.set(1, 0.42, 1); roof.position.y = height * 0.62; roof.castShadow = true; g.add(roof);
+  roof.scale.set(1, 0.42, 1);
+  roof.position.y = height * 0.63;
+  roof.castShadow = true;
+  g.add(roof);
 
-  const door = new THREE.Mesh(new THREE.BoxGeometry(1.2, height * 0.56, depth * 0.72), bayMat);
-  door.position.set(-width / 2 - 0.2, height * 0.28, 0); g.add(door);
+  // Segmented sliding steel hangar doors facing west apron (-X) + overhead structural guide rail
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.4, height * 0.58, depth * 0.76), bayMat);
+  doorFrame.position.set(-width / 2 - 0.15, height * 0.29, 0);
+  g.add(doorFrame);
 
-  const bayLight = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, depth * 0.68), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-  bayLight.position.set(-width / 2 - 0.3, height * 0.54, 0); g.add(bayLight);
+  const railBeam = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.3, depth * 0.84), steelTrimMat);
+  railBeam.position.set(-width / 2 - 0.5, height * 0.60, 0);
+  g.add(railBeam);
+
+  // 4 sliding corrugated door leaves (slightly parted in center revealing warm illuminated MRO bay interior!)
+  const leafSpan = (depth * 0.72) / 4;
+  [-1.55, -0.58, 0.58, 1.55].forEach((mult, idx) => {
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.65, height * 0.54, leafSpan * 0.90), doorPanelMat);
+    leaf.position.set(-width / 2 - 0.55 - (idx % 2) * 0.28, height * 0.27, mult * leafSpan);
+    leaf.castShadow = true;
+    g.add(leaf);
+  });
+
+  // Glowing overhead apron floodlight fixtures along hangar fascia
+  const floodMat = sharedMats?.floodLampMat || new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  for (let lz = -depth * 0.34; lz <= depth * 0.34; lz += depth * 0.22) {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 2.8), floodMat);
+    lamp.position.set(-width / 2 - 1.0, height * 0.61, lz);
+    g.add(lamp);
+  }
+
+  // Attached 2-story MRO Engineering Office Annex on south/east side
+  const annex = new THREE.Mesh(new THREE.BoxGeometry(width * 0.34, height * 0.38, depth * 0.55), sharedMats?.termGlassMat || wallMat);
+  annex.position.set(width * 0.52, height * 0.19, depth * 0.12);
+  annex.castShadow = true;
+  annex.receiveShadow = true;
+  g.add(annex);
+  const annexRoof = new THREE.Mesh(new THREE.BoxGeometry(width * 0.38, 0.8, depth * 0.59), steelTrimMat);
+  annexRoof.position.set(width * 0.52, height * 0.39, depth * 0.12);
+  g.add(annexRoof);
+
+  // Red roof corner obstruction lights
+  if (sharedMats?.redEndMat) {
+    [[-width * 0.48, -depth * 0.48], [-width * 0.48, depth * 0.48], [width * 0.48, -depth * 0.48], [width * 0.48, depth * 0.48]].forEach(([rx, rz]) => {
+      const ob = new THREE.Mesh(sharedMats.taxiBulbGeo, sharedMats.redEndMat);
+      ob.position.set(rx, height * 0.68, rz);
+      g.add(ob);
+    });
+  }
+
   return g;
 }
 
 /**
  * Procedural 512x256 Architectural Glass Concourse Curtain-Wall Texture (Albedo + Emissive)
- * Renders multi-level illuminated airport terminal windows, aluminum mullions & gate numbers!
+ * Renders multi-level illuminated airport terminal windows, aluminum mullions & Gates A1/A2/A3!
  */
 function createTerminalFacadeTextures() {
   if (typeof document === 'undefined') return { map: null, emissiveMap: null };
@@ -195,7 +505,7 @@ function createTerminalFacadeTextures() {
   const eCtx = cEm.getContext('2d');
 
   // Architectural dark tinted blue-slate glass base + dark unlit spandrels
-  ctx.fillStyle = '#10253a';
+  ctx.fillStyle = '#0d2136';
   ctx.fillRect(0, 0, w, h);
   eCtx.fillStyle = '#000000';
   eCtx.fillRect(0, 0, w, h);
@@ -210,10 +520,15 @@ function createTerminalFacadeTextures() {
       const x = col * 32;
       const lit = ((col * 7 + bIdx * 5) % 4) !== 0;
       const g = ctx.createLinearGradient(x, b.y, x, b.y + b.bh);
-      g.addColorStop(0, lit ? '#1e4b73' : '#0c1f33');
-      g.addColorStop(1, lit ? '#2b5e85' : '#0f2740');
+      g.addColorStop(0, lit ? '#1e4b73' : '#0b1e30');
+      g.addColorStop(0.55, lit ? '#2d638c' : '#0f2740');
+      g.addColorStop(1, lit ? '#173854' : '#0a1929');
       ctx.fillStyle = g;
       ctx.fillRect(x + 3, b.y, 26, b.bh);
+
+      // Subtle architectural interior ceiling ribs & glass sky reflection streak
+      ctx.fillStyle = 'rgba(226, 240, 255, 0.14)';
+      ctx.fillRect(x + 5, b.y + 4, 22, 10);
 
       if (lit) {
         const eg = eCtx.createLinearGradient(x, b.y, x, b.y + b.bh);
@@ -236,17 +551,17 @@ function createTerminalFacadeTextures() {
   }
 
   // Illuminated Gate Headers on mid spandrel
-  const gates = ['A1', 'A2', 'A3', 'A4'];
-  ctx.font = 'bold 14px "Inter", "Arial", sans-serif';
+  const gates = ['GATE A1', 'GATE A2', 'GATE A3'];
+  ctx.font = 'bold 13px "Inter", "Arial", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  eCtx.font = 'bold 14px "Inter", "Arial", sans-serif';
+  eCtx.font = 'bold 13px "Inter", "Arial", sans-serif';
   eCtx.textAlign = 'center';
   eCtx.textBaseline = 'middle';
   gates.forEach((label, idx) => {
-    const gx = 64 + idx * 128;
+    const gx = 92 + idx * 164;
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(gx - 22, 123, 44, 16);
+    ctx.fillRect(gx - 38, 122, 76, 18);
     ctx.fillStyle = '#facc15';
     ctx.fillText(label, gx, 131);
     eCtx.fillStyle = '#fde047';
@@ -263,21 +578,37 @@ function createTerminalFacadeTextures() {
 }
 
 /**
- * Procedural ICAO Taxiway & Mandatory Runway Hold-Short Illuminated Sign Texture
+ * Procedural ICAO Taxiway Location, Direction & Mandatory Runway Hold-Short Illuminated Sign Texture
  */
-function createTaxiSignTexture(label, isMandatoryHold = false) {
+function createTaxiSignTexture(label, variant = 'direction') {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 96;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = isMandatoryHold ? '#b91c1c' : '#facc15';
-  ctx.fillRect(0, 0, 256, 96);
-  ctx.strokeStyle = isMandatoryHold ? '#ffffff' : '#0f172a';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(5, 5, 246, 86);
-  ctx.fillStyle = isMandatoryHold ? '#ffffff' : '#0f172a';
-  ctx.font = '800 50px "Inter", "Arial", sans-serif';
+  if (variant === 'hold') {
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(0, 0, 256, 96);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(5, 5, 246, 86);
+    ctx.fillStyle = '#ffffff';
+  } else if (variant === 'location') {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, 256, 96);
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(5, 5, 246, 86);
+    ctx.fillStyle = '#facc15';
+  } else {
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, 0, 256, 96);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(5, 5, 246, 86);
+    ctx.fillStyle = '#0f172a';
+  }
+  ctx.font = label.length > 8 ? '800 36px "Inter", "Arial", sans-serif' : '800 48px "Inter", "Arial", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, 128, 51);
@@ -310,27 +641,201 @@ function createDistanceSignTexture(digit) {
   return tex;
 }
 
+/**
+ * Architectural International Airport Terminal Concourse + Articulated Glass Jetways + VDGS Units!
+ */
+function createTerminal3D(ap, sharedMats) {
+  const g = new THREE.Group();
+  const accentMat = new THREE.MeshStandardMaterial({ color: ap.accent, roughness: 0.34, metalness: 0.45 });
+
+  // Main 2-story glazed departure concourse (centered at local (0, 0, 0), spanning z = -56..+56)
+  const body = new THREE.Mesh(new THREE.BoxGeometry(34, 14.5, 112), sharedMats.termGlassMat);
+  body.position.y = 7.25;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+
+  // Swept cantilevered aerospace wing-profile roof canopy with bright soffit overhang
+  const mainRoof = new THREE.Mesh(new THREE.BoxGeometry(44, 1.8, 120), sharedMats.termRoofMat);
+  mainRoof.position.set(-1.5, 15.2, 0);
+  mainRoof.castShadow = true;
+  g.add(mainRoof);
+
+  // Curved aerodynamic roof crest + linear skylight spine
+  const roofCrest = new THREE.Mesh(new THREE.CylinderGeometry(10.5, 10.5, 116, 12, 1, false, 0, Math.PI), sharedMats.termRoofMat);
+  roofCrest.rotation.z = Math.PI / 2;
+  roofCrest.rotation.y = Math.PI / 2;
+  roofCrest.scale.set(1.0, 0.24, 1.0);
+  roofCrest.position.set(-1, 16.0, 0);
+  g.add(roofCrest);
+
+  // Accent airline architectural fascia band along roof lip
+  const fascia = new THREE.Mesh(new THREE.BoxGeometry(44.4, 0.75, 120.4), accentMat);
+  fascia.position.set(-1.5, 14.4, 0);
+  g.add(fascia);
+
+  // Exterior structural V-columns supporting cantilevered airside roof overhang
+  for (let cz = -48; cz <= 48; cz += 24) {
+    const colL = new THREE.Mesh(sharedMats.termColGeo, sharedMats.jetwayLegMat);
+    colL.position.set(-20.2, 7.2, cz - 1.4);
+    colL.rotation.x = 0.16;
+    const colR = new THREE.Mesh(sharedMats.termColGeo, sharedMats.jetwayLegMat);
+    colR.position.set(-20.2, 7.2, cz + 1.4);
+    colR.rotation.x = -0.16;
+    g.add(colL, colR);
+  }
+
+  // Rooftop mechanical HVAC penthouse enclosures & chillers
+  [-32, 24].forEach((hz) => {
+    const hvac = new THREE.Mesh(new THREE.BoxGeometry(10, 3.0, 14), sharedMats.poleMat);
+    hvac.position.set(6, 17.5, hz);
+    hvac.castShadow = true;
+    g.add(hvac);
+  });
+
+  // Landside departures curb drop-off canopy on east (+X) side of terminal
+  const landCanopy = new THREE.Mesh(new THREE.BoxGeometry(14, 0.7, 76), sharedMats.termRoofMat);
+  landCanopy.position.set(23.5, 5.8, 0);
+  landCanopy.castShadow = true;
+  g.add(landCanopy);
+  [-32, 0, 32].forEach((lz) => {
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.42, 5.8, 8), sharedMats.jetwayLegMat);
+    pillar.position.set(29.2, 2.9, lz);
+    g.add(pillar);
+  });
+
+  // 3 Detailed Articulated Glass Passenger Boarding Bridges (Gates A1=-22, A2=+22, A3=+66 relative to term center -25 => lz = -47, -3, +41!)
+  // Terminal sits at lx = 155, west facade at lx = 138; jetways extend west to lx = 114 cleanly aligned with Gate A1/A2/A3!
+  [-22, 22, 66].forEach((jz) => {
+    const jw = new THREE.Group();
+    jw.position.set(-17, 0, jz);
+
+    // Circular glazed terminal rotunda hub
+    const rotunda = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 5.4, 12), sharedMats.jetwayMat);
+    rotunda.position.set(-1.5, 6.2, 0);
+    const rotPier = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 3.8, 10), sharedMats.jetwayLegMat);
+    rotPier.position.set(-1.5, 1.9, 0);
+    jw.add(rotunda, rotPier);
+
+    // Two-stage telescoping glazed boarding tunnel
+    const seg1 = new THREE.Mesh(new THREE.BoxGeometry(12.5, 3.4, 3.4), sharedMats.jetwayMat);
+    seg1.position.set(-8.8, 6.0, 0);
+    seg1.castShadow = true;
+    const seg1Glass = new THREE.Mesh(new THREE.BoxGeometry(11.6, 1.4, 3.55), sharedMats.gseGlassMat);
+    seg1Glass.position.set(-8.8, 6.3, 0);
+
+    const seg2 = new THREE.Mesh(new THREE.BoxGeometry(10.5, 3.0, 3.0), sharedMats.jetwayMat);
+    seg2.position.set(-18.6, 5.6, 0);
+    seg2.castShadow = true;
+    const seg2Glass = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.25, 3.15), sharedMats.gseGlassMat);
+    seg2Glass.position.set(-18.6, 5.85, 0);
+
+    // Rubber accordion aircraft-mating bellows canopy + operator cab
+    const bellows = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.2, 3.4), sharedMats.tireMat);
+    bellows.position.set(-24.6, 5.5, 0);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.4, 3.6), sharedMats.jetwayMat);
+    cab.position.set(-22.8, 5.6, 0);
+
+    // Dual-column hydraulic drive bogie with safety yellow bumper & rubber wheels
+    const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 4.9, 8), sharedMats.jetwayLegMat);
+    legL.position.set(-20.4, 2.8, -1.2);
+    const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 4.9, 8), sharedMats.jetwayLegMat);
+    legR.position.set(-20.4, 2.8, 1.2);
+    const bogieBar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.85, 3.6), sharedMats.gseYellowMat);
+    bogieBar.position.set(-20.4, 0.72, 0);
+    const w1 = new THREE.Mesh(sharedMats.gseWheelGeo, sharedMats.tireMat);
+    w1.position.set(-20.4, 0.55, -1.65);
+    const w2 = new THREE.Mesh(sharedMats.gseWheelGeo, sharedMats.tireMat);
+    w2.position.set(-20.4, 0.55, 1.65);
+
+    // Service stairs descending from rotunda to ramp
+    const stairs = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.55, 1.4), sharedMats.jetwayLegMat);
+    stairs.position.set(-5.8, 2.8, 2.7);
+    stairs.rotation.z = 0.62;
+
+    // Illuminated Electronic Safedock VDGS (Visual Docking Guidance System) board on terminal wall!
+    const vdgsBox = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.0, 2.6), sharedMats.papiHousingMat);
+    vdgsBox.position.set(-0.6, 8.8, -4.6);
+    const vdgsLed = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.2, 2.0), sharedMats.greenThreshMat);
+    vdgsLed.position.set(-0.65, 8.8, -4.6);
+
+    jw.add(seg1, seg1Glass, seg2, seg2Glass, bellows, cab, legL, legR, bogieBar, w1, w2, stairs, vdgsBox, vdgsLed);
+    g.add(jw);
+  });
+
+  return g;
+}
+
+/**
+ * Upgraded Architectural ATC Control Tower with TRACON Operations Base, Catwalk Gallery,
+ * Slanted Panoramic Cab, Interior Consoles, Rotating Aerodrome Beacon & ASR Surveillance Radar!
+ */
 function createControlTower3D(towerColorHex, accentHex, sharedMats) {
   const g = new THREE.Group();
   const concreteMat = new THREE.MeshStandardMaterial({ color: towerColorHex, roughness: 0.58, metalness: 0.12 });
   const accentMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.3, metalness: 0.45 });
 
-  const base = new THREE.Mesh(new THREE.BoxGeometry(20, 8, 20), concreteMat);
-  base.position.y = 4; base.castShadow = true; base.receiveShadow = true; g.add(base);
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 6.2, 34, 8), concreteMat);
-  shaft.position.y = 24; shaft.castShadow = true; g.add(shaft);
-  const deck = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 6.5, 3.2, 8), accentMat);
-  deck.position.y = 41.5; deck.castShadow = true; g.add(deck);
-  const cab = new THREE.Mesh(new THREE.CylinderGeometry(10.8, 9.0, 6.5, 8), sharedMats.towerGlassMat);
-  cab.position.y = 46.2; g.add(cab);
-  const roof = new THREE.Mesh(new THREE.CylinderGeometry(11.6, 11.2, 1.8, 8), concreteMat);
-  roof.position.y = 50.2; roof.castShadow = true; g.add(roof);
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 8, 8), concreteMat);
-  mast.position.y = 54.5; g.add(mast);
+  // 2-story TRACON / Airport Ops Base Building with glazed windows & rooftop HVAC
+  const base = new THREE.Mesh(new THREE.BoxGeometry(24, 9.2, 24), concreteMat);
+  base.position.y = 4.6;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  g.add(base);
+  const baseWin = new THREE.Mesh(new THREE.BoxGeometry(24.3, 3.2, 20.5), sharedMats.towerGlassMat);
+  baseWin.position.y = 6.2;
+  g.add(baseWin);
+  const baseTrim = new THREE.Mesh(new THREE.BoxGeometry(25.2, 0.85, 25.2), accentMat);
+  baseTrim.position.y = 9.4;
+  g.add(baseTrim);
+
+  // Tapered fluted tower shaft + external elevator core spine
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 6.4, 32.5, 8), concreteMat);
+  shaft.position.y = 25.2;
+  shaft.castShadow = true;
+  g.add(shaft);
+  const liftCore = new THREE.Mesh(new THREE.BoxGeometry(3.2, 33, 3.6), sharedMats.jetwayLegMat);
+  liftCore.position.set(4.8, 25.2, 0);
+  liftCore.castShadow = true;
+  g.add(liftCore);
+
+  // Sub-cab equipment deck + cantilevered exterior observation catwalk balcony & railing
+  const deck = new THREE.Mesh(new THREE.CylinderGeometry(9.8, 6.6, 3.4, 8), accentMat);
+  deck.position.y = 41.6;
+  deck.castShadow = true;
+  g.add(deck);
+  const catwalk = new THREE.Mesh(new THREE.CylinderGeometry(11.4, 11.2, 0.65, 8), concreteMat);
+  catwalk.position.y = 43.4;
+  g.add(catwalk);
+  const railing = new THREE.Mesh(new THREE.CylinderGeometry(11.3, 11.3, 1.15, 8, 1, true), sharedMats.jetwayLegMat);
+  railing.position.y = 44.2;
+  g.add(railing);
+
+  // Slanted outward-angled panoramic ATC glass cab + visible glowing radar controller consoles inside
+  const cab = new THREE.Mesh(new THREE.CylinderGeometry(11.0, 9.1, 6.4, 8), sharedMats.towerGlassMat);
+  cab.position.y = 46.6;
+  g.add(cab);
+  const consoleRing = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.6, 1.6, 8), sharedMats.papiHousingMat);
+  consoleRing.position.y = 44.8;
+  g.add(consoleRing);
+
+  // Overhanging aerodynamic sunshade roof + twin VHF communication masts + red obstruction lights
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 11.4, 1.8, 8), concreteMat);
+  roof.position.y = 50.6;
+  roof.castShadow = true;
+  g.add(roof);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 8.2, 8), concreteMat);
+  mast.position.y = 55.0;
+  g.add(mast);
+  const vhfMast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 6.8, 6), sharedMats.poleMat);
+  vhfMast.position.set(-5.2, 54.6, 3.6);
+  g.add(vhfMast);
+  const obLight = new THREE.Mesh(sharedMats.taxiBulbGeo, sharedMats.redEndMat);
+  obLight.position.set(-5.2, 58.2, 3.6);
+  g.add(obLight);
 
   // Rotating Green-White Aerodrome Beacon
   const beaconGroup = new THREE.Group();
-  beaconGroup.position.y = 58.6;
+  beaconGroup.position.y = 59.2;
   const housing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.2, 1.2), accentMat);
   const bulbW = new THREE.Mesh(sharedMats.beaconBulbGeo, sharedMats.edgeWhiteMat);
   bulbW.position.x = 1.4;
@@ -339,14 +844,14 @@ function createControlTower3D(towerColorHex, accentHex, sharedMats) {
   beaconGroup.add(housing, bulbW, bulbG);
   g.add(beaconGroup);
 
-  // Rotating Airport Surveillance Radar (ASR) Antenna Dish on Tower Roof Deck!
+  // Rotating Airport Surveillance Radar (ASR) Antenna Dish on Tower Roof Deck
   const radarPed = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 3.2, 8), sharedMats.poleMat);
-  radarPed.position.set(5.4, 52.6, 0);
+  radarPed.position.set(5.6, 52.9, 0);
   g.add(radarPed);
   const radarGroup = new THREE.Group();
-  radarGroup.position.set(5.4, 54.5, 0);
+  radarGroup.position.set(5.6, 54.8, 0);
   const dish = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.8, 2.8, 1.8, 10, 1, true, -0.75, 1.5),
+    new THREE.CylinderGeometry(2.9, 2.9, 1.85, 10, 1, true, -0.75, 1.5),
     sharedMats.radarDishMat
   );
   dish.rotation.z = Math.PI / 2;
@@ -360,7 +865,386 @@ function createControlTower3D(towerColorHex, accentHex, sharedMats) {
   return { group: g, beaconGroup, radarGroup };
 }
 
-function createAirportLandmark(ap) {
+/**
+ * Dedicated ARFF Airport Fire & Rescue Station (3 Apparatus Bays + Hose/Watch Tower!)
+ */
+function createFireStation3D(sharedMats) {
+  const g = new THREE.Group();
+  const sideMat = sharedMats.termRoofMat;
+  const boxMats = [sideMat, sharedMats.firehouseMat, sideMat, sideMat, sideMat, sideMat];
+  const main = new THREE.Mesh(new THREE.BoxGeometry(20, 9.5, 34), boxMats);
+  main.position.y = 4.75;
+  main.castShadow = true;
+  main.receiveShadow = true;
+  g.add(main);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(22.4, 1.1, 36.4), sharedMats.gseRedMat);
+  roof.position.y = 9.9;
+  roof.castShadow = true;
+  g.add(roof);
+
+  // Corner watch/hose tower with emergency red beacon
+  const watch = new THREE.Mesh(new THREE.BoxGeometry(6.2, 16.5, 6.2), sharedMats.gseWhiteMat);
+  watch.position.set(5.5, 8.25, -12.5);
+  watch.castShadow = true;
+  const watchGlass = new THREE.Mesh(new THREE.BoxGeometry(6.5, 2.8, 6.5), sharedMats.towerGlassMat);
+  watchGlass.position.set(5.5, 14.2, -12.5);
+  const watchBeacon = new THREE.Mesh(sharedMats.taxiBulbGeo, sharedMats.redEndMat);
+  watchBeacon.position.set(5.5, 17.2, -12.5);
+  g.add(watch, watchGlass, watchBeacon);
+  return g;
+}
+
+/**
+ * Dedicated Aviation Jet-A1 Fuel Farm (3 Horizontal Pressurized Tanks in Concrete Berm!)
+ */
+function createFuelFarm3D(sharedMats) {
+  const g = new THREE.Group();
+  // Concrete spill containment berm slab + perimeter curb wall
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(26, 0.7, 36), sharedMats.poleMat);
+  pad.position.y = 0.35;
+  pad.receiveShadow = true;
+  g.add(pad);
+
+  const bermWalls = [
+    [26, 1.3, 0.8, 0, 1.0, -17.6],
+    [26, 1.3, 0.8, 0, 1.0,  17.6],
+    [0.8, 1.3, 36, -12.6, 1.0, 0],
+    [0.8, 1.3, 36,  12.6, 1.0, 0]
+  ];
+  bermWalls.forEach(([w, h, d, x, y, z]) => {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), sharedMats.termRoofMat);
+    wall.position.set(x, y, z);
+    g.add(wall);
+  });
+
+  // 3 Pressurized horizontal white Jet-A1 storage tanks on concrete saddles + red hazard bands
+  [-10, 0, 10].forEach((tz) => {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 16.5, 14), sharedMats.gseWhiteMat);
+    tank.rotation.z = Math.PI / 2;
+    tank.position.set(0, 4.1, tz);
+    tank.castShadow = true;
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(2.66, 2.66, 1.6, 14), sharedMats.gseRedMat);
+    stripe.rotation.z = Math.PI / 2;
+    stripe.position.set(-4.2, 4.1, tz);
+    const saddleA = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.6, 4.2), sharedMats.jetwayLegMat);
+    saddleA.position.set(-5.2, 1.7, tz);
+    const saddleB = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.6, 4.2), sharedMats.jetwayLegMat);
+    saddleB.position.set(5.2, 1.7, tz);
+    g.add(tank, stripe, saddleA, saddleB);
+  });
+
+  // Piping manifold & pump shed
+  const pumpHouse = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.4, 8.0), sharedMats.gseYellowMat);
+  pumpHouse.position.set(-9.2, 2.1, 0);
+  g.add(pumpHouse);
+  return g;
+}
+
+/**
+ * Helper to mount wheels cleanly on any GSE vehicle
+ */
+function addGseAxles(group, xHalf, zCoords, yCenter, wheelGeo, tireMat, rimMat) {
+  zCoords.forEach((z) => {
+    [-xHalf, xHalf].forEach((x) => {
+      const tire = new THREE.Mesh(wheelGeo, tireMat);
+      tire.position.set(x, yCenter, z);
+      group.add(tire);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.44, 8), rimMat);
+      rim.rotation.z = Math.PI / 2;
+      rim.position.set(x, yCenter, z);
+      group.add(rim);
+    });
+  });
+}
+
+/**
+ * Detailed Heavy Jet-A1 Aviation Fuel Bowzer Tanker Truck
+ */
+function createFuelTruck3D(sharedMats) {
+  const g = new THREE.Group();
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.65, 10.6), sharedMats.papiHousingMat);
+  chassis.position.set(0, 0.95, 0.4);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.95, 2.4, 2.9), sharedMats.gseYellowMat);
+  cab.position.set(0, 2.25, -3.55);
+  cab.castShadow = true;
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.65, 1.05, 0.25), sharedMats.gseGlassMat);
+  windshield.position.set(0, 2.55, -4.96);
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.55, 0.4), sharedMats.jetwayLegMat);
+  bumper.position.set(0, 0.95, -5.05);
+  const beacon = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.28, 0.35), sharedMats.amberBeaconMat);
+  beacon.position.set(0, 3.6, -3.5);
+
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.42, 7.1, 14), sharedMats.gseWhiteMat);
+  tank.rotation.x = Math.PI / 2;
+  tank.scale.set(1.06, 1.0, 0.88);
+  tank.position.set(0, 2.45, 1.85);
+  tank.castShadow = true;
+  const redBand = new THREE.Mesh(new THREE.CylinderGeometry(1.46, 1.46, 1.15, 14), sharedMats.gseRedMat);
+  redBand.rotation.x = Math.PI / 2;
+  redBand.scale.set(1.06, 1.0, 0.88);
+  redBand.position.set(0, 2.45, 0.4);
+  const pumpBox = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.45, 1.25), sharedMats.gseYellowMat);
+  pumpBox.position.set(0, 1.85, 5.25);
+
+  addGseAxles(g, 1.48, [-3.4, 1.8, 3.5], 0.56, sharedMats.gseWheelGeo, sharedMats.tireMat, sharedMats.gseWhiteMat);
+  g.add(chassis, cab, windshield, bumper, beacon, tank, redBand, pumpBox);
+  return g;
+}
+
+/**
+ * Detailed 8x8 ARFF Airport Crash Tender (Oshkosh Striker-Style Fire Rescue Truck!)
+ */
+function createFireTruck3D(sharedMats) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(3.3, 2.6, 8.2), sharedMats.arffLimeMat);
+  body.position.set(0, 2.2, 1.1);
+  body.castShadow = true;
+  const redStripe = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.72, 8.26), sharedMats.gseRedMat);
+  redStripe.position.set(0, 1.95, 1.1);
+
+  // Signature forward panoramic angled ARFF cab
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(3.25, 2.45, 3.1), sharedMats.arffLimeMat);
+  cab.position.set(0, 2.15, -4.25);
+  cab.castShadow = true;
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(3.05, 1.25, 1.8), sharedMats.gseGlassMat);
+  glass.position.set(0, 2.55, -4.98);
+  const strobeBar = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.36, 0.48), sharedMats.redEndMat);
+  strobeBar.position.set(0, 3.56, -4.1);
+
+  // Articulated Roof Water/Foam Turret Boom
+  const boomBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 0.75, 10), sharedMats.papiHousingMat);
+  boomBase.position.set(0, 3.85, -1.2);
+  const boomArm = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 4.4), sharedMats.gseRedMat);
+  boomArm.position.set(0, 4.35, -3.2);
+  boomArm.rotation.x = 0.14;
+  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 0.9, 8), sharedMats.poleMat);
+  nozzle.rotation.x = Math.PI / 2;
+  nozzle.position.set(0, 4.65, -5.5);
+
+  // 4 Heavy-Duty Off-Road Axles (8x8!)
+  addGseAxles(g, 1.68, [-4.1, -2.0, 1.7, 3.7], 0.68, sharedMats.arffWheelGeo, sharedMats.tireMat, sharedMats.gseWhiteMat);
+  g.add(body, redStripe, cab, glass, strobeBar, boomBase, boomArm, nozzle);
+  return g;
+}
+
+/**
+ * Low-Profile Wide-Body Towbarless Aircraft Pushback Tug
+ */
+function createPushbackTug3D(sharedMats) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.92, 6.2), sharedMats.gseYellowMat);
+  base.position.set(0, 0.92, 0);
+  base.castShadow = true;
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.95, 2.2), sharedMats.papiHousingMat);
+  cab.position.set(0, 1.72, -1.65);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.72, 1.85), sharedMats.gseGlassMat);
+  glass.position.set(0, 1.78, -1.78);
+  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.3, 8), sharedMats.amberBeaconMat);
+  beacon.position.set(0, 2.34, -1.65);
+
+  // Rear U-shaped nosewheel lift cradle arms
+  [-1.25, 1.25].forEach((cx) => {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.72, 2.2), sharedMats.jetwayLegMat);
+    arm.position.set(cx, 0.85, 2.35);
+    g.add(arm);
+  });
+
+  addGseAxles(g, 1.58, [-1.95, 1.85], 0.52, sharedMats.gseWheelGeo, sharedMats.tireMat, sharedMats.gseWhiteMat);
+  g.add(base, cab, glass, beacon);
+  return g;
+}
+
+/**
+ * Mobile Passenger Boarding Air-Stairs Truck
+ */
+function createAirStairs3D(sharedMats) {
+  const g = new THREE.Group();
+  const truckBed = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.55, 7.6), sharedMats.gseWhiteMat);
+  truckBed.position.set(0, 0.92, 0);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.65, 2.2), sharedMats.gseWhiteMat);
+  cab.position.set(0, 1.85, 2.6);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.82, 0.2), sharedMats.gseGlassMat);
+  glass.position.set(0, 2.08, 3.68);
+
+  // Angled covered passenger boarding stair ramp + upper platform + side handrails
+  const ramp = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.45, 6.8), sharedMats.jetwayLegMat);
+  ramp.position.set(0, 2.65, -0.45);
+  ramp.rotation.x = 0.52;
+  ramp.castShadow = true;
+  [-0.95, 0.95].forEach((rx) => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 6.8), sharedMats.gseYellowMat);
+    rail.position.set(rx, 3.35, -0.45);
+    rail.rotation.x = 0.52;
+    g.add(rail);
+  });
+  const topDeck = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.32, 2.0), sharedMats.jetwayMat);
+  topDeck.position.set(0, 4.35, -3.55);
+
+  addGseAxles(g, 1.32, [-2.4, 2.3], 0.48, sharedMats.gseWheelGeo, sharedMats.tireMat, sharedMats.gseWhiteMat);
+  g.add(truckBed, cab, glass, ramp, topDeck);
+  return g;
+}
+
+/**
+ * Baggage Tow Tractor + Linked 3-Cart Covered Luggage Train
+ */
+function createBaggageTrain3D(sharedMats) {
+  const g = new THREE.Group();
+  // Tow tractor
+  const tractor = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.15, 3.1), sharedMats.gseYellowMat);
+  tractor.position.set(0, 0.88, -6.2);
+  tractor.castShadow = true;
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.95, 1.65), sharedMats.gseGlassMat);
+  canopy.position.set(0, 1.85, -6.1);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.14, 1.85), sharedMats.gseWhiteMat);
+  roof.position.set(0, 2.35, -6.1);
+  g.add(tractor, canopy, roof);
+
+  // 3 linked covered baggage dollies
+  [-1.9, 2.3, 6.5].forEach((cz) => {
+    const hitch = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 1.25), sharedMats.papiHousingMat);
+    hitch.position.set(0, 0.55, cz - 2.15);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.34, 3.1), sharedMats.jetwayLegMat);
+    bed.position.set(0, 0.58, cz);
+    const cargo = new THREE.Mesh(new THREE.BoxGeometry(1.78, 1.45, 2.85), sharedMats.gseWhiteMat);
+    cargo.position.set(0, 1.45, cz);
+    cargo.castShadow = true;
+    const curtain = new THREE.Mesh(new THREE.BoxGeometry(1.82, 1.12, 2.45), sharedMats.gseCurtainMat);
+    curtain.position.set(0, 1.42, cz);
+    g.add(hitch, bed, cargo, curtain);
+  });
+  return g;
+}
+
+/**
+ * High-Visibility Airport Ops "FOLLOW ME" SUV with Roof LED Matrix Sign
+ */
+function createFollowMeVehicle3D(sharedMats) {
+  const g = new THREE.Group();
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.85, 4.7), sharedMats.followMeMat);
+  lower.position.set(0, 0.82, 0);
+  lower.castShadow = true;
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.82, 2.55), sharedMats.gseGlassMat);
+  cabin.position.set(0, 1.58, 0.2);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.16, 2.45), sharedMats.followMeMat);
+  roof.position.set(0, 2.02, 0.2);
+  const ledSign = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.42, 0.24), sharedMats.amberBeaconMat);
+  ledSign.position.set(0, 2.32, 0.25);
+
+  addGseAxles(g, 1.05, [-1.45, 1.45], 0.42, sharedMats.smallWheelGeo, sharedMats.tireMat, sharedMats.gseWhiteMat);
+  g.add(lower, cabin, roof, ledSign);
+  return g;
+}
+
+/**
+ * Compact Wheeled Ground Power Unit (GPU) + Belt Loader parked at Gate Aprons
+ */
+function createGpuAndLoader3D(sharedMats) {
+  const g = new THREE.Group();
+  // Wheeled GPU Generator
+  const gpuBody = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.25, 2.7), sharedMats.gseYellowMat);
+  gpuBody.position.set(0, 0.92, 0);
+  gpuBody.castShadow = true;
+  const gpuTop = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.25, 2.55), sharedMats.jetwayLegMat);
+  gpuTop.position.set(0, 1.62, 0);
+
+  // Inclined Baggage Belt Loader parked right next to GPU
+  const loaderBase = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.78, 5.4), sharedMats.gseWhiteMat);
+  loaderBase.position.set(3.8, 0.72, 1.2);
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.28, 6.8), sharedMats.papiHousingMat);
+  belt.position.set(3.8, 1.85, 0.8);
+  belt.rotation.x = 0.26;
+  g.add(gpuBody, gpuTop, loaderBase, belt);
+  return g;
+}
+
+/**
+ * Authentic ICAO ILS Localizer Dipole Array + Glideslope Mast & Equipment Shelter!
+ * Strictly low-profile (< 2.5 m) behind runway stopway so zero approach obstruction!
+ */
+function createIlsEquipment3D(sharedMats) {
+  const g = new THREE.Group();
+
+  // 1. ILS Localizer Yagi Dipole Antenna Array behind runway end (-Z)
+  const locZ = -RUNWAY_HALF_LEN - 56;
+  const locBar = new THREE.Mesh(new THREE.BoxGeometry(28, 0.45, 0.45), sharedMats.gseRedMat);
+  locBar.position.set(0, 2.1, locZ);
+  g.add(locBar);
+  for (let x = -12; x <= 12; x += 3) {
+    const dipole = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.9, 0.85), x % 6 === 0 ? sharedMats.gseWhiteMat : sharedMats.gseRedMat);
+    dipole.position.set(x, 1.4, locZ);
+    g.add(dipole);
+  }
+  const locHut = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.8, 3.6), sharedMats.gseWhiteMat);
+  locHut.position.set(22, 1.4, locZ - 4);
+  const locStripe = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.55, 3.7), sharedMats.gseRedMat);
+  locStripe.position.set(22, 2.4, locZ - 4);
+  g.add(locHut, locStripe);
+
+  // 2. ILS Glideslope Antenna Mast + Shelter beside touchdown zone (west of PAPI!)
+  const gsX = -RUNWAY_HALF_WID - 48;
+  const gsZ = RUNWAY_HALF_LEN - 280;
+  const gsMast = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 11.5, 8), sharedMats.gseRedMat);
+  gsMast.position.set(gsX, 5.75, gsZ);
+  const gsBand = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 3.6, 8), sharedMats.gseWhiteMat);
+  gsBand.position.set(gsX, 6.2, gsZ);
+  const gsAnt1 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.35, 0.5), sharedMats.gseWhiteMat);
+  gsAnt1.position.set(gsX + 0.8, 4.4, gsZ);
+  const gsAnt2 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.35, 0.5), sharedMats.gseWhiteMat);
+  gsAnt2.position.set(gsX + 0.8, 8.8, gsZ);
+  const gsHut = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.8, 3.8), sharedMats.gseWhiteMat);
+  gsHut.position.set(gsX - 4.8, 1.4, gsZ);
+  const gsBeacon = new THREE.Mesh(sharedMats.taxiBulbGeo, sharedMats.redEndMat);
+  gsBeacon.position.set(gsX, 11.8, gsZ);
+  g.add(gsMast, gsBand, gsAnt1, gsAnt2, gsHut, gsBeacon);
+
+  return g;
+}
+
+/**
+ * Detailed Tall Truss Apron Floodlight Mast with Maintenance Cage & Multi-Lamp LED Bank
+ */
+function createFloodlightMast3D(sharedMats) {
+  const g = new THREE.Group();
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.72, 26, 8), sharedMats.poleMat);
+  mast.position.y = 13;
+  mast.castShadow = true;
+  const basePed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.6, 2.2), sharedMats.jetwayLegMat);
+  basePed.position.y = 0.8;
+  const cage = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.2, 5.4), sharedMats.jetwayLegMat);
+  cage.position.set(-0.6, 24.6, 0);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.6, 7.0), sharedMats.papiHousingMat);
+  hood.position.set(-1.4, 26.2, 0);
+  hood.rotation.z = 0.25;
+  const lampFace = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.25, 6.4), sharedMats.floodLampMat);
+  lampFace.position.set(-2.95, 25.8, 0);
+  lampFace.rotation.z = 0.25;
+  const topOb = new THREE.Mesh(sharedMats.taxiBulbGeo, sharedMats.redEndMat);
+  topOb.position.set(0, 27.3, 0);
+  g.add(mast, basePed, cage, hood, lampFace, topOb);
+  return g;
+}
+
+/**
+ * Realistic Frangible Dual-Leg Illuminated ICAO Taxiway Sign Cabinet
+ */
+function createMountedTaxiSign(mat, sharedMats) {
+  const g = new THREE.Group();
+  const pad = new THREE.Mesh(sharedMats.signPadGeo, sharedMats.jetwayLegMat);
+  pad.position.y = 0.14;
+  const legL = new THREE.Mesh(sharedMats.signLegGeo, sharedMats.poleMat);
+  legL.position.set(-1.55, 0.6, 0);
+  const legR = new THREE.Mesh(sharedMats.signLegGeo, sharedMats.poleMat);
+  legR.position.set(1.55, 0.6, 0);
+  const board = new THREE.Mesh(sharedMats.taxiSignGeo, mat);
+  board.position.y = 1.68;
+  board.castShadow = true;
+  g.add(pad, legL, legR, board);
+  return g;
+}
+
+function createAirportLandmark(ap, sharedMats) {
   const g = new THREE.Group();
   const accentMat = new THREE.MeshStandardMaterial({ color: ap.accent, roughness: 0.3, metalness: 0.5 });
   const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4, metalness: 0.2 });
@@ -379,21 +1263,21 @@ function createAirportLandmark(ap) {
     const rocketCone = new THREE.Mesh(new THREE.ConeGeometry(2.2, 6, 16), accentMat); rocketCone.position.set(182, 31, -230);
     g.add(duct1, duct2, cross1, cross2, tower, rocketBody, rocketCone);
   } else if (ap.landmark === 'assembly_plant') {
-    const fal1 = createHangar3D(95, 36, 120, '#1d4ed8'); fal1.position.set(185, 0, -140);
-    const fal2 = createHangar3D(95, 36, 120, '#0284c7'); fal2.position.set(185, 0, 130);
+    const fal1 = createHangar3D(88, 34, 110, '#1d4ed8', sharedMats); fal1.position.set(195, 0, -165);
+    const fal2 = createHangar3D(88, 34, 110, '#0284c7', sharedMats); fal2.position.set(195, 0, 150);
     g.add(fal1, fal2);
   } else if (ap.landmark === 'hq_tower') {
-    const t1 = new THREE.Mesh(new THREE.BoxGeometry(46, 82, 36), glassMat); t1.position.set(195, 41, -135); t1.castShadow = true;
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(50, 5, 40), accentMat); crown.position.set(195, 83, -135);
+    const t1 = new THREE.Mesh(new THREE.BoxGeometry(46, 82, 36), glassMat); t1.position.set(198, 41, -150); t1.castShadow = true;
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(50, 5, 40), accentMat); crown.position.set(198, 83, -150);
     g.add(t1, crown);
   } else if (ap.landmark === 'campus') {
-    const hall = new THREE.Mesh(new THREE.BoxGeometry(68, 22, 42), whiteMat); hall.position.set(185, 11, -145); hall.castShadow = true;
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(20, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), accentMat); dome.position.set(185, 22, -145);
+    const hall = new THREE.Mesh(new THREE.BoxGeometry(64, 22, 42), whiteMat); hall.position.set(192, 11, -155); hall.castShadow = true;
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(20, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), accentMat); dome.position.set(192, 22, -155);
     g.add(hall, dome);
   } else {
-    [-150, -90].forEach((zz) => {
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(8, 10, 14, 12), darkMat); ped.position.set(185, 7, zz);
-      const radome = new THREE.Mesh(new THREE.SphereGeometry(13, 18, 14), whiteMat); radome.position.set(185, 21, zz); radome.castShadow = true;
+    [-165, -105].forEach((zz) => {
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(8, 10, 14, 12), darkMat); ped.position.set(192, 7, zz);
+      const radome = new THREE.Mesh(new THREE.SphereGeometry(13, 18, 14), whiteMat); radome.position.set(192, 21, zz); radome.castShadow = true;
       g.add(ped, radome);
     });
   }
@@ -417,8 +1301,8 @@ function addRunwayStrip(group, offsetX, numA, numB, sharedMats, haloPts, addDist
   rwMesh.receiveShadow = true;
   group.add(rwMesh);
 
-  const shoulder = new THREE.Mesh(new THREE.BoxGeometry(RUNWAY_WIDTH + 22, 0.9, RUNWAY_LENGTH + 110), sharedMats.shoulderMat);
-  shoulder.position.set(offsetX, -0.58, 0);
+  const shoulder = new THREE.Mesh(new THREE.BoxGeometry(RUNWAY_WIDTH + 22, 1.0, RUNWAY_LENGTH + 110), sharedMats.shoulderMat);
+  shoulder.position.set(offsetX, -0.475, 0);
   shoulder.receiveShadow = true;
   group.add(shoulder);
 
@@ -519,7 +1403,6 @@ function addRunwayStrip(group, offsetX, numA, numB, sharedMats, haloPts, addDist
 
 /**
  * Procedural 128x128 Galvanized Chain-Link Airport Perimeter Security Fence Texture (Alpha-Tested!)
- * Renders realistic diamond steel wire mesh, horizontal tension rails, and 3-strand top barbed security wire.
  */
 function createChainLinkFenceTexture() {
   if (typeof document === 'undefined') return null;
@@ -530,7 +1413,6 @@ function createChainLinkFenceTexture() {
   const ctx = c.getContext('2d');
   ctx.clearRect(0, 0, s, s);
 
-  // Diagonal galvanized diamond chain-link wire mesh (y = 24..126)
   ctx.strokeStyle = 'rgba(205, 216, 228, 0.92)';
   ctx.lineWidth = 2.0;
   const step = 16;
@@ -543,7 +1425,6 @@ function createChainLinkFenceTexture() {
   }
   ctx.stroke();
 
-  // Horizontal steel tension rails (top rail, mid tension cable, bottom curb rail)
   ctx.fillStyle = '#cbd5e1';
   ctx.fillRect(0, 22, s, 4);
   ctx.fillStyle = '#94a3b8';
@@ -551,7 +1432,6 @@ function createChainLinkFenceTexture() {
   ctx.fillStyle = '#64748b';
   ctx.fillRect(0, 123, s, 5);
 
-  // 3-strand barbed security wire above top rail (y = 4..18)
   ctx.fillStyle = '#e2e8f0';
   ctx.fillRect(0, 5, s, 2);
   ctx.fillRect(0, 11, s, 2);
@@ -576,19 +1456,18 @@ function createChainLinkFenceTexture() {
  */
 function addAirportPerimeterFence(group, ap, sharedMats) {
   const minX = ap.hasDualRunway ? -268 : -86;
-  const maxX = 224;
+  const maxX = 248;
   const minZ = -976;
   const maxZ = 976;
   const fenceH = 3.8;
   const gateHalfW = 14;
 
-  // 5 continuous perimeter segments (leaving a 28 m landside security gate centered at lx=224, lz=0)
   const segments = [
-    [minX, minZ, minX, maxZ],         // West perimeter
-    [minX, minZ, maxX, minZ],         // North perimeter (behind runway blast pad)
-    [minX, maxZ, maxX, maxZ],         // South perimeter (behind threshold blast pad)
-    [maxX, minZ, maxX, -gateHalfW],   // East landside north of gate
-    [maxX, gateHalfW, maxX, maxZ]     // East landside south of gate
+    [minX, minZ, minX, maxZ],
+    [minX, minZ, maxX, minZ],
+    [minX, maxZ, maxX, maxZ],
+    [maxX, minZ, maxX, -gateHalfW],
+    [maxX, gateHalfW, maxX, maxZ]
   ];
 
   const pos = [];
@@ -618,7 +1497,6 @@ function addAirportPerimeterFence(group, ap, sharedMats) {
     uv.push(0, 0, uSpan, 0, uSpan, 1, 0, 1);
     idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
 
-    // Steel fence posts spaced every 22 m (plus exact corner & gate-end posts)
     const numSteps = Math.max(1, Math.round(len / 22));
     for (let k = 0; k <= numSteps; k++) {
       const t = k / numSteps;
@@ -626,7 +1504,6 @@ function addAirportPerimeterFence(group, ap, sharedMats) {
     }
   }
 
-  // 1. Single merged chain-link mesh ribbon
   const fenceGeo = new THREE.BufferGeometry();
   fenceGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   fenceGeo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
@@ -637,7 +1514,6 @@ function addAirportPerimeterFence(group, ap, sharedMats) {
   fenceMesh.updateMatrix();
   group.add(fenceMesh);
 
-  // 2. Single batched InstancedMesh of galvanized steel posts
   const postsMesh = new THREE.InstancedMesh(sharedMats.fencePostGeo, sharedMats.poleMat, postCoords.length);
   const dummy = sharedMats.dummy;
   dummy.rotation.set(0, 0, 0);
@@ -652,7 +1528,6 @@ function addAirportPerimeterFence(group, ap, sharedMats) {
   postsMesh.updateMatrix();
   group.add(postsMesh);
 
-  // Landside Security Gate Pylons & High-Visibility Barrier Arm at (maxX, ±gateHalfW)
   [-gateHalfW, gateHalfW].forEach((gz) => {
     const pylon = new THREE.Mesh(sharedMats.gatePylonGeo, sharedMats.gseYellowMat);
     pylon.position.set(maxX, 2.3, gz);
@@ -661,8 +1536,27 @@ function addAirportPerimeterFence(group, ap, sharedMats) {
 }
 
 /**
+ * Helper to flush an InstancedMesh of planar pavement markings (1 GPU draw call per color layer!)
+ */
+function buildInstancedMarkings(specs, unitGeo, mat, yHeight, dummy) {
+  if (!specs.length) return null;
+  const mesh = new THREE.InstancedMesh(unitGeo, mat, specs.length);
+  for (let i = 0; i < specs.length; i++) {
+    const ln = specs[i];
+    dummy.position.set(ln.x, yHeight, ln.z);
+    dummy.rotation.set(0, ln.rotY || 0, 0);
+    dummy.scale.set(ln.sx, 1, ln.sz);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  return mesh;
+}
+
+/**
  * Build all 6 authentic ICAO 3D airports (including dual-runway international hub CYMX and alpine ridge CYED)
- * Optimized with GPU InstancedMesh & batched Points light-halo clouds (~90% fewer airport draw calls!).
+ * Studio-grade taxiway pavement & markings, articulated glass jetways, ARFF fire stations, Jet-A1 fuel farms,
+ * ILS antenna arrays, and detailed GSE fleets — heavily instanced for locked 60/120 FPS performance!
  */
 export function buildAirports(worldRoot) {
   const airportObjects = [];
@@ -671,31 +1565,85 @@ export function buildAirports(worldRoot) {
   const haloTex = createLightHaloTexture();
   const termTex = createTerminalFacadeTextures();
   const chainLinkTex = createChainLinkFenceTexture();
+  const apronConcreteTex = createApronConcreteTexture();
+  const taxiwayAsphaltTex = createTaxiwayAsphaltTexture();
+  const hangarCladdingTex = createHangarCladdingTexture();
+  const firehouseTex = createFirehouseFacadeTexture();
+  const checkeredOpsTex = createCheckeredOpsTexture();
+
+  const gseWheelGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.42, 10);
+  gseWheelGeo.rotateZ(Math.PI / 2);
+  const arffWheelGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.56, 10);
+  arffWheelGeo.rotateZ(Math.PI / 2);
+  const smallWheelGeo = new THREE.CylinderGeometry(0.40, 0.40, 0.30, 10);
+  smallWheelGeo.rotateZ(Math.PI / 2);
 
   const sharedMats = {
     haloTex,
     dummy: new THREE.Object3D(),
     tmpColor: new THREE.Color(),
-    apronMat: new THREE.MeshStandardMaterial({ color: 0x3b4554, roughness: 0.86, metalness: 0.06 }),
-    shoulderMat: new THREE.MeshStandardMaterial({ color: 0x2a3442, roughness: 0.94 }),
+    apronMat: new THREE.MeshStandardMaterial({
+      map: apronConcreteTex,
+      color: apronConcreteTex ? 0xffffff : 0x4b5563,
+      roughness: 0.88,
+      metalness: 0.04
+    }),
+    taxiwayMat: new THREE.MeshStandardMaterial({
+      map: taxiwayAsphaltTex,
+      color: taxiwayAsphaltTex ? 0xffffff : 0x333c48,
+      roughness: 0.90,
+      metalness: 0.05
+    }),
+    shoulderMat: new THREE.MeshStandardMaterial({ color: 0x26303d, roughness: 0.94 }),
     taxiYellowMat: new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
+    taxiBlackMat: new THREE.MeshBasicMaterial({ color: 0x0f141d }),
+    apronWhiteMat: new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }),
+    apronRedMat: new THREE.MeshBasicMaterial({ color: 0xdc2626 }),
     edgeWhiteMat: new THREE.MeshBasicMaterial({ color: 0xfff8dc }),
     taxiBlueMat: new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
+    taxiGreenMat: new THREE.MeshBasicMaterial({ color: 0x22c55e }),
     greenThreshMat: new THREE.MeshBasicMaterial({ color: 0x22c55e }),
     redEndMat: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
+    amberBeaconMat: new THREE.MeshBasicMaterial({ color: 0xf59e0b }),
+    wigWagMatA: new THREE.MeshBasicMaterial({ color: 0xfbbf24 }),
+    wigWagMatB: new THREE.MeshBasicMaterial({ color: 0x78350f }),
     papiHousingMat: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 }),
     poleMat: new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6, roughness: 0.4 }),
     towerGlassMat: new THREE.MeshStandardMaterial({
       color: 0x0f2a42, emissive: 0x0ea5e9, emissiveIntensity: 0.35,
       roughness: 0.12, metalness: 0.38
     }),
+    gseGlassMat: new THREE.MeshStandardMaterial({
+      color: 0x0c2135, roughness: 0.12, metalness: 0.55
+    }),
     radarDishMat: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.72, roughness: 0.28, side: THREE.DoubleSide }),
-    termRoofMat: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.38, metalness: 0.3 }),
-    jetwayMat: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.45, metalness: 0.25 }),
+    termRoofMat: new THREE.MeshStandardMaterial({ color: 0xe6edf5, roughness: 0.36, metalness: 0.32 }),
+    jetwayMat: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.42, metalness: 0.26 }),
     jetwayLegMat: new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.35 }),
-    gseYellowMat: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.42, metalness: 0.15 }),
-    gseWhiteMat: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.30 }),
-    gseRedMat: new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.38 }),
+    hangarWallMat: new THREE.MeshStandardMaterial({
+      map: hangarCladdingTex,
+      color: hangarCladdingTex ? 0xffffff : 0xdbe4ee,
+      roughness: 0.48,
+      metalness: 0.32
+    }),
+    firehouseMat: new THREE.MeshStandardMaterial({
+      map: firehouseTex,
+      color: firehouseTex ? 0xffffff : 0xe2e8f0,
+      roughness: 0.52,
+      metalness: 0.14
+    }),
+    followMeMat: new THREE.MeshStandardMaterial({
+      map: checkeredOpsTex,
+      color: checkeredOpsTex ? 0xffffff : 0xfacc15,
+      roughness: 0.38,
+      metalness: 0.18
+    }),
+    gseYellowMat: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.38, metalness: 0.18 }),
+    arffLimeMat: new THREE.MeshStandardMaterial({ color: 0xcaeb28, roughness: 0.34, metalness: 0.22 }),
+    gseWhiteMat: new THREE.MeshStandardMaterial({ color: 0xedf2f7, metalness: 0.45, roughness: 0.30 }),
+    gseRedMat: new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.36, metalness: 0.18 }),
+    gseCurtainMat: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.78, metalness: 0.08 }),
+    tireMat: new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.92, metalness: 0.04 }),
     chainLinkMat: new THREE.MeshStandardMaterial({
       map: chainLinkTex,
       color: 0xdbe4ee,
@@ -706,9 +1654,16 @@ export function buildAirports(worldRoot) {
     }),
     fencePostGeo: new THREE.CylinderGeometry(0.14, 0.16, 4.1, 6),
     gatePylonGeo: new THREE.BoxGeometry(0.95, 4.6, 0.95),
+    termColGeo: new THREE.CylinderGeometry(0.28, 0.34, 14.8, 8),
+    signPadGeo: new THREE.BoxGeometry(5.6, 0.28, 1.1),
+    signLegGeo: new THREE.CylinderGeometry(0.10, 0.12, 1.15, 6),
+    gseWheelGeo,
+    arffWheelGeo,
+    smallWheelGeo,
     floodLampMat: new THREE.MeshBasicMaterial({ color: 0xfff7ed }),
     bulbGeo: new THREE.SphereGeometry(0.85, 8, 8),
-    taxiBulbGeo: new THREE.SphereGeometry(0.6, 6, 6),
+    taxiBulbGeo: new THREE.SphereGeometry(0.58, 6, 6),
+    taxiCenterBulbGeo: new THREE.CylinderGeometry(0.32, 0.36, 0.14, 6),
     beaconBulbGeo: new THREE.SphereGeometry(0.9, 10, 10),
     papiBoxGeo: new THREE.BoxGeometry(3.8, 2.2, 2.8),
     papiLensGeo: new THREE.SphereGeometry(1.35, 10, 10),
@@ -716,7 +1671,7 @@ export function buildAirports(worldRoot) {
     alsBarGeo: new THREE.BoxGeometry(1.0, 0.6, 0.6),
     alsStrobeGeo: new THREE.SphereGeometry(1.5, 8, 8),
     unitLineGeo: new THREE.PlaneGeometry(1, 1),
-    gseCartGeo: new THREE.BoxGeometry(2.6, 1.5, 4.6),
+    holdBoxGeo: new THREE.PlaneGeometry(14.0, 6.0),
     distSignGeo: new THREE.BoxGeometry(3.6, 3.2, 0.45),
     distSignMats: ['3', '2', '1'].map((d) => {
       const t = createDistanceSignTexture(d);
@@ -728,12 +1683,13 @@ export function buildAirports(worldRoot) {
         roughness: 0.4
       });
     }),
-    taxiSignGeo: new THREE.BoxGeometry(5.2, 2.0, 0.45),
+    taxiSignGeo: new THREE.BoxGeometry(5.4, 2.0, 0.45),
     taxiSignMats: {
-      A: (() => { const t = createTaxiSignTexture('TWY A', false); return new THREE.MeshStandardMaterial({ map: t, emissive: 0xfef08a, emissiveMap: t, emissiveIntensity: 0.45, roughness: 0.4 }); })(),
-      A1: (() => { const t = createTaxiSignTexture('A1  HOLD', true); return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffd5d5, emissiveMap: t, emissiveIntensity: 0.55, roughness: 0.4 }); })(),
-      A2: (() => { const t = createTaxiSignTexture('A2  HOLD', true); return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffd5d5, emissiveMap: t, emissiveIntensity: 0.55, roughness: 0.4 }); })(),
-      A3: (() => { const t = createTaxiSignTexture('A3  HOLD', true); return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffd5d5, emissiveMap: t, emissiveIntensity: 0.55, roughness: 0.4 }); })()
+      A: (() => { const t = createTaxiSignTexture('TWY A', 'location'); return new THREE.MeshStandardMaterial({ map: t, emissive: 0xfef08a, emissiveMap: t, emissiveIntensity: 0.45, roughness: 0.4 }); })(),
+      GATES: (() => { const t = createTaxiSignTexture('GATES A1-A3 →', 'direction'); return new THREE.MeshStandardMaterial({ map: t, emissive: 0xfef08a, emissiveMap: t, emissiveIntensity: 0.42, roughness: 0.4 }); })(),
+      A1: (() => { const t = createTaxiSignTexture('A1  HOLD', 'hold'); return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffd5d5, emissiveMap: t, emissiveIntensity: 0.55, roughness: 0.4 }); })(),
+      A2: (() => { const t = createTaxiSignTexture('A2  HOLD', 'hold'); return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffd5d5, emissiveMap: t, emissiveIntensity: 0.55, roughness: 0.4 }); })(),
+      A3: (() => { const t = createTaxiSignTexture('A3  HOLD', 'hold'); return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffd5d5, emissiveMap: t, emissiveIntensity: 0.55, roughness: 0.4 }); })()
     },
     termGlassMat: new THREE.MeshStandardMaterial({
       map: termTex.map,
@@ -746,6 +1702,8 @@ export function buildAirports(worldRoot) {
     })
   };
   sharedMats.unitLineGeo.rotateX(-Math.PI / 2);
+  sharedMats.holdBoxGeo.rotateX(-Math.PI / 2);
+  sharedMats.holdBoxGeo.rotateY(Math.PI / 2);
   beaconMaterials.push(sharedMats.termGlassMat);
 
   const dummy = sharedMats.dummy;
@@ -757,11 +1715,43 @@ export function buildAirports(worldRoot) {
 
     const haloPts = { pos: [], col: [] };
     const taxiLightCoords = [];
-    const yellowLineSpecs = []; // { x, z, sx, sz }
+    const taxiCenterCoords = [];
+    const yellowLineSpecs = []; // { x, z, sx, sz, rotY? }
+    const blackLineSpecs = [];  // High-contrast backing behind yellow taxiway markings
+    const whiteLineSpecs = [];  // Service road lanes, crosswalks, ERA dashes
+    const redLineSpecs = [];    // Equipment Restraint Area (ERA) red safety perimeters
+
+    // Helper: push high-contrast black-backed yellow taxiway centerline segment
+    const pushTaxiCenterline = (x, z, sx, sz, rotY = 0) => {
+      blackLineSpecs.push({ x, z, sx: sx + (sx < sz ? 0.85 : 0.3), sz: sz + (sz < sx ? 0.85 : 0.3), rotY });
+      yellowLineSpecs.push({ x, z, sx, sz, rotY });
+    };
+
+    // Helper: push full ICAO Pattern-A Runway Holding Position (2 solid + 2 dashed yellow bars on dark strip)
+    const pushPatternAHoldBar = (xCenter, cz, spanZ = 22, runwayIsWest = true) => {
+      blackLineSpecs.push({ x: xCenter, z: cz, sx: 4.8, sz: spanZ + 0.8 });
+      // Two solid bars on the runway-facing side; two dashed bars on the taxiway-facing side!
+      const dir = runwayIsWest ? 1 : -1;
+      yellowLineSpecs.push({ x: xCenter - dir * 1.35, z: cz, sx: 0.52, sz: spanZ });
+      yellowLineSpecs.push({ x: xCenter - dir * 0.45, z: cz, sx: 0.52, sz: spanZ });
+      const dashes = 6;
+      const dashLen = (spanZ - 3.6) / dashes;
+      for (let d = 0; d < dashes; d++) {
+        const dz = cz - spanZ * 0.5 + (d + 0.5) * (spanZ / dashes);
+        yellowLineSpecs.push({ x: xCenter + dir * 0.55, z: dz, sx: 0.52, sz: dashLen * 0.62 });
+        yellowLineSpecs.push({ x: xCenter + dir * 1.45, z: dz, sx: 0.52, sz: dashLen * 0.62 });
+      }
+    };
 
     // 1. Primary Runway (+ Dual Parallel Runway 36L/18R at CYMX International Base!)
     const mainNumA = ap.hasDualRunway ? `${ap.rwyNumA}R` : ap.rwyNumA;
     const mainNumB = ap.hasDualRunway ? `${ap.rwyNumB}L` : ap.rwyNumB;
+    const holdLabel = `${mainNumA}-${mainNumB}`;
+    const holdBoxTex = createSurfaceHoldBoxTexture(holdLabel);
+    const holdBoxMat = holdBoxTex
+      ? new THREE.MeshBasicMaterial({ map: holdBoxTex, polygonOffset: true, polygonOffsetFactor: -2 })
+      : sharedMats.apronRedMat;
+
     const { papiLights, papiHalos } = addRunwayStrip(group, 0, mainNumA, mainNumB, sharedMats, haloPts, true);
     let dualPapiLights = [];
     let dualPapiHalos = [];
@@ -771,102 +1761,177 @@ export function buildAirports(worldRoot) {
       dualPapiLights = dualRes.papiLights;
       dualPapiHalos = dualRes.papiHalos;
 
-      // Single Balanced Warm Apron & Runway Threshold Floodlight at CYMX (merged 2 -> 1 for faster GPU shading!)
+      // Single Balanced Warm Apron & Runway Threshold Floodlight at CYMX
       const floodA = new THREE.PointLight(0xffeacc, 24, 290, 1.35);
       floodA.position.set(22, 36, 655);
       group.add(floodA);
       apronFloodLights.push(floodA);
 
-      // Cross-taxiway connectors linking parallel runways 36L & 36R
+      // Cross-taxiway connectors linking parallel runways 36L & 36R with shoulder stripes & Pattern-A hold bars
       [-650, 0, 650].forEach((cz) => {
-        const cross = new THREE.Mesh(new THREE.BoxGeometry(190 - RUNWAY_WIDTH, 0.95, 28), sharedMats.apronMat);
-        cross.position.set(-95, -0.55, cz);
+        const cross = new THREE.Mesh(new THREE.BoxGeometry(190 - RUNWAY_WIDTH, 1.0, 28), sharedMats.taxiwayMat);
+        cross.position.set(-95, -0.44, cz);
         cross.receiveShadow = true;
         group.add(cross);
 
-        yellowLineSpecs.push({ x: -95, z: cz, sx: 190 - RUNWAY_WIDTH, sz: 1.4 });
-        // ICAO runway hold-short double yellow bars on cross-connectors
-        yellowLineSpecs.push({ x: -RUNWAY_HALF_WID - 16, z: cz, sx: 0.9, sz: 24 });
-        yellowLineSpecs.push({ x: -RUNWAY_HALF_WID - 18.2, z: cz, sx: 0.9, sz: 24 });
+        pushTaxiCenterline(-95, cz, 190 - RUNWAY_WIDTH, 1.15);
+        // Double yellow shoulder edge stripes on cross-connectors
+        [-12.2, -11.3, 11.3, 12.2].forEach((dz) => {
+          yellowLineSpecs.push({ x: -95, z: cz + dz, sx: 190 - RUNWAY_WIDTH - 6, sz: 0.38 });
+        });
+        pushPatternAHoldBar(-RUNWAY_HALF_WID - 17.5, cz, 22, false);
+        pushPatternAHoldBar(-190 + RUNWAY_HALF_WID + 17.5, cz, 22, true);
 
         for (let tx = -155; tx <= -35; tx += 30) {
-          taxiLightCoords.push([tx, 0.75, cz - 15.5], [tx, 0.75, cz + 15.5]);
+          taxiLightCoords.push([tx, 0.72, cz - 15.2], [tx, 0.72, cz + 15.2]);
+          taxiCenterCoords.push([tx, 0.095, cz]);
         }
       });
     }
 
-    // 2. Concrete Apron + Full-Length Parallel Taxiway Alpha (TWY A @ localX = +94 m) + Connectors A1/A2/A3!
-    const apron = new THREE.Mesh(new THREE.BoxGeometry(165, 1.0, 380), sharedMats.apronMat);
-    apron.position.set(RUNWAY_HALF_WID + 86, -0.54, 0);
+    // 2. Concrete Apron + Full-Length Parallel Taxiway Alpha (TWY A @ lx = +94 m) + Connectors A1/A2/A3!
+    // Top elevations strictly layered above grass (0.00 m): shoulder +0.025, concrete apron +0.045, taxiway asphalt +0.060, runway +0.080!
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(182, 1.0, 410), sharedMats.apronMat);
+    apron.position.set(RUNWAY_HALF_WID + 94, -0.455, 5);
     apron.receiveShadow = true;
     group.add(apron);
 
-    // Full-Length Parallel Taxiway Alpha (TWY A: lx = +94 m, width 24 m, lz = -675..+675 m!)
-    const twyAlpha = new THREE.Mesh(new THREE.BoxGeometry(24, 1.0, 1350), sharedMats.apronMat);
-    twyAlpha.position.set(94, -0.535, 0);
+    // Full-Length Parallel Taxiway Alpha (TWY A: lx = +94 m, width 24 m, lz = -676..+676 m!)
+    const twyAlpha = new THREE.Mesh(new THREE.BoxGeometry(24, 1.0, 1352), sharedMats.taxiwayMat);
+    twyAlpha.position.set(94, -0.44, 0);
     twyAlpha.receiveShadow = true;
     group.add(twyAlpha);
 
-    // Continuous Yellow Centerline along Full-Length Taxiway Alpha (TWY A)!
-    yellowLineSpecs.push({ x: 94, z: 0, sx: 1.4, sz: 1300 });
+    // Paved Asphalt Shoulders flanking Taxiway Alpha
+    const twyShoulderW = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.0, 1340), sharedMats.shoulderMat);
+    twyShoulderW.position.set(79.2, -0.475, 0);
+    const twyShoulderE = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.0, 1340), sharedMats.shoulderMat);
+    twyShoulderE.position.set(108.8, -0.475, 0);
+    group.add(twyShoulderW, twyShoulderE);
 
-    // Blue ICAO Taxiway Edge Lights along Taxiway Alpha (skipping apron & connector intersections cleanly!)
-    for (let tz = -610; tz <= 610; tz += 85) {
-      if (Math.abs(tz) < 205) continue; // Apron opens east/west here
-      taxiLightCoords.push([81.5, 0.75, tz], [106.5, 0.75, tz]);
+    // High-Contrast Black-Backed Continuous Yellow Centerline + Double Solid Yellow Edge Stripes on TWY A!
+    pushTaxiCenterline(94, 0, 1.15, 1300);
+    // Double yellow taxiway edge markings along non-apron segments of TWY A
+    [-440, 440].forEach((segZ) => {
+      [82.6, 83.5, 104.5, 105.4].forEach((ex) => {
+        yellowLineSpecs.push({ x: ex, z: segZ, sx: 0.38, sz: 410 });
+      });
+    });
+
+    // Blue ICAO Taxiway Edge Lights + Recessed Green Centerline Lights along TWY A!
+    for (let tz = -620; tz <= 620; tz += 55) {
+      taxiCenterCoords.push([94, 0.095, tz]);
+      if (Math.abs(tz) < 210) continue; // Apron opens smoothly east here
+      taxiLightCoords.push([81.2, 0.72, tz], [106.8, 0.72, tz]);
     }
 
-    // Taxiway Connectors A3 (z=-650), A2 (z=0), A1 (z=+650) + Illuminated Mandatory Hold-Short Signs!
+    // Taxiway Connectors A3 (z=-650), A2 (z=0), A1 (z=+650) with Pattern-A Hold Bars, Red Pavement Hold Boxes,
+    // Flashing Amber Runway Guard Lights ("Wig-Wags") & Frangible Dual-Leg Illuminated Signs!
+    const wigWagLensesA = [];
+    const wigWagLensesB = [];
     [
       { cz: -650, key: 'A3' },
       { cz: 0,    key: 'A2' },
       { cz: 650,  key: 'A1' }
     ].forEach(({ cz, key }) => {
-      const conn = new THREE.Mesh(new THREE.BoxGeometry(82, 1.0, 26), sharedMats.apronMat);
-      conn.position.set(66, -0.54, cz);
+      const conn = new THREE.Mesh(new THREE.BoxGeometry(82, 1.0, 26), sharedMats.taxiwayMat);
+      conn.position.set(66, -0.442, cz);
       conn.receiveShadow = true;
       group.add(conn);
 
-      yellowLineSpecs.push({ x: 60, z: cz, sx: 68, sz: 1.4 });
-      // Double yellow ICAO hold-short bars before runway edge (lx = 41.5 & 43.7)!
-      yellowLineSpecs.push({ x: RUNWAY_HALF_WID + 15.5, z: cz, sx: 0.9, sz: 22 });
-      yellowLineSpecs.push({ x: RUNWAY_HALF_WID + 17.7, z: cz, sx: 0.9, sz: 22 });
+      // High-contrast centerline (stops cleanly at TWY A spine lx=94!) + double yellow edge stripes on connector
+      pushTaxiCenterline(59.5, cz, 69, 1.15);
+      [-11.6, -10.7, 10.7, 11.6].forEach((dz) => {
+        yellowLineSpecs.push({ x: 56, z: cz + dz, sx: 50, sz: 0.36 });
+      });
 
-      // Illuminated Red Mandatory Hold-Short Sign & Yellow Taxiway Alpha Sign at every junction!
-      const holdSign = new THREE.Mesh(sharedMats.taxiSignGeo, sharedMats.taxiSignMats[key]);
-      holdSign.position.set(RUNWAY_HALF_WID + 20, 1.5, cz - 17);
+      // True ICAO Pattern-A Hold-Short Marking (2 solid + 2 dashed bars) at lx = 43.0!
+      pushPatternAHoldBar(RUNWAY_HALF_WID + 18.0, cz, 21.5, true);
+
+      // Authentic Red/White Surface-Painted Mandatory Runway Hold-Short Box oriented upright for westbound pilots!
+      const holdPaint = new THREE.Mesh(sharedMats.holdBoxGeo, holdBoxMat);
+      holdPaint.position.set(RUNWAY_HALF_WID + 26.8, 0.092, cz);
+      group.add(holdPaint);
+
+      // Illuminated Red Mandatory Hold-Short Cabinet Sign facing EAST toward approaching pilots!
+      const holdSign = createMountedTaxiSign(sharedMats.taxiSignMats[key], sharedMats);
+      holdSign.position.set(RUNWAY_HALF_WID + 20, 0, cz - 18.5);
+      holdSign.rotation.y = Math.PI / 2;
       group.add(holdSign);
 
+      // Flashing Amber Runway Guard Lights ("Wig-Wags") flanking both sides of Hold-Short Line!
+      [-15.5, 15.5].forEach((wz, wIdx) => {
+        const wwBox = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.05, 2.2), sharedMats.papiHousingMat);
+        wwBox.position.set(RUNWAY_HALF_WID + 18.0, 0.55, cz + wz);
+        const lens1 = new THREE.Mesh(sharedMats.taxiBulbGeo, wIdx === 0 ? sharedMats.wigWagMatA : sharedMats.wigWagMatB);
+        lens1.position.set(RUNWAY_HALF_WID + 18.8, 0.72, cz + wz - 0.55);
+        const lens2 = new THREE.Mesh(sharedMats.taxiBulbGeo, wIdx === 0 ? sharedMats.wigWagMatB : sharedMats.wigWagMatA);
+        lens2.position.set(RUNWAY_HALF_WID + 18.8, 0.72, cz + wz + 0.55);
+        group.add(wwBox, lens1, lens2);
+        wigWagLensesA.push(lens1);
+        wigWagLensesB.push(lens2);
+      });
+
       if (cz !== 0) {
-        const twySign = new THREE.Mesh(sharedMats.taxiSignGeo, sharedMats.taxiSignMats.A);
-        twySign.position.set(110, 1.5, cz + (cz > 0 ? 16 : -16));
+        const twySign = createMountedTaxiSign(sharedMats.taxiSignMats.A, sharedMats);
+        twySign.position.set(112, 0, cz + (cz > 0 ? 18 : -18));
         group.add(twySign);
+      } else {
+        const gateDirSign = createMountedTaxiSign(sharedMats.taxiSignMats.GATES, sharedMats);
+        gateDirSign.position.set(76, 0, -23.5);
+        group.add(gateDirSign);
       }
 
-      for (let tx = RUNWAY_HALF_WID + 12; tx <= 78; tx += 22) {
-        taxiLightCoords.push([tx, 0.75, cz - 14.5], [tx, 0.75, cz + 14.5]);
+      for (let tx = RUNWAY_HALF_WID + 12; tx <= 82; tx += 18) {
+        taxiLightCoords.push([tx, 0.72, cz - 14.5], [tx, 0.72, cz + 14.5]);
+        taxiCenterCoords.push([tx, 0.095, cz]);
       }
     });
 
-    // Jetway Gate A1 & A2 Stand Lead-In Centerlines & Nosewheel Stop Bars off Taxiway Alpha!
-    [-47, -3].forEach((gateZ) => {
-      yellowLineSpecs.push({ x: 108, z: gateZ, sx: 28, sz: 1.2 });
-      yellowLineSpecs.push({ x: 114, z: gateZ, sx: 1.0, sz: 7.5 }); // A220 nosewheel stop bar
+    // Detailed Gate Stand Markings (Gates A1=-47, A2=-3, A3=+41):
+    // Black-backed yellow lead-in lines strictly east of TWY A (lx=94..122), A220 nosewheel stop bars & Red/White ERA boxes!
+    [-47, -3, 41].forEach((gateZ) => {
+      pushTaxiCenterline(108, gateZ, 28, 1.05);
+      // Clean one-sided lead-in chamfers strictly on EAST side (lx=94 -> 100.5) — zero overshoot!
+      pushTaxiCenterline(97.2, gateZ + 3.4, 0.95, 7.2, -0.78);
+      pushTaxiCenterline(97.2, gateZ - 3.4, 0.95, 7.2,  0.78);
+      // A220 Nosewheel Stop Bar + T-bar crosshatch
+      yellowLineSpecs.push({ x: 114, z: gateZ, sx: 0.9, sz: 7.8 });
+      yellowLineSpecs.push({ x: 118, z: gateZ, sx: 0.7, sz: 5.0 });
+      // Red Equipment Restraint Area (ERA) safety clearance envelope around each gate stand
+      redLineSpecs.push({ x: 116, z: gateZ - 18.5, sx: 30, sz: 0.48 });
+      redLineSpecs.push({ x: 116, z: gateZ + 18.5, sx: 30, sz: 0.48 });
+      redLineSpecs.push({ x: 131, z: gateZ, sx: 0.48, sz: 37 });
+      // Crisp white dashed wingtip safety buffer beside red ERA line
+      whiteLineSpecs.push({ x: 116, z: gateZ - 19.3, sx: 28, sz: 0.34 });
+      whiteLineSpecs.push({ x: 116, z: gateZ + 19.3, sx: 28, sz: 0.34 });
     });
 
-    // Batched Instanced Yellow Markings (1 draw call per airport!)
-    const markingsMesh = new THREE.InstancedMesh(sharedMats.unitLineGeo, sharedMats.taxiYellowMat, yellowLineSpecs.length);
-    yellowLineSpecs.forEach((ln, idx) => {
-      dummy.position.set(ln.x, 0.05, ln.z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(ln.sx, 1, ln.sz);
-      dummy.updateMatrix();
-      markingsMesh.setMatrixAt(idx, dummy.matrix);
+    // White/Black Striped Apron GSE Service Road running cleanly along terminal apron (lx = 130, east of aircraft stands!)
+    blackLineSpecs.push({ x: 129.5, z: 5, sx: 6.8, sz: 330 });
+    whiteLineSpecs.push({ x: 126.4, z: 5, sx: 0.38, sz: 330 });
+    whiteLineSpecs.push({ x: 132.6, z: 5, sx: 0.38, sz: 330 });
+    for (let rz = -150; rz <= 160; rz += 16) {
+      whiteLineSpecs.push({ x: 129.5, z: rz, sx: 0.32, sz: 6.5 });
+    }
+    // Pedestrian crosswalk stripes at Gate A1 & Gate A2 apron access doors
+    [-35, 9, 53].forEach((cz) => {
+      for (let s = -2.2; s <= 2.2; s += 1.1) {
+        whiteLineSpecs.push({ x: 129.5 + s, z: cz, sx: 0.55, sz: 3.6 });
+      }
     });
-    markingsMesh.instanceMatrix.needsUpdate = true;
-    group.add(markingsMesh);
 
-    // Batched Instanced Blue ICAO Taxiway Edge Lights (1 draw call per airport!)
+    // Flush all batched Instanced Pavement Markings cleanly above concrete (+0.045) & taxiway asphalt (+0.060)!
+    const blackMarkings = buildInstancedMarkings(blackLineSpecs, sharedMats.unitLineGeo, sharedMats.taxiBlackMat, 0.072, dummy);
+    const whiteMarkings = buildInstancedMarkings(whiteLineSpecs, sharedMats.unitLineGeo, sharedMats.apronWhiteMat, 0.078, dummy);
+    const redMarkings = buildInstancedMarkings(redLineSpecs, sharedMats.unitLineGeo, sharedMats.apronRedMat, 0.078, dummy);
+    const yellowMarkings = buildInstancedMarkings(yellowLineSpecs, sharedMats.unitLineGeo, sharedMats.taxiYellowMat, 0.084, dummy);
+    if (blackMarkings) group.add(blackMarkings);
+    if (yellowMarkings) group.add(yellowMarkings);
+    if (whiteMarkings) group.add(whiteMarkings);
+    if (redMarkings) group.add(redMarkings);
+
+    // Batched Instanced Blue ICAO Taxiway Edge Lights + Green Recessed Centerline Lights (2 draw calls!)
     const taxiLightsMesh = new THREE.InstancedMesh(sharedMats.taxiBulbGeo, sharedMats.taxiBlueMat, taxiLightCoords.length);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.set(1, 1, 1);
@@ -878,25 +1943,41 @@ export function buildAirports(worldRoot) {
     taxiLightsMesh.instanceMatrix.needsUpdate = true;
     group.add(taxiLightsMesh);
 
-    // Batched Single-Draw-Call GPU Points Cloud for All Static Runway Edge / Threshold / End Optical Halos!
+    if (taxiCenterCoords.length > 0) {
+      const centerLightsMesh = new THREE.InstancedMesh(sharedMats.taxiCenterBulbGeo, sharedMats.taxiGreenMat, taxiCenterCoords.length);
+      taxiCenterCoords.forEach(([tx, ty, tz], idx) => {
+        dummy.position.set(tx, ty, tz);
+        dummy.updateMatrix();
+        centerLightsMesh.setMatrixAt(idx, dummy.matrix);
+        if (idx % 2 === 0) {
+          haloPts.pos.push(tx, ty + 0.35, tz);
+          const c = sharedMats.tmpColor.setHex(0x22c55e);
+          haloPts.col.push(c.r, c.g, c.b);
+        }
+      });
+      centerLightsMesh.instanceMatrix.needsUpdate = true;
+      group.add(centerLightsMesh);
+    }
+
+    // Batched Single-Draw-Call GPU Points Cloud for All Static Runway & Taxiway Optical Halos!
     if (haloTex && haloPts.pos.length > 0) {
       const ptsGeo = new THREE.BufferGeometry();
       ptsGeo.setAttribute('position', new THREE.Float32BufferAttribute(haloPts.pos, 3));
       ptsGeo.setAttribute('color', new THREE.Float32BufferAttribute(haloPts.col, 3));
       const ptsMat = new THREE.PointsMaterial({
-        size: 5.4,
+        size: 5.2,
         sizeAttenuation: true,
         map: haloTex,
         vertexColors: true,
         transparent: true,
-        opacity: 0.60,
+        opacity: 0.58,
         blending: THREE.AdditiveBlending,
         depthWrite: false
       });
       group.add(new THREE.Points(ptsGeo, ptsMat));
     }
 
-    // 3. Batched Instanced ALSF-2 Sequenced Running-Rabbit Approach Light System (3 draw calls vs 30!)
+    // 3. Batched Instanced ALSF-2 Sequenced Running-Rabbit Approach Light System (3 draw calls!)
     const alsPoles = new THREE.InstancedMesh(sharedMats.alsPoleGeo, sharedMats.poleMat, 10);
     const alsBars = new THREE.InstancedMesh(sharedMats.alsBarGeo, sharedMats.poleMat, 10);
     const alsStrobes = new THREE.InstancedMesh(
@@ -925,79 +2006,90 @@ export function buildAirports(worldRoot) {
     if (alsStrobes.instanceColor) alsStrobes.instanceColor.needsUpdate = true;
     group.add(alsPoles, alsBars, alsStrobes);
 
-    // 4. Hangars, Illuminated Glass Terminal Concourse + Twin Jetways, GSE Fleet, Floodlights & ATC Tower
-    const h1 = createHangar3D(54, 20, 68, ap.hangarColor);
-    h1.position.set(RUNWAY_HALF_WID + 135, 0, 110); group.add(h1);
+    // 4. Architectural Airport Buildings: MRO Hangar, International Concourse Terminal + 3 Glass Jetways,
+    //    ARFF Fire Station, Jet-A1 Fuel Farm, Upgraded ATC Tower, ILS Equipment & Truss Floodlight Masts!
+    const h1 = createHangar3D(54, 21, 70, ap.hangarColor, sharedMats);
+    h1.position.set(RUNWAY_HALF_WID + 146, 0, 125);
+    group.add(h1);
 
-    const termGroup = new THREE.Group();
+    const termGroup = createTerminal3D(ap, sharedMats);
     termGroup.position.set(RUNWAY_HALF_WID + 130, 0, -25);
-    const termBody = new THREE.Mesh(new THREE.BoxGeometry(34, 14, 78), sharedMats.termGlassMat);
-    termBody.position.y = 7; termBody.castShadow = true; termBody.receiveShadow = true;
-    const termRoof = new THREE.Mesh(new THREE.BoxGeometry(42, 2.2, 84), sharedMats.termRoofMat);
-    termRoof.position.y = 14.8; termRoof.castShadow = true;
-    termGroup.add(termBody, termRoof);
-
-    [-22, 22].forEach((jz) => {
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(24, 3.6, 3.8), sharedMats.jetwayMat);
-      bridge.position.set(-28, 6.2, jz); bridge.castShadow = true;
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 6.2, 8), sharedMats.jetwayLegMat);
-      leg.position.set(-37, 3.1, jz);
-      termGroup.add(bridge, leg);
-    });
     group.add(termGroup);
 
-    // Aviation Fuel Tanker, Rescue Fire Truck & Instanced Ramp Baggage Tugs/Carts (parked cleanly east on apron, clear of TWY A!)
-    const fuelTruck = new THREE.Group();
-    fuelTruck.position.set(RUNWAY_HALF_WID + 98, 0, 58);
-    const fCab = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.8, 3.2), sharedMats.gseYellowMat);
-    fCab.position.set(0, 1.8, -3.2);
-    const fTank = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 7.2, 12), sharedMats.gseWhiteMat);
-    fTank.rotation.x = Math.PI / 2; fTank.position.set(0, 2.1, 2.0);
-    fuelTruck.add(fCab, fTank); group.add(fuelTruck);
+    const fireStation = createFireStation3D(sharedMats);
+    fireStation.position.set(RUNWAY_HALF_WID + 144, 0, -108);
+    group.add(fireStation);
 
-    const fireTruck = new THREE.Group();
-    fireTruck.position.set(RUNWAY_HALF_WID + 100, 0, -98);
-    const rBody = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.4, 9.6), sharedMats.gseRedMat);
-    rBody.position.y = 2.0;
-    const rBeacon = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.4, 0.6), sharedMats.redEndMat);
-    rBeacon.position.set(0, 3.9, -2.5);
-    fireTruck.add(rBody, rBeacon); group.add(fireTruck);
+    const fuelFarm = createFuelFarm3D(sharedMats);
+    fuelFarm.position.set(RUNWAY_HALF_WID + 154, 0, 212);
+    group.add(fuelFarm);
 
-    // Instanced Ramp Ground Support Baggage Carts / Pushback Tugs (1 draw call!)
-    const gsePositions = [
-      [RUNWAY_HALF_WID + 98, 0.9, -56, 0.15],
-      [RUNWAY_HALF_WID + 96, 0.9, -49, 0.12],
-      [RUNWAY_HALF_WID + 98, 0.9,  12, -0.20],
-      [RUNWAY_HALF_WID + 104, 0.9, 64, 1.55]
-    ];
-    const gseCarts = new THREE.InstancedMesh(sharedMats.gseCartGeo, sharedMats.gseYellowMat, gsePositions.length);
-    gsePositions.forEach(([gx, gy, gz, rotY], idx) => {
-      dummy.position.set(gx, gy, gz);
-      dummy.rotation.set(0, rotY, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      gseCarts.setMatrixAt(idx, dummy.matrix);
-    });
-    gseCarts.instanceMatrix.needsUpdate = true;
-    group.add(gseCarts);
+    group.add(createIlsEquipment3D(sharedMats));
 
-    [-125, 145].forEach((mz) => {
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.7, 26, 8), sharedMats.poleMat);
-      mast.position.set(RUNWAY_HALF_WID + 158, 13, mz);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(3.5, 1.4, 6.2), sharedMats.floodLampMat);
-      head.position.set(RUNWAY_HALF_WID + 156, 26, mz);
-      group.add(mast, head);
+    // Detailed Tall Truss Apron Floodlight Masts illuminating Stands A1-A3 & Hangar Ramp
+    [-125, -75, 82, 170].forEach((mz) => {
+      const mast = createFloodlightMast3D(sharedMats);
+      mast.position.set(RUNWAY_HALF_WID + 114, 0, mz);
+      group.add(mast);
     });
 
     const { group: towerGroup, beaconGroup, radarGroup } = createControlTower3D(ap.towerColor, ap.accent, sharedMats);
-    towerGroup.position.set(RUNWAY_HALF_WID + 114, 0, -145);
+    towerGroup.position.set(RUNWAY_HALF_WID + 118, 0, -162);
     group.add(towerGroup);
-    group.add(createAirportLandmark(ap));
+    group.add(createAirportLandmark(ap, sharedMats));
+
+    // 5. Realistic Multi-Part Ground Support Equipment (GSE) Fleet — ALL parked safely east of lx = 118
+    //    (100% clear of Taxiway Alpha wingtips & Gate A1 parking envelope!)
+    const fuelTruck = createFuelTruck3D(sharedMats);
+    fuelTruck.position.set(RUNWAY_HALF_WID + 102, 0, 74);
+    fuelTruck.rotation.y = 0.22;
+    group.add(fuelTruck);
+
+    const fireTruck = createFireTruck3D(sharedMats);
+    fireTruck.position.set(RUNWAY_HALF_WID + 108, 0, -102);
+    fireTruck.rotation.y = Math.PI * 0.5; // Ready to roll west out of ARFF Station Bay 2!
+    group.add(fireTruck);
+
+    // Wide-body towbarless pushback tugs stationed beside Gates A1 & A2
+    const tug1 = createPushbackTug3D(sharedMats);
+    tug1.position.set(RUNWAY_HALF_WID + 98, 0, -34);
+    tug1.rotation.y = -Math.PI * 0.5;
+    const tug2 = createPushbackTug3D(sharedMats);
+    tug2.position.set(RUNWAY_HALF_WID + 98, 0, 12);
+    tug2.rotation.y = -Math.PI * 0.42;
+    group.add(tug1, tug2);
+
+    // Mobile Passenger Boarding Air-Stairs Truck beside Gate A3 / Hangar Ramp
+    const airStairs = createAirStairs3D(sharedMats);
+    airStairs.position.set(RUNWAY_HALF_WID + 104, 0, 94);
+    airStairs.rotation.y = Math.PI * 0.5;
+    group.add(airStairs);
+
+    // Baggage Tractor + Linked 3-Cart Covered Luggage Train cruising along the Apron Service Road
+    const bagTrain = createBaggageTrain3D(sharedMats);
+    bagTrain.position.set(RUNWAY_HALF_WID + 104, 0, -68);
+    bagTrain.rotation.y = 0.0;
+    group.add(bagTrain);
+
+    // GPU Generator + Belt Loader paired neatly beside Gate A1 & Gate A2 service bays
+    const gpu1 = createGpuAndLoader3D(sharedMats);
+    gpu1.position.set(RUNWAY_HALF_WID + 99, 0, -16);
+    gpu1.rotation.y = -Math.PI * 0.5;
+    const gpu2 = createGpuAndLoader3D(sharedMats);
+    gpu2.position.set(RUNWAY_HALF_WID + 99, 0, 28);
+    gpu2.rotation.y = -Math.PI * 0.5;
+    group.add(gpu1, gpu2);
+
+    // High-Visibility Checkered Airport Ops "FOLLOW ME" SUV stationed beside ATC Tower
+    const followMe = createFollowMeVehicle3D(sharedMats);
+    followMe.position.set(RUNWAY_HALF_WID + 98, 0, -138);
+    followMe.rotation.y = 0.45;
+    group.add(followMe);
 
     // 4b. Galvanized Chain-Link Perimeter Security Fence & Landside Access Gate around entire airfield!
     addAirportPerimeterFence(group, ap, sharedMats);
 
-    // 5. Live Wind-Aligned Animated 3D Windsock (striped orange/white, rotates along live wind vector & droops in light air!)
+    // 6. Live Wind-Aligned Animated 3D Windsock (striped orange/white, rotates along live wind vector!)
     const sockX = ap.hasDualRunway ? -95 : -RUNWAY_HALF_WID - 18;
     const sockPole = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 12, 8), sharedMats.poleMat);
     sockPole.position.set(sockX, 6, 420);
@@ -1021,7 +2113,7 @@ export function buildAirports(worldRoot) {
     windsockPivot.add(sockDroopPivot);
     group.add(windsockPivot);
 
-    // 6. Portfolio Arrival Gate Arch (non-start airports)
+    // 7. Portfolio Arrival Gate Arch (non-start airports)
     let gateAccentMat = null;
     if (ap.id !== 'start') {
       const pylonMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.28 });
@@ -1130,6 +2222,7 @@ export function buildAirports(worldRoot) {
 
   const strobeLitCol = new THREE.Color(0xffffff);
   const strobeDimCol = new THREE.Color(0x64748b);
+  let lastWigWagPhase = -1;
 
   return {
     airportObjects,
@@ -1140,6 +2233,14 @@ export function buildAirports(worldRoot) {
     apronFloodLights,
     update(time, playerWorldPos, activeDestination, windWorld = null, approachSign = 1, taxiRibbonPts = null) {
       const rabbitIdx = 9 - (Math.floor(time * 12) % 10);
+
+      // Alternating Runway Guard Lights ("Wig-Wags") across all active hold-short intersections (~1.6 Hz)!
+      const wwPhase = Math.floor(time * 3.2) & 1;
+      if (wwPhase !== lastWigWagPhase) {
+        lastWigWagPhase = wwPhase;
+        sharedMats.wigWagMatA.color.setHex(wwPhase === 0 ? 0xfbbf24 : 0x5c2b06);
+        sharedMats.wigWagMatB.color.setHex(wwPhase === 1 ? 0xfbbf24 : 0x5c2b06);
+      }
 
       const wSpeed = windWorld ? Math.hypot(windWorld.x, windWorld.z) : 3.0;
       const windWorldYaw = windWorld && wSpeed > 0.2 ? Math.atan2(windWorld.x, windWorld.z) : 0;

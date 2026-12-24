@@ -213,6 +213,25 @@ button:focus-visible {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.hangar-tabs-one {
+  grid-template-columns: 1fr;
+}
+
+.hangar-card-solo {
+  flex-direction: column;
+  gap: 3px;
+  cursor: default;
+}
+
+.hc-sub {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: #f4c856;
+  text-transform: uppercase;
+}
+
 .hangar-card {
   min-width: 0;
   overflow: hidden;
@@ -490,7 +509,8 @@ button:focus-visible {
   pointer-events: auto;
 }
 
-.cmd-btn {
+.cmd-btn,
+.cmd-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -504,8 +524,18 @@ button:focus-visible {
   font-size: 0.69rem;
   font-weight: 600;
   letter-spacing: 0.04em;
+}
+
+.cmd-btn {
   cursor: pointer;
   transition: background 0.14s ease, color 0.14s ease;
+}
+
+.cmd-badge {
+  color: #f4d272;
+  cursor: default;
+  user-select: none;
+  white-space: nowrap;
 }
 
 .cmd-btn:hover {
@@ -4548,7 +4578,8 @@ kbd {
   #btn-help-toggle {
     display: none;
   }
-  .cmd-btn {
+  .cmd-btn,
+  .cmd-badge {
     padding: 0 7px;
     font-size: 0.62rem;
     flex-shrink: 0;

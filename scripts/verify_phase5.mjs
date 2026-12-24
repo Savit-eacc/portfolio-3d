@@ -82,9 +82,9 @@ for (const destId of ['about', 'education', 'experience', 'projects', 'skills'])
   );
 }
 
-console.log('\n[TEST 2] Chained Multi-Hop Flight (CYMX -> CYPR Projects -> CYED Alpine Education) on B-2 Spirit');
+console.log('\n[TEST 2] Chained Multi-Hop Flight (CYMX -> CYPR Projects -> CYED Alpine Education) on Haryana Airways A220');
 {
-  const fdm = new FlightDynamicsModel('b2', getTerrainHeight);
+  const fdm = new FlightDynamicsModel('a220', getTerrainHeight);
   fdm.atmosphere.surfaceWindSpeedKts = 6;
   fdm.atmosphere.turbulenceIntensity = 0.06;
   fdm.resetToAirport(AIRPORTS_DATA[0], 680);
@@ -93,14 +93,14 @@ console.log('\n[TEST 2] Chained Multi-Hop Flight (CYMX -> CYPR Projects -> CYED 
   const hop1 = runEndToEndHop(fdm, ap, AIRPORTS_DATA.find((a) => a.id === 'projects'), 460);
   assert(
     hop1.arrived && !hop1.crashed && hop1.onRunway,
-    `B-2 Hop 1 (CYMX -> CYPR): arrived=${hop1.arrived}, onRwy=${hop1.onRunway}, t=${hop1.simTime.toFixed(0)}s, tdSink=${hop1.tdSinkMps.toFixed(2)} m/s${hop1.crashed ? ` CRASH:${hop1.crashReason}` : ''}`
+    `Haryana Airways A220 Hop 1 (CYMX -> CYPR): arrived=${hop1.arrived}, onRwy=${hop1.onRunway}, t=${hop1.simTime.toFixed(0)}s, tdSink=${hop1.tdSinkMps.toFixed(2)} m/s${hop1.crashed ? ` CRASH:${hop1.crashReason}` : ''}`
   );
 
   // Immediately depart from parked state at CYPR -> fly to alpine ridge CYED!
   const hop2 = runEndToEndHop(fdm, ap, AIRPORTS_DATA.find((a) => a.id === 'education'), 520);
   assert(
     hop2.arrived && !hop2.crashed && hop2.onRunway,
-    `B-2 Hop 2 Chained (CYPR -> CYED Alpine): arrived=${hop2.arrived}, onRwy=${hop2.onRunway}, t=${hop2.simTime.toFixed(0)}s, tdSink=${hop2.tdSinkMps.toFixed(2)} m/s${hop2.crashed ? ` CRASH:${hop2.crashReason}` : ''}`
+    `Haryana Airways A220 Hop 2 Chained (CYPR -> CYED Alpine): arrived=${hop2.arrived}, onRwy=${hop2.onRunway}, t=${hop2.simTime.toFixed(0)}s, tdSink=${hop2.tdSinkMps.toFixed(2)} m/s${hop2.crashed ? ` CRASH:${hop2.crashReason}` : ''}`
   );
 }
 

@@ -1,8 +1,7 @@
 /**
- * Phase 1 — Dimensionally & Aerodynamically Exact Aircraft Specification Manifests
+ * Phase 1 — Dimensionally & Aerodynamically Exact Aircraft Specification Manifest
  * Fleet:
- *   1. Airbus A220-300 (CS300): Length 38.71 m, Wingspan 35.10 m, Height 11.50 m
- *   2. Northrop Grumman B-2 Spirit: Length 21.03 m, Wingspan 52.43 m, Height 5.18 m
+ *   Haryana Airways — Airbus A220-300 (CS300): Length 38.71 m, Wingspan 35.10 m, Height 11.50 m
  *
  * All body coordinates are in meters relative to CG (0, 0, 0):
  *   +X = Starboard (Right), +Y = Dorsal (Up), -Z = Forward (Nose), +Z = Aft (Tail)
@@ -11,13 +10,14 @@
 export const AIRCRAFT_SPECS = {
   a220: {
     id: 'a220',
-    name: 'Airbus A220',
-    shortName: 'Airbus A220',
+    airline: 'Haryana Airways',
+    name: 'Haryana Airways · Airbus A220',
+    shortName: 'Haryana Airways A220',
     icaoType: 'BCS3',
     category: 'Commercial Narrowbody',
-    registration: 'C-SAVT',
-    accent: '#38bdf8',
-    description: 'Supercritical NACA wing, PW1524G geared turbofans, Fowler flaps, spoilers, 3D Collins glass cockpit, and Airbus Normal Law FBW.',
+    registration: 'VT-HRY',
+    accent: '#eab308',
+    description: 'Haryana Airways flagship Airbus A220 with supercritical NACA wing, PW1524G geared turbofans, Fowler flaps, spoilers, 3D Collins glass cockpit, and Normal Law FBW.',
 
     // Exact published dimensions (verified to < 1% in Phase 1 audit!)
     dimensions: {
@@ -220,7 +220,7 @@ export const AIRCRAFT_SPECS = {
         {
           id: 'main_R',
           attachPos: [3.35, -0.85, 1.00],
-          restLength: 2.60,
+          restLength: 2.60, // -0.85 - 2.60 = -3.45 m exact!
           springK: 1250000,
           damperC: 210000,
           steerable: false,
@@ -271,267 +271,5 @@ export const AIRCRAFT_SPECS = {
     wheelPositions: [[-3.35, -3.45, 1.00], [3.35, -3.45, 1.00]],
     exhaustOffsets: [[-5.75, -1.42, 0.25], [5.75, -1.42, 0.25]],
     wingtipOffsets: [[-17.55, 2.55, 4.90], [17.55, 2.55, 4.90]]
-  },
-
-  // =========================================================================
-  // 2. NORTHROP GRUMMAN B-2 SPIRIT (21.03 m LENGTH × 52.43 m SPAN × 5.18 m HEIGHT)
-  // =========================================================================
-  b2: {
-    id: 'b2',
-    name: 'B2 Spirit',
-    shortName: 'B2 Spirit',
-    icaoType: 'B2',
-    category: 'Stealth Flying Wing',
-    registration: '82-1066',
-    accent: '#a78bfa',
-    description: 'Continuous 19-station reflexed-airfoil flying wing with S-duct dorsal intakes, wingtip split drag-rudders, and quad-redundant FBW.',
-
-    dimensions: {
-      wingspan: 52.43,
-      length: 21.03,
-      height: 5.18,
-      fuselageWidth: 7.20,
-      fuselageHeight: 2.45,
-      gearHeight: 2.88, // CG to tire ground contact patch
-      tailFinTopY: 2.30 // 2.30 - (-2.88) = 5.18 m exact height!
-    },
-
-    mass: 112000,
-    fuelCapacityKg: 75750,
-    inertia: {
-      Ixx: 6.40e6,
-      Iyy: 2.85e6,
-      Izz: 8.95e6,
-      Ixz: 9.50e4
-    },
-
-    wingArea: 478.0,
-    wingSpan: 52.43,
-    meanAeroChord: 10.2,
-    aspectRatio: 5.75,
-    oswaldE: 0.90,
-
-    // Multi-Surface Blade-Element Flying Wing Panels (Relaxed Static Margin ~6% MAC + Elevon Authority!)
-    aeroElements: [
-      {
-        name: 'center_body',
-        pos: [0, 0.25, -1.35],
-        area: 128.0,
-        chord: 15.8,
-        normalAxis: 'Y',
-        dihedralDeg: 0,
-        incidenceDeg: 0.4,
-        cl0: 0.12,
-        clAlpha: 4.55,
-        clMax: 1.32,
-        alphaStallDeg: 16.5,
-        cd0: 0.011,
-        cm0: 0.012, // Reflexed trailing edge pitch stability!
-        flapWeight: 0.55,
-        elevatorWeight: 0.0
-      },
-      {
-        name: 'wing_inner_L',
-        pos: [-9.2, 0.12, -0.15],
-        area: 108.0,
-        chord: 11.4,
-        normalAxis: 'Y',
-        dihedralDeg: 1.5,
-        incidenceDeg: 0.3,
-        cl0: 0.14,
-        clAlpha: 4.75,
-        clMax: 1.38,
-        alphaStallDeg: 16.2,
-        cd0: 0.010,
-        cm0: 0.016,
-        flapWeight: 0.85,
-        elevatorWeight: 0.0,
-        aileronWeight: 0.35
-      },
-      {
-        name: 'wing_inner_R',
-        pos: [9.2, 0.12, -0.15],
-        area: 108.0,
-        chord: 11.4,
-        normalAxis: 'Y',
-        dihedralDeg: 1.5,
-        incidenceDeg: 0.3,
-        cl0: 0.14,
-        clAlpha: 4.75,
-        clMax: 1.38,
-        alphaStallDeg: 16.2,
-        cd0: 0.010,
-        cm0: 0.016,
-        flapWeight: 0.85,
-        elevatorWeight: 0.0,
-        aileronWeight: -0.35
-      },
-      {
-        name: 'wing_outer_L',
-        pos: [-19.4, 0.10, 3.65],
-        area: 67.0,
-        chord: 5.4,
-        normalAxis: 'Y',
-        dihedralDeg: 1.5,
-        incidenceDeg: -0.8, // Swept flying-wing washout provides natural longitudinal pitch stability!
-        cl0: 0.12,
-        clAlpha: 4.60,
-        clMax: 1.34,
-        alphaStallDeg: 17.0,
-        cd0: 0.009,
-        cm0: 0.024,
-        elevatorWeight: 0.45,
-        aileronWeight: 1.0,
-        splitRudderSide: -1, // Opens on left yaw or symmetric speedbrake!
-        spoilerWeight: 1.0
-      },
-      {
-        name: 'wing_outer_R',
-        pos: [19.4, 0.10, 3.65],
-        area: 67.0,
-        chord: 5.4,
-        normalAxis: 'Y',
-        dihedralDeg: 1.5,
-        incidenceDeg: -0.8,
-        cl0: 0.12,
-        clAlpha: 4.60,
-        clMax: 1.34,
-        alphaStallDeg: 17.0,
-        cd0: 0.009,
-        cm0: 0.024,
-        elevatorWeight: 0.45,
-        aileronWeight: -1.0,
-        splitRudderSide: 1,
-        spoilerWeight: 1.0
-      },
-      // Centerline Gust-Load Alleviation System (GLAS) Beavertail Trailing-Edge Pitch Surface!
-      {
-        name: 'beavertail_glas',
-        pos: [0, 0.15, 7.6],
-        area: 28.0,
-        chord: 2.8,
-        normalAxis: 'Y',
-        dihedralDeg: 0,
-        incidenceDeg: -0.6,
-        cl0: 0.0,
-        clAlpha: 1.6,
-        clMax: 1.55,
-        alphaStallDeg: 20.0,
-        cd0: 0.006,
-        cm0: 0,
-        elevatorWeight: 2.15
-      },
-      // Virtual Digital FBW Yaw Stability Fin + Split-Rudder Authority
-      {
-        name: 'fbw_yaw_damper',
-        pos: [0, 0.4, 9.6],
-        area: 30.0,
-        chord: 4.2,
-        normalAxis: 'X',
-        cl0: 0,
-        clAlpha: 4.4,
-        clMax: 1.25,
-        alphaStallDeg: 20,
-        cd0: 0.004,
-        rudderWeight: 1.0
-      }
-    ],
-
-    // 4 x General Electric F118-GE-100 Turbofans (modeled as 2 paired nacelle bays)
-    propulsion: {
-      type: 'turbofan',
-      numEngines: 2, // Left twin-bay & Right twin-bay (2 x 154 kN = 308 kN total!)
-      maxStaticThrustPerEngineN: 175000,
-      idleThrustFraction: 0.04,
-      reverseThrustFraction: 0.35, // Split-rudder drag + ground braking assist
-      n1Idle: 22.0,
-      n2Idle: 60.0,
-      n1SpoolUpTau: 1.35,
-      n1SpoolDownTau: 1.15,
-      fuelFlowMaxKgS: 1.35,
-      egtIdleC: 425,
-      egtMaxC: 915,
-      enginePositions: [
-        [-3.65, 0.85, 1.5],
-        [3.65, 0.85, 1.5]
-      ]
-    },
-
-    gear: {
-      strutTravel: 0.42,
-      wheels: [
-        {
-          id: 'nose',
-          attachPos: [0, -0.58, -6.00],
-          restLength: 2.30, // -0.58 - 2.30 = -2.88 m exact!
-          springK: 1180000,
-          damperC: 190000,
-          steerable: true,
-          maxSteerDeg: 52,
-          braked: false,
-          wheelRadius: 0.44
-        },
-        {
-          id: 'main_L',
-          attachPos: [-6.10, -0.48, 1.60],
-          restLength: 2.40, // -0.48 - 2.40 = -2.88 m exact!
-          springK: 2400000,
-          damperC: 410000,
-          steerable: false,
-          braked: true,
-          wheelRadius: 0.54
-        },
-        {
-          id: 'main_R',
-          attachPos: [6.10, -0.48, 1.60],
-          restLength: 2.40,
-          springK: 2400000,
-          damperC: 410000,
-          steerable: false,
-          braked: true,
-          wheelRadius: 0.54
-        }
-      ]
-    },
-
-    vSpeeds: {
-      vs1Clean: 102,
-      vs0Flaps: 84,
-      v1: 120,
-      vr: 128,
-      v2: 140,
-      vfe1: 230,
-      vfeFull: 185,
-      vref: 130,
-      vCruise: 295,
-      vno: 350,
-      vmo: 390,
-      mmo: 0.90
-    },
-    envelope: {
-      maxPitchUpDeg: 26.0,
-      maxPitchDownDeg: -18.0,
-      maxGroundPitchDeg: 11.2,
-      maxBankDeg: 60.0,
-      neutralBankReturnDeg: 30.0,
-      maxRollRateDeg: 13.5,
-      maxPitchRateDeg: 7.5,
-      maxGClean: 2.6,
-      minGClean: -0.5,
-      maxGFlaps: 2.0,
-      alphaProtDeg: 13.5,
-      alphaMaxDeg: 15.2
-    },
-
-    cameras: {
-      cockpitEye: [-0.42, 1.78, -5.96],
-      cockpitLookOffset: [0, -0.05, -40],
-      chaseOffset: [0, 10.5, 50],
-      wingViewPos: [-4.8, 1.45, -2.5],
-      wingViewLook: [-22.0, 0.2, 7.5]
-    },
-    wheelPositions: [[-6.10, -2.88, 1.60], [6.10, -2.88, 1.60]],
-    exhaustOffsets: [[-3.65, 0.95, 4.4], [3.65, 0.95, 4.4]],
-    wingtipOffsets: [[-26.20, 0.14, 7.6], [26.20, 0.14, 7.6]]
   }
 };
