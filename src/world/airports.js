@@ -907,9 +907,9 @@ export function buildAirports(worldRoot) {
   // 3D Rectangular ILS Approach Vector Gates along locked approach corridor (clean aviation rectangles, NOT circles!)
   const skywayGroup = new THREE.Group();
   const skywayHoops = [];
-  const gateW = 54;
-  const gateH = 26;
-  const barT = 1.15;
+  const gateW = 68;
+  const gateH = 28;
+  const barT = 1.2;
   const gateShape = new THREE.Shape();
   gateShape.moveTo(-gateW * 0.5, -gateH * 0.5);
   gateShape.lineTo( gateW * 0.5, -gateH * 0.5);
@@ -1083,7 +1083,7 @@ export function buildAirports(worldRoot) {
           const alongPos = tdzAlong - distBeforeTdz;
           const hx = activeDestination.x + alongPos * vx;
           const hz = activeDestination.z + alongPos * vz;
-          const hy = activeDestination.elevation + 14 + distBeforeTdz * 0.0524;
+          const hy = activeDestination.elevation + 5.0 + distBeforeTdz * 0.05241;
           const hoop = skywayHoops[i];
           hoop.position.set(hx, hy, hz);
           hoop.rotation.y = appAngle;

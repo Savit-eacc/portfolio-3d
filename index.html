@@ -979,13 +979,64 @@
           </div>
         </div>
 
-        <!-- IMPACT RECOVERY OVERLAY -->
-        <div id="crash-screen" class="hidden">
+        <!-- IMPACT RECOVERY OVERLAY (STUDIO ECAM / FDR INCIDENT INTERLOCK) -->
+        <div id="crash-screen" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="crash-heading">
           <div class="crash-card">
-            <span class="crash-kicker">FLIGHT SAFETY INTERLOCK</span>
-            <h1>AIRFRAME IMPACT</h1>
-            <p id="crash-reason">HARD IMPACT DETECTED</p>
-            <div class="crash-sub">Resetting to Mirabel Test Base Runway 36R...</div>
+            <div class="crash-hazard-bar" aria-hidden="true"></div>
+            <div class="crash-top-bar">
+              <div class="crash-status-pill">
+                <span class="crash-led" aria-hidden="true"></span>
+                <span>MASTER WARN · ECAM INTERLOCK</span>
+              </div>
+              <span class="crash-fdr-tag">FDR SNAPSHOT</span>
+            </div>
+
+            <div class="crash-body">
+              <div class="crash-emblem" aria-hidden="true">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
+                  <path d="M12 9v4"/>
+                  <path d="M12 17h.01"/>
+                </svg>
+              </div>
+              <h1 id="crash-heading">AIRFRAME IMPACT</h1>
+              <div class="crash-reason-badge" id="crash-reason">HARD IMPACT DETECTED</div>
+
+              <div class="crash-fdr-grid">
+                <div class="crash-fdr-cell">
+                  <span>VERTICAL SPD</span>
+                  <strong id="crash-vs">-1,200 FPM</strong>
+                </div>
+                <div class="crash-fdr-cell">
+                  <span>AIRSPEED</span>
+                  <strong id="crash-ias">145 KIAS</strong>
+                </div>
+                <div class="crash-fdr-cell">
+                  <span>PITCH / BANK</span>
+                  <strong id="crash-att">0° / 0°</strong>
+                </div>
+                <div class="crash-fdr-cell">
+                  <span>AIRFRAME</span>
+                  <strong id="crash-ac">AIRBUS A220</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="crash-footer">
+              <div class="crash-recovery-meta">
+                <span>AUTO-REPOSITION · MIRABEL CYMX RWY 36R</span>
+                <strong id="crash-countdown">4.2s</strong>
+              </div>
+              <div class="crash-progress-track">
+                <div id="crash-progress-fill"></div>
+              </div>
+              <div class="crash-actions">
+                <button id="btn-crash-reset" class="crash-btn-primary">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                  <span>REPOSITION TO RWY 36R NOW</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

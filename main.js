@@ -80,6 +80,12 @@ const els = {
   radarOverlay: document.getElementById('radar-overlay'),
   crashScreen: document.getElementById('crash-screen'),
   crashReason: document.getElementById('crash-reason'),
+  crashVs: document.getElementById('crash-vs'),
+  crashIas: document.getElementById('crash-ias'),
+  crashAtt: document.getElementById('crash-att'),
+  crashAc: document.getElementById('crash-ac'),
+  crashCountdown: document.getElementById('crash-countdown'),
+  crashProgressFill: document.getElementById('crash-progress-fill'),
   mobileControls: document.getElementById('mobile-controls'),
   mobileWarning: document.getElementById('mobile-warning'),
   mobileStickKnob: document.getElementById('mobile-stick-knob'),
@@ -442,6 +448,25 @@ function openFigureLightbox(figEl) {
   if (figLbTitle) figLbTitle.textContent = titleText;
   figLbCanvas.innerHTML = '';
   const clonedSvg = svg.cloneNode(true);
+  // Namespace cloned SVG <defs> IDs so gradients/patterns render cleanly inside the lightbox on every browser
+  const defsIds = new Map();
+  clonedSvg.querySelectorAll('defs [id]').forEach((el) => {
+    const oldId = el.getAttribute('id');
+    const newId = `lb-${oldId}`;
+    defsIds.set(oldId, newId);
+    el.setAttribute('id', newId);
+  });
+  if (defsIds.size > 0) {
+    clonedSvg.querySelectorAll('[fill],[stroke]').forEach((el) => {
+      ['fill', 'stroke'].forEach((attr) => {
+        const val = el.getAttribute(attr);
+        if (val && val.startsWith('url(#')) {
+          const ref = val.slice(5, -1);
+          if (defsIds.has(ref)) el.setAttribute(attr, `url(#${defsIds.get(ref)})`);
+        }
+      });
+    });
+  }
   clonedSvg.removeAttribute('width');
   clonedSvg.removeAttribute('height');
   clonedSvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
@@ -824,6 +849,12 @@ document.getElementById('btn-reset-rwy')?.addEventListener('click', () => {
   applySpawnPosition('runway');
   showToast('RESET TO MIRABEL CYMX RUNWAY 36R');
 });
+document.getElementById('btn-crash-reset')?.addEventListener('click', () => {
+  crashTimer = 0;
+  els.crashScreen?.classList.add('hidden');
+  applySpawnPosition('runway');
+  showToast('REPOSITIONED TO MIRABEL CYMX RUNWAY 36R');
+});
 document.getElementById('btn-help-toggle')?.addEventListener('click', () => els.controlsPopover.classList.toggle('hidden'));
 document.getElementById('btn-close-help')?.addEventListener('click', () => els.controlsPopover.classList.add('hidden'));
 document.getElementById('close-btn')?.addEventListener('click', closeDossierModal);
@@ -1151,9 +1182,18 @@ function stepPhysics(dt) {
   }
 
   if (res.crashed) {
-    crashTimer = 3.2;
+    crashTimer = 4.2;
     autopilot.disengage();
-    els.crashReason.textContent = res.reason;
+    if (els.crashReason) els.crashReason.textContent = res.reason;
+    if (els.crashVs) {
+      const fpm = Math.round(fdm.vsiFpm);
+      els.crashVs.textContent = `${fpm > 0 ? '+' : ''}${fpm.toLocaleString('en-US')} FPM`;
+    }
+    if (els.crashIas) els.crashIas.textContent = `${Math.round(fdm.iasKts)} KIAS`;
+    if (els.crashAtt) els.crashAtt.textContent = `${fdm.pitchDeg >= 0 ? '+' : ''}${Math.round(fdm.pitchDeg)}° / ${Math.round(fdm.rollDeg)}°`;
+    if (els.crashAc) els.crashAc.textContent = (fdm.spec?.shortName || fdm.spec?.name || 'AIRBUS A220').toUpperCase();
+    if (els.crashCountdown) els.crashCountdown.textContent = '4.2s';
+    if (els.crashProgressFill) els.crashProgressFill.style.transform = 'scaleX(1)';
     els.crashScreen.classList.remove('hidden');
   } else {
     checkRunwayArchCrossing();
@@ -1260,7 +1300,7 @@ function updateHudReadouts(dt) {
   }
 
   // Inhibit GPWS nuisance pull-up during active ILS approach / flare!
-  const apOnApproach = autopilot.enabled && (autopilot.phase === 'APPROACH' || autopilot.phase === 'FINAL' || autopilot.phase === 'FLARE');
+  const apOnApproach = autopilot.enabled && (autopilot.phase === 'ILS_APPROACH' || autopilot.phase === 'APPROACH' || autopilot.phase === 'FINAL' || autopilot.phase === 'FLARE');
   els.stallWarn.classList.toggle('hidden', !fdm.isStalling);
   els.gpwsAlert.classList.toggle('hidden', !fdm.gpwsActive || apOnApproach);
   els.overspeedAlert.classList.toggle('hidden', !fdm.isOverspeed);
@@ -1327,6 +1367,8 @@ function animate(nowMs) {
 
   if (crashTimer > 0) {
     crashTimer -= frameDt;
+    if (els.crashCountdown) els.crashCountdown.textContent = `${Math.max(0, crashTimer).toFixed(1)}s`;
+    if (els.crashProgressFill) els.crashProgressFill.style.transform = `scaleX(${Math.max(0, Math.min(1, crashTimer / 4.2)).toFixed(3)})`;
     if (crashTimer <= 0) {
       els.crashScreen.classList.add('hidden');
       applySpawnPosition('runway');
