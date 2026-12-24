@@ -71,6 +71,7 @@ const els = {
   cornerNav: document.getElementById('corner-nav'),
   hud: document.getElementById('hud'),
   cockpitPanel: document.getElementById('cockpit-panel'),
+  cockpitViewBar: document.getElementById('cockpit-view-bar'),
   minimalHud: document.getElementById('minimal-hud'),
   mouseYokeReticle: document.getElementById('mouse-yoke-reticle'),
   mouseYokePip: document.getElementById('mouse-yoke-pip'),
@@ -683,13 +684,30 @@ function toggleAutopilot() {
   syncFcuButtons(true);
 }
 
+let cockpit2dPanelOverride = false;
+
+function syncCameraModeUI() {
+  const mode = cameraRig.mode;
+  const isCp = mode === 'COCKPIT';
+  const lbl = document.querySelector('#btn-cam-cycle .cmd-val');
+  if (lbl) lbl.textContent = mode;
+  document.getElementById('btn-cockpit-view')?.classList.toggle('active', isCp);
+  if (gameStarted) {
+    const phone = isPhoneLayout();
+    const show2dPanel = !minimalHudMode && !phone && (!isCp || cockpit2dPanelOverride);
+    els.cockpitPanel.classList.toggle('hidden', !show2dPanel);
+    els.cockpitViewBar?.classList.toggle('hidden', !isCp || minimalHudMode);
+    document.getElementById('btn-cp-panel-toggle')?.classList.toggle('active', cockpit2dPanelOverride);
+  }
+}
+
 function toggleMinimalHud() {
   minimalHudMode = !minimalHudMode;
   document.getElementById('btn-minhud-toggle')?.classList.toggle('active', minimalHudMode);
   if (gameStarted) {
     els.cornerNav.classList.toggle('hidden', minimalHudMode);
-    els.cockpitPanel.classList.toggle('hidden', minimalHudMode);
     els.minimalHud.classList.toggle('hidden', !minimalHudMode);
+    syncCameraModeUI();
   }
 }
 
@@ -702,9 +720,43 @@ function toggleMouseYoke() {
 
 function cycleCamera() {
   const mode = cameraRig.cycleMode();
-  const lbl = document.querySelector('#btn-cam-cycle .cmd-val');
-  if (lbl) lbl.textContent = mode;
-  showToast(`CAMERA: ${mode}${mode === 'COCKPIT' ? ' · DRAG TO FREE-LOOK' : mode === 'DRONE' ? ' · IJKL + MOUSE' : ''}`);
+  if (mode === 'COCKPIT') cockpit2dPanelOverride = false;
+  syncCameraModeUI();
+  showToast(
+    mode === 'COCKPIT'
+      ? 'A220 VIRTUAL COCKPIT · KEYS 1-5 VIEWS · DRAG FREE-LOOK · SCROLL ZOOM'
+      : `CAMERA: ${mode}${mode === 'DRONE' ? ' · IJKL + O/; + MOUSE' : ''}`
+  );
+}
+
+function toggleCockpitView() {
+  const nextMode = cameraRig.isInterior ? 'CHASE' : 'COCKPIT';
+  cameraRig.setMode(nextMode);
+  if (nextMode === 'COCKPIT') {
+    cockpit2dPanelOverride = false;
+    cameraRig.setCockpitPreset('CAPT');
+    document.querySelectorAll('.cpv-btn[data-cp-preset]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.cpPreset === 'CAPT');
+    });
+  }
+  syncCameraModeUI();
+  showToast(
+    nextMode === 'COCKPIT'
+      ? 'A220 PRO LINE FUSION COCKPIT · 1-5 VIEWS · DRAG LOOK · DOUBLE-CLICK RESET'
+      : 'CAMERA: CHASE'
+  );
+}
+
+function selectCockpitPreset(preset) {
+  if (!cameraRig.isInterior) {
+    cameraRig.setMode('COCKPIT');
+    cockpit2dPanelOverride = false;
+  }
+  const active = cameraRig.setCockpitPreset(preset);
+  document.querySelectorAll('.cpv-btn[data-cp-preset]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.cpPreset === active);
+  });
+  syncCameraModeUI();
 }
 
 function toggleRadar(forceState = null) {
@@ -740,6 +792,8 @@ const inputManager = new InputManager({
     syncFcuButtons();
   },
   onCycleCamera: () => cycleCamera(),
+  onToggleCockpit: () => toggleCockpitView(),
+  isDroneCamActive: () => cameraRig.mode === 'DRONE',
   onCycleSky: () => {
     if (!skySystem) return;
     const hr = skySystem.togglePreset();
@@ -828,9 +882,9 @@ function enterFlightDeck() {
   const phone = isPhoneLayout();
   els.cornerNav.classList.toggle('hidden', minimalHudMode);
   if (phone) els.cornerNav.classList.add('mobile-collapsed');
-  els.cockpitPanel.classList.toggle('hidden', minimalHudMode || phone);
   els.minimalHud.classList.toggle('hidden', !minimalHudMode);
   els.mobileControls.classList.toggle('hidden', !phone);
+  syncCameraModeUI();
   inputManager.setEnabled(true);
   if (selectedSpawnMode === 'gate') {
     atc.requestTaxiToRunway(fdm);
@@ -852,6 +906,23 @@ document.getElementById('btn-hero-fly')?.addEventListener('click', () => {
 
 // Top Command Bar & ATC Radio Controls
 document.getElementById('btn-cam-cycle')?.addEventListener('click', cycleCamera);
+document.getElementById('btn-cockpit-view')?.addEventListener('click', toggleCockpitView);
+document.getElementById('btn-cp-ext')?.addEventListener('click', toggleCockpitView);
+document.getElementById('btn-cp-panel-toggle')?.addEventListener('click', () => {
+  cockpit2dPanelOverride = !cockpit2dPanelOverride;
+  syncCameraModeUI();
+});
+document.querySelectorAll('.cpv-btn[data-cp-preset]').forEach((btn) => {
+  btn.addEventListener('click', () => selectCockpitPreset(btn.dataset.cpPreset));
+});
+window.addEventListener('keydown', (e) => {
+  if (!gameStarted || modalOpen || e.target?.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  if (cameraRig.isInterior) {
+    const presetMap = { '1': 'CAPT', '2': 'HUD', '3': 'PEDESTAL', '4': 'OVERHEAD', '5': 'FO' };
+    if (presetMap[k]) selectCockpitPreset(presetMap[k]);
+  }
+});
 document.getElementById('btn-atc-toggle')?.addEventListener('click', () => toggleAtcPanel());
 els.atcBox?.addEventListener('click', () => toggleAtcPanel());
 document.getElementById('btn-close-atc')?.addEventListener('click', () => toggleAtcPanel(false));
@@ -1209,8 +1280,8 @@ function checkMobileLayout() {
     els.cornerNav.classList.remove('mobile-collapsed');
   }
   if (gameStarted) {
-    els.cockpitPanel.classList.toggle('hidden', minimalHudMode || phone);
     els.mobileControls.classList.toggle('hidden', !phone || minimalHudMode);
+    syncCameraModeUI();
   }
 }
 function syncAppViewportHeight() {
@@ -1523,7 +1594,10 @@ function animate(nowMs) {
       activeAircraft.effectsRoot.position.copy(activeAircraft.root.position);
       activeAircraft.effectsRoot.quaternion.copy(activeAircraft.root.quaternion);
     }
-    activeAircraft.updateVisuals(fdm.getRigState(), simClock, skySystem.state);
+    const rigState = fdm.getRigState();
+    rigState.isInterior = cameraRig.isInterior;
+    rigState.autopilot = autopilot;
+    activeAircraft.updateVisuals(rigState, simClock, skySystem.state);
   }
 
   // Update 5-Mode MSFS Camera Suite (passes autopilot & simSpeedMult for zero-shake 1x/2x/4x tracking!)
@@ -1597,7 +1671,7 @@ function animate(nowMs) {
     const camDist = camera.position.distanceTo(activeAircraft.root.position);
     spatialAudio.update(frameDt, fdm, cameraRig.isInterior, camDist);
 
-    const showDesktopGlass = !minimalHudMode && !isPhoneLayout();
+    const showDesktopGlass = !minimalHudMode && !isPhoneLayout() && (!cameraRig.isInterior || cockpit2dPanelOverride);
     avionics.updateAll(
       frameDt,
       fdm,
@@ -1608,7 +1682,8 @@ function animate(nowMs) {
       els.radarCanvas,
       radarOpen,
       cameraRig.isInterior,
-      showDesktopGlass ? els.eicasCanvas : null
+      showDesktopGlass ? els.eicasCanvas : null,
+      atc
     );
 
     updateHudReadouts(frameDt);

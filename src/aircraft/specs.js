@@ -262,8 +262,8 @@ export const AIRCRAFT_SPECS = {
 
     // Camera Anchors (Body Frame)
     cameras: {
-      cockpitEye: [-0.44, 1.38, -14.78], // Captain left seat eye point looking cleanly out real curved glazing!
-      cockpitLookOffset: [0, -0.06, -40],
+      cockpitEye: [-0.52, 1.49, -14.78], // Exact Captain Real A220 GLB Design Eye Point (HUD + 5 Pro Line Fusion LCDs!)
+      cockpitLookOffset: [0, -0.14, -40],
       chaseOffset: [0, 9.5, 44],
       wingViewPos: [-2.15, 0.72, -4.6], // Over-wing window looking aft at PW1500G & winglet!
       wingViewLook: [-12.5, -0.2, 4.5]

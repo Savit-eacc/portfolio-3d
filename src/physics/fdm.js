@@ -972,7 +972,11 @@ export class FlightDynamicsModel {
       noseSteerRad: this.noseSteerRad,
       reverseActive: this.propulsion.reverseActive,
       onGround: this.onGround,
-      speedMps: this.speedMps
+      speedMps: this.speedMps,
+      parkingBrake: this.parkingBrake,
+      spoilersArmed: this.spoilersArmed,
+      isStalling: this.isStalling,
+      isOverspeed: this.isOverspeed
     };
   }
 }

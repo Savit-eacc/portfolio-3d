@@ -556,6 +556,9 @@
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
               <span class="cmd-val">CHASE</span>
             </button>
+            <button id="btn-cockpit-view" class="cmd-btn cmd-cockpit-btn" title="Jump into Exact Airbus A220 3D Cockpit [Z]">
+              <span class="cmd-val">COCKPIT</span>
+            </button>
             <span class="cmd-sep"></span>
             <button id="btn-atc-toggle" class="cmd-btn" title="Open VHF ATC Radio &amp; Clearances [X]">
               <span class="cmd-val">ATC</span>
@@ -759,9 +762,10 @@
             <div><span>Spoilers / Elevator Trim</span><span><kbd>B</kbd> <kbd>[</kbd> <kbd>]</kbd></span></div>
             <div><span>Heading Bug - / + (5°)</span><span><kbd>,</kbd> <kbd>.</kbd></span></div>
             <div><span>Autopilot / ILS APR / ATC Log</span><span><kbd>F</kbd> <kbd>L</kbd> <kbd>X</kbd></span></div>
-            <div><span>Gear / Flaps / Park Brk / Eng</span><span><kbd>G</kbd> <kbd>V</kbd> <kbd>P</kbd> <kbd>I</kbd></span></div>
-            <div><span>5-Mode Camera / HUD / Yoke</span><span><kbd>C</kbd> <kbd>U</kbd> <kbd>Y</kbd></span></div>
-            <div><span>Free Drone Move (in Drone Cam)</span><span><kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> <kbd>O</kbd></span></div>
+            <div><span>Gear / Flaps / Park Brk / Eng</span><span><kbd>G</kbd> <kbd>V</kbd> <kbd>P</kbd> <kbd>N</kbd></span></div>
+            <div><span>Camera / A220 Deck / HUD / Yoke</span><span><kbd>C</kbd> <kbd>Z</kbd> <kbd>U</kbd> <kbd>Y</kbd></span></div>
+            <div><span>A220 Cockpit Presets (in Cockpit)</span><span><kbd>1</kbd>–<kbd>5</kbd></span></div>
+            <div><span>Free Drone Move (in Drone Cam)</span><span><kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> <kbd>O</kbd> <kbd>;</kbd></span></div>
             <div><span>HOTAS / Gamepad</span><span>Auto-Detected (Plug &amp; Fly)</span></div>
           </div>
         </div>
@@ -838,7 +842,7 @@
             </div>
 
             <div class="cockpit-bottom-strip">
-              <button id="btn-eng-toggle" class="btn-mini-sys" title="Engine Start / Shutdown [I]">ENG RUN</button>
+              <button id="btn-eng-toggle" class="btn-mini-sys" title="Engine Start / Shutdown [N]">ENG RUN</button>
               <div class="fcu-rocker-group" title="Elevator Pitch Trim [ / ]">
                 <span class="fcu-rocker-lbl">TRIM</span>
                 <button id="btn-trim-dn" class="btn-mini-sys btn-rocker-half" title="Trim Nose Down [[]">-</button>
@@ -880,11 +884,24 @@
               <span class="master-text">OFF</span>
             </button>
             <div class="fcu-quick-hint">
-              <span><kbd>F</kbd> AP · <kbd>C</kbd> Cam</span>
+              <span><kbd>F</kbd> AP · <kbd>C</kbd> Cam · <kbd>Z</kbd> A220</span>
               <span><kbd>X</kbd> ATC · <kbd>U</kbd> HUD</span>
             </div>
           </div>
         </section>
+
+        <!-- AIRBUS A220 3D VIRTUAL COCKPIT CAMERA PRESET BAR (SHOWN IN COCKPIT MODE) -->
+        <div id="cockpit-view-bar" class="hidden" aria-label="Airbus A220 Cockpit Camera Views">
+          <span class="cpv-tag">A220 DECK</span>
+          <button class="cpv-btn active" data-cp-preset="CAPT" title="Captain Seat View [1]">CAPT</button>
+          <button class="cpv-btn" data-cp-preset="HUD" title="Collins HGS Collimated HUD View [2]">HUD</button>
+          <button class="cpv-btn" data-cp-preset="PEDESTAL" title="Center Pedestal, DU5 MFW &amp; Thrust Levers [3]">PEDESTAL</button>
+          <button class="cpv-btn" data-cp-preset="OVERHEAD" title="A220 Overhead Panel &amp; Fire Handles [4]">OVERHEAD</button>
+          <button class="cpv-btn" data-cp-preset="FO" title="First Officer Right Seat [5]">FO</button>
+          <span class="cpv-sep"></span>
+          <button id="btn-cp-panel-toggle" class="cpv-btn" title="Toggle 2D Bottom Flight Panel inside Cockpit">2D PANEL</button>
+          <button id="btn-cp-ext" class="cpv-btn cpv-ext" title="Return to External Chase Camera [Z]">EXT VIEW</button>
+        </div>
 
         <!-- INTERACTIVE PHONE FLIGHT DECK (VIRTUAL STICK, GYRO YOKE & SLIDE THROTTLE) -->
         <div id="mobile-controls" class="hidden">

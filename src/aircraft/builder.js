@@ -2169,14 +2169,25 @@ function createCadA220Model() {
         g.material.opacity = 0.03 + n1Norm * 0.16;
       });
 
-      cockpit.throttlePivot.rotation.x = -0.35 - (state.throttle || 0) * 0.85;
-
       // Exact verified aerodynamic deflection signs!
       const p = state.ctrlPitch || 0;
       const r = state.ctrlRoll || 0;
       const y = state.ctrlYaw || 0;
       const fl = state.flapsPos || 0;
       const sp = state.spoilersDeploy || 0;
+      const gd = state.gearDeploy !== undefined ? state.gearDeploy : 1;
+
+      // Seamless Exterior Fuselage <-> Real 1:1 Sculpted Airbus A220 GLB Flight Deck Swap!
+      // Hides exterior alpha-cut nose liner while seated inside so the real 3D beveled A220 window frames,
+      // overhead panel, glareshield, and 5 Pro Line Fusion displays render with ZERO jagged edge clipping!
+      const isInt = Boolean(state.isInterior);
+      fuselage.visible = !isInt;
+      cabinLiner.visible = !isInt;
+      cockpitGlass.visible = !isInt;
+      frameGroup.visible = !isInt;
+      if (cockpit.updateControls) {
+        cockpit.updateControls(state, state.autopilot || null, skyState);
+      }
 
       // Pitch UP (p > 0) -> Elevator TE UP (rx < 0)
       elevatorL.pivot.rotation.x = -p * 0.42;
@@ -2212,7 +2223,6 @@ function createCadA220Model() {
       //   - Left & Right main gear fold INWARD directly into the open, un-doored circular belly wheel bins
       //     (x = ±0.92 m, z = +1.00 m) — the main wheels NEVER disappear; their outer tires & metallic hubcaps
       //     remain visibly recessed flush inside the exposed circular belly wheel bins in flight!
-      const gd = state.gearDeploy !== undefined ? state.gearDeploy : 1;
       const retract = 1 - gd;
       gearGroup.visible = true;
       noseGear.unit.visible = gd > 0.04;

@@ -4768,6 +4768,109 @@ kbd {
   }
 }
 
+/* Dedicated Top-Bar A220 Cockpit Button & Compact Floating Cockpit View Bar */
+.cmd-cockpit-btn {
+  color: #e0f2fe !important;
+  border-color: rgba(56, 189, 248, 0.28) !important;
+  background: rgba(14, 165, 233, 0.12) !important;
+}
+.cmd-cockpit-btn:hover {
+  background: rgba(14, 165, 233, 0.24) !important;
+  border-color: rgba(56, 189, 248, 0.55) !important;
+}
+.cmd-cockpit-btn.active {
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.28), rgba(6, 95, 70, 0.34)) !important;
+  border-color: rgba(52, 211, 153, 0.65) !important;
+  color: #ecfdf5 !important;
+}
+
+#cockpit-view-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 36;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: rgba(7, 11, 18, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  pointer-events: auto;
+}
+#cockpit-view-bar.hidden {
+  display: none !important;
+}
+.cpv-tag {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #38bdf8;
+  padding: 0 8px 0 6px;
+  white-space: nowrap;
+}
+.cpv-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 6px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+.cpv-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.cpv-btn.active {
+  color: #ecfdf5;
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.30), rgba(5, 150, 105, 0.26));
+  border-color: rgba(52, 211, 153, 0.65);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.25);
+}
+.cpv-sep {
+  width: 1px;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.14);
+  margin: 0 2px;
+}
+.cpv-ext {
+  color: #fde68a;
+  border-color: rgba(250, 204, 21, 0.28);
+}
+.cpv-ext:hover {
+  background: rgba(250, 204, 21, 0.16);
+  border-color: rgba(250, 204, 21, 0.55);
+}
+@media (max-width: 760px) {
+  #cockpit-view-bar {
+    bottom: auto;
+    top: 56px;
+    max-width: calc(100vw - 16px);
+    overflow-x: auto;
+    padding: 4px 6px;
+  }
+  .cpv-tag, #btn-cp-panel-toggle {
+    display: none;
+  }
+  .cpv-btn {
+    font-size: 0.58rem;
+    padding: 5px 8px;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 7px;
 }

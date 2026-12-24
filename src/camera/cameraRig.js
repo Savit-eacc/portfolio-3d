@@ -44,9 +44,22 @@ export class CameraRig {
     this.orbitPitch = 0.22;
     this.orbitDist = 52;
 
-    // Virtual Cockpit Free-Look offsets
+    // Virtual Cockpit Free-Look offsets + Exact Airbus A220 Camera Presets & Zoom FOV!
     this.cockpitLookYaw = 0;
     this.cockpitLookPitch = 0;
+    this.cockpitPreset = 'CAPT';
+    this.cockpitZoomDelta = 0;
+    this._cockpitPresets = {
+      CAPT:     { eye: [-0.52, 1.49, -14.78], pitch: -0.220, yaw: -0.07, fov: 66 },
+      HUD:      { eye: [-0.483, 1.484, -15.08], pitch: -0.020, yaw:  0.00, fov: 48 },
+      PEDESTAL: { eye: [-0.22, 1.38, -14.80], pitch: -0.820, yaw: -0.22, fov: 62 },
+      OVERHEAD: { eye: [ 0.00, 1.24, -14.64], pitch:  0.900, yaw:  0.00, fov: 72 },
+      FO:       { eye: [ 0.52, 1.49, -14.78], pitch: -0.220, yaw:  0.07, fov: 66 }
+    };
+    this._smoothCockpitEye = new THREE.Vector3(-0.52, 1.49, -14.78);
+    this._smoothCockpitPitch = -0.220;
+    this._smoothCockpitYaw = -0.07;
+    this._smoothCockpitFov = 66;
 
     // Drone Free-Cam world-local coordinates
     this.dronePos = new THREE.Vector3(38, 12, 34);
@@ -94,8 +107,20 @@ export class CameraRig {
 
   setMode(modeName) {
     const idx = this.modes.indexOf(modeName);
-    if (idx >= 0) this.modeIdx = idx;
+    if (idx >= 0) {
+      this.modeIdx = idx;
+      if (this.mode === 'CHASE') this._initialized = false;
+    }
     return this.mode;
+  }
+
+  setCockpitPreset(presetName) {
+    if (!this._cockpitPresets[presetName]) return this.cockpitPreset;
+    this.cockpitPreset = presetName;
+    this.cockpitLookYaw = 0;
+    this.cockpitLookPitch = 0;
+    this.cockpitZoomDelta = 0;
+    return this.cockpitPreset;
   }
 
   triggerTouchdownImpact(sinkMps) {
@@ -105,6 +130,7 @@ export class CameraRig {
   recenterLook() {
     this.cockpitLookYaw = 0;
     this.cockpitLookPitch = 0;
+    this.cockpitZoomDelta = 0;
     this.orbitYaw = 0;
     this.orbitPitch = 0.22;
   }
@@ -144,8 +170,8 @@ export class CameraRig {
       this._lastMouseY = e.clientY;
 
       if (this.mode === 'COCKPIT') {
-        this.cockpitLookYaw = THREE.MathUtils.clamp(this.cockpitLookYaw - dx * 0.0045, -1.35, 1.35);
-        this.cockpitLookPitch = THREE.MathUtils.clamp(this.cockpitLookPitch - dy * 0.004, -0.65, 0.72);
+        this.cockpitLookYaw = THREE.MathUtils.clamp(this.cockpitLookYaw - dx * 0.0045, -1.65, 1.65);
+        this.cockpitLookPitch = THREE.MathUtils.clamp(this.cockpitLookPitch - dy * 0.004, -0.95, 0.95);
       } else if (this.mode === 'DRONE') {
         this.droneYaw -= dx * 0.0045;
         this.dronePitch = THREE.MathUtils.clamp(this.dronePitch - dy * 0.0045, -1.35, 1.35);
@@ -155,15 +181,24 @@ export class CameraRig {
       }
     });
     this.domElement.addEventListener('wheel', (e) => {
-      this.orbitDist = THREE.MathUtils.clamp(this.orbitDist + e.deltaY * 0.045, 16, 145);
+      if (this.mode === 'COCKPIT') {
+        this.cockpitZoomDelta = THREE.MathUtils.clamp(this.cockpitZoomDelta + e.deltaY * 0.03, -24, 14);
+      } else {
+        this.orbitDist = THREE.MathUtils.clamp(this.orbitDist + e.deltaY * 0.045, 16, 145);
+      }
     }, { passive: true });
     this.domElement.addEventListener('dblclick', () => this.recenterLook());
 
     window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       const k = e.key.toLowerCase();
-      if (['i', 'j', 'k', 'l', 'u', 'o'].includes(k)) this._droneKeys.add(k);
+      if (['i', 'j', 'k', 'l', 'o', ';', 'pageup', 'pagedown'].includes(k)) {
+        if (this.mode === 'DRONE' && (k === 'pageup' || k === 'pagedown')) e.preventDefault();
+        this._droneKeys.add(k);
+      }
     });
     window.addEventListener('keyup', (e) => this._droneKeys.delete(e.key.toLowerCase()));
+    window.addEventListener('blur', () => this._droneKeys.clear());
   }
 
   /**
@@ -196,31 +231,44 @@ export class CameraRig {
 
     if (this.mode === 'COCKPIT') {
       // Dynamic G-force head sag + runway rumble + touchdown impact jolt + turbulence buffet!
-      const targetGSag = THREE.MathUtils.clamp((1.0 - fdm.gLoad) * 0.045, -0.09, 0.06);
+      const targetGSag = THREE.MathUtils.clamp((1.0 - fdm.gLoad) * 0.038, -0.07, 0.05);
       this._gSagY += (targetGSag - this._gSagY) * (1 - Math.exp(-8 * dt));
 
-      const groundRumble = fdm.onGround ? Math.min(1, fdm.speedMps / 50) * (fdm.onRunway ? 0.014 : 0.048) : 0;
-      const turbAmp = !fdm.onGround ? fdm.atmosphere.turbulenceIntensity * 0.022 : 0;
-      const stallBuffet = fdm.isStalling ? 0.035 : 0;
-      // Attenuate micro-shake smoothly during 2x/4x time compression so cockpit stays rock-steady
+      const groundRumble = fdm.onGround ? Math.min(1, fdm.speedMps / 50) * (fdm.onRunway ? 0.008 : 0.032) : 0;
+      const turbAmp = !fdm.onGround ? fdm.atmosphere.turbulenceIntensity * 0.016 : 0;
+      const stallBuffet = fdm.isStalling ? 0.026 : 0;
       const timeScaleDamp = simSpeedMult > 1 ? 1 / simSpeedMult : 1;
-      const shakeAmp = (groundRumble + turbAmp + stallBuffet + this._touchShake * 0.08) * timeScaleDamp;
+      const shakeAmp = (groundRumble + turbAmp + stallBuffet + this._touchShake * 0.06) * timeScaleDamp;
 
       const sx = Math.sin(time * 38.0) * shakeAmp;
       const sy = Math.cos(time * 47.0) * shakeAmp + this._gSagY;
 
-      const eye = spec.cameras.cockpitEye;
-      _tmpVec.set(eye[0] + sx, eye[1] + sy, eye[2]).applyQuaternion(acQuat).add(acPos);
+      // Smoothly interpolate between the 5 Authentic Airbus A220 Cockpit Camera Presets!
+      const pCfg = this._cockpitPresets[this.cockpitPreset] || this._cockpitPresets.CAPT;
+      const kCam = 1 - Math.exp(-9.5 * dt);
+      this._smoothCockpitEye.x += (pCfg.eye[0] - this._smoothCockpitEye.x) * kCam;
+      this._smoothCockpitEye.y += (pCfg.eye[1] - this._smoothCockpitEye.y) * kCam;
+      this._smoothCockpitEye.z += (pCfg.eye[2] - this._smoothCockpitEye.z) * kCam;
+      this._smoothCockpitPitch += ((pCfg.pitch + this.cockpitLookPitch) - this._smoothCockpitPitch) * kCam;
+      this._smoothCockpitYaw += ((pCfg.yaw + this.cockpitLookYaw) - this._smoothCockpitYaw) * kCam;
+      const targetFov = THREE.MathUtils.clamp(pCfg.fov + this.cockpitZoomDelta, 34, 78);
+      this._smoothCockpitFov += (targetFov - this._smoothCockpitFov) * kCam;
+
+      _tmpVec.set(
+        this._smoothCockpitEye.x + sx,
+        this._smoothCockpitEye.y + sy,
+        this._smoothCockpitEye.z
+      ).applyQuaternion(acQuat).add(acPos);
       this.camera.position.copy(_tmpVec);
 
-      // Apply aircraft attitude + smooth pilot free-look yaw/pitch!
+      // Apply aircraft attitude + smooth pilot preset & free-look yaw/pitch!
       const lookQuat = new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(this.cockpitLookPitch - 0.055, this.cockpitLookYaw, 0, 'YXZ')
+        new THREE.Euler(this._smoothCockpitPitch, this._smoothCockpitYaw, 0, 'YXZ')
       );
       this.camera.quaternion.copy(acQuat).multiply(lookQuat);
-      if (Math.abs(this.camera.fov - 64) > 0.01 || Math.abs(this.camera.near - 0.12) > 0.01) {
-        this.camera.fov = 64;
-        this.camera.near = 0.12;
+      if (Math.abs(this.camera.fov - this._smoothCockpitFov) > 0.02 || Math.abs(this.camera.near - 0.05) > 0.005) {
+        this.camera.fov = this._smoothCockpitFov;
+        this.camera.near = 0.05;
         this.camera.updateProjectionMatrix();
       }
       return;
@@ -291,8 +339,8 @@ export class CameraRig {
       if (this._droneKeys.has('k')) this.dronePos.addScaledVector(fwd, -spd);
       if (this._droneKeys.has('l')) this.dronePos.addScaledVector(right, spd);
       if (this._droneKeys.has('j')) this.dronePos.addScaledVector(right, -spd);
-      if (this._droneKeys.has('o')) this.dronePos.y += spd * 0.7;
-      if (this._droneKeys.has('u')) this.dronePos.y -= spd * 0.7;
+      if (this._droneKeys.has('o') || this._droneKeys.has('pageup')) this.dronePos.y += spd * 0.7;
+      if (this._droneKeys.has(';') || this._droneKeys.has('pagedown')) this.dronePos.y -= spd * 0.7;
       clampAboveGround(this.dronePos, floatingOrigin, 1.6);
 
       this.camera.position.copy(this.dronePos);

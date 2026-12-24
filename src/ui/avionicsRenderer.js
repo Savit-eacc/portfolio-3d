@@ -1117,22 +1117,637 @@ export class AvionicsRenderer {
   }
 
   /**
-   * Update BOTH 3D Virtual Cockpit CanvasTextures (ONLY when inside Cockpit!) AND 2D HUD canvases efficiently!
-   * Staggers PFD, EICAS & Mini-ND onto alternating frames so bottom-panel redraws NEVER cause a frame-time hitch!
+   * Render Authentic Airbus A220 DU2 Wide Navigation Display (Topographic Map + Heading Arc + Route Telemetry)
    */
-  updateAll(dt, fdm, autopilot, aircraftObj, hudPfdCanvas, miniRadarCanvas, fullRadarCanvas, fullRadarOpen, isInterior = false, hudEicasCanvas = null) {
+  renderA220ND(canvas, fdm, autopilot) {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+
+    ctx.save();
+    ctx.fillStyle = '#050911';
+    ctx.fillRect(0, 0, w, h);
+
+    // Top A220 Pro Line Fusion ND Status Header (GS / TAS / WIND / ACTIVE DEST)
+    const topH = 54;
+    ctx.fillStyle = '#0a111c';
+    ctx.fillRect(0, 0, w, topH);
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, topH); ctx.lineTo(w, topH); ctx.stroke();
+
+    const gsKts = Math.round(fdm.groundSpeedKts || fdm.iasKts);
+    const tasKts = Math.round(fdm.tasKts || fdm.iasKts);
+    ctx.font = '700 16px "JetBrains Mono", monospace';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#64748b'; ctx.fillText('GS', 16, 20);
+    ctx.fillStyle = '#22c55e'; ctx.fillText(`${gsKts}`, 46, 20);
+    ctx.fillStyle = '#64748b'; ctx.fillText('TAS', 102, 20);
+    ctx.fillStyle = '#e2e8f0'; ctx.fillText(`${tasKts}`, 142, 20);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText(`${String(Math.round(fdm.windDirDeg)).padStart(3, '0')}°/${Math.round(fdm.windSpeedKts)}KT`, 16, 41);
+
+    // Center Digital Magnetic Heading Box
+    const hdgVal = ((Math.round(fdm.headingDeg) % 360) + 360) % 360;
+    const hdgStr = String(hdgVal === 0 ? 360 : hdgVal).padStart(3, '0');
+    ctx.fillStyle = '#03060b';
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2;
+    ctx.fillRect(w * 0.5 - 46, 9, 92, 34);
+    ctx.strokeRect(w * 0.5 - 46, 9, 92, 34);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 22px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${hdgStr}°`, w * 0.5, 27);
+
+    // Right FMS Active Waypoint / Bearing / Distance
+    const dest = autopilot?.destination;
+    ctx.textAlign = 'right';
+    ctx.font = '700 16px "JetBrains Mono", monospace';
+    if (dest) {
+      ctx.fillStyle = '#e879f9';
+      ctx.fillText(`${dest.icao} · RWY ${autopilot.activeRunwayNum || dest.rwyNumA}`, w - 16, 20);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText(`${autopilot.destDistKm.toFixed(1)} KM · ${autopilot.phase || 'NAV'}`, w - 16, 41);
+    } else {
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText('FMS STANDBY', w - 16, 28);
+    }
+
+    // Main Topographic Moving Map Field
+    this.renderRadarMap(ctx, 8, topH + 6, w - 16, h - topH - 14, fdm, autopilot, false);
+    ctx.restore();
+  }
+
+  /**
+   * Render Authentic Airbus A220 DU3 Wide EICAS + CAS + Flight Control / Gear Synoptic!
+   */
+  renderA220EICAS(canvas, fdm, autopilot) {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+
+    ctx.save();
+    ctx.fillStyle = '#060a10';
+    ctx.fillRect(0, 0, w, h);
+
+    // Left 54%: Full Circular Twin-Engine PW1524G EICAS Dials (reusing our high-precision dial renderer!)
+    const leftW = Math.round(w * 0.54);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, leftW, h);
+    ctx.clip();
+    // Render EICAS cleanly into the left column via temporary scale/transform
+    const tmpCanvas = this._du3Tmp || (typeof document !== 'undefined' ? document.createElement('canvas') : null);
+    if (tmpCanvas) {
+      this._du3Tmp = tmpCanvas;
+      if (tmpCanvas.width !== leftW || tmpCanvas.height !== h) {
+        tmpCanvas.width = leftW;
+        tmpCanvas.height = h;
+      }
+      this.renderEICAS(tmpCanvas, fdm);
+      ctx.drawImage(tmpCanvas, 0, 0);
+    }
+    ctx.restore();
+
+    // Vertical Bezel Divider
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(leftW + 1, 10); ctx.lineTo(leftW + 1, h - 10); ctx.stroke();
+
+    // Right 46%: Authentic Airbus A220 CAS Alerts + Gear 3-Green + Flaps/Slats + Spoilers + Trim!
+    const rx = leftW + 14;
+    const rw = w - rx - 12;
+
+    // 1. CAS (Crew Alerting System) Box
+    ctx.fillStyle = '#0c131e';
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(rx, 14, rw, 162);
+    ctx.strokeRect(rx, 14, rw, 162);
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '800 13px "JetBrains Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('CAS · CREW ALERTING', rx + 10, 32);
+
+    const casMsgs = [];
+    if (fdm.isStalling) casMsgs.push(['STALL · ALPHA PROT', '#ef4444']);
+    if (fdm.isOverspeed) casMsgs.push(['OVERSPEED VMO/MMO', '#ef4444']);
+    if (fdm.parkingBrake) casMsgs.push(['PARKING BRAKE ON', '#fbbf24']);
+    if (fdm.propulsion?.reverseActive) casMsgs.push(['ENG 1+2 REV ACTIVE', '#fbbf24']);
+    if (fdm.spoilersDeploy > 0.12) casMsgs.push(['SPEEDBRAKE EXTENDED', '#fbbf24']);
+    if (fdm.spoilersArmed && fdm.spoilersDeploy <= 0.12) casMsgs.push(['GND SPOILERS ARMED', '#22c55e']);
+    if (autopilot?.enabled) casMsgs.push([`AP ENGAGED · ${autopilot.phase}`, '#38bdf8']);
+    casMsgs.push(['FBW NORMAL LAW', '#22c55e']);
+    casMsgs.push(['PW1524G FADEC NORM', '#94a3b8']);
+
+    casMsgs.slice(0, 5).forEach(([txt, col], idx) => {
+      ctx.fillStyle = col;
+      ctx.font = '800 15px "JetBrains Mono", monospace';
+      ctx.fillText(txt, rx + 12, 62 + idx * 24);
+    });
+
+    // 2. Landing Gear 3-Green Indicator Triangles
+    const gearY = 200;
+    ctx.fillStyle = '#64748b';
+    ctx.font = '700 13px "JetBrains Mono", monospace';
+    ctx.fillText('LDG GEAR', rx + 4, gearY);
+    const gearDown = fdm.gearDeploy > 0.92;
+    const gearUp = fdm.gearDeploy < 0.08;
+    const gCol = gearDown ? '#22c55e' : gearUp ? '#475569' : '#f59e0b';
+    const gTxt = gearDown ? 'DN' : gearUp ? 'UP' : 'TR';
+    [
+      [rx + rw * 0.50, gearY + 26, 'N'],
+      [rx + rw * 0.24, gearY + 58, 'L'],
+      [rx + rw * 0.76, gearY + 58, 'R']
+    ].forEach(([gx, gy, tag]) => {
+      ctx.fillStyle = 'rgba(255,255,255,0.04)';
+      ctx.strokeStyle = gCol;
+      ctx.lineWidth = 2.2;
+      ctx.fillRect(gx - 32, gy - 14, 64, 28);
+      ctx.strokeRect(gx - 32, gy - 14, 64, 28);
+      ctx.fillStyle = gCol;
+      ctx.font = '800 14px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${tag} ${gTxt}`, gx, gy + 1);
+    });
+
+    // 3. Flaps / Slats Graphical Indicator Bar (A220 Detents 0..5)
+    const flY = 304;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#64748b';
+    ctx.font = '700 13px "JetBrains Mono", monospace';
+    ctx.fillText('FLAPS / SLATS', rx + 4, flY);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = fdm.flapsIndex > 0 ? '#38bdf8' : '#22c55e';
+    ctx.font = '800 16px "JetBrains Mono", monospace';
+    const a220Det = Math.round((fdm.flapsPos || 0) * 5);
+    ctx.fillText(`POS ${a220Det} (${Math.round((fdm.flapsPos || 0) * 40)}°)`, rx + rw - 4, flY);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(rx + 4, flY + 16, rw - 8, 18);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(rx + 4, flY + 16, (rw - 8) * THREE.MathUtils.clamp(fdm.flapsPos || 0, 0, 1), 18);
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.strokeRect(rx + 4, flY + 16, rw - 8, 18);
+
+    // 4. Speedbrake & Elevator Pitch Trim Bar
+    const spY = 374;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#64748b';
+    ctx.font = '700 13px "JetBrains Mono", monospace';
+    ctx.fillText('SPEEDBRAKE', rx + 4, spY);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = fdm.spoilersDeploy > 0.1 ? '#fbbf24' : fdm.spoilersArmed ? '#22c55e' : '#94a3b8';
+    ctx.font = '800 15px "JetBrains Mono", monospace';
+    ctx.fillText(fdm.spoilersDeploy > 0.1 ? `EXT ${Math.round(fdm.spoilersDeploy * 100)}%` : fdm.spoilersArmed ? 'ARMED' : 'RETRACTED', rx + rw - 4, spY);
+
+    const trY = 424;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#64748b';
+    ctx.font = '700 13px "JetBrains Mono", monospace';
+    ctx.fillText('PITCH TRIM', rx + 4, trY);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#22c55e';
+    ctx.font = '800 16px "JetBrains Mono", monospace';
+    const trimUnits = (fdm.elevatorTrim * 10).toFixed(1);
+    ctx.fillText(`${trimUnits >= 0 ? '+' : ''}${trimUnits} NU`, rx + rw - 4, trY);
+
+    // Bottom Cabin Pressurization & Electrical Bus Health Line
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#64748b';
+    ctx.font = '700 12px "JetBrains Mono", monospace';
+    ctx.fillText('CAB ALT 420 FT · ΔP 0.2 PSI · AC BUS 1+2 OK', rx + 4, h - 22);
+
+    ctx.restore();
+  }
+
+  /**
+   * Render Authentic Airbus A220 DU5 Lower Pedestal Multi-Function Window (MFW):
+   * Live Radio Tuning Bar (VHF1/VHF2/XPDR/ILS) + Active FMS Flight Plan + Dynamic Electronic Checklist!
+   */
+  renderA220MFW(canvas, fdm, autopilot, atc = null) {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+
+    ctx.save();
+    ctx.fillStyle = '#070b12';
+    ctx.fillRect(0, 0, w, h);
+
+    // Top Radio Tuning Bar (VHF1 / VHF2 / XPDR / ILS)
+    ctx.fillStyle = '#0d1524';
+    ctx.fillRect(0, 0, w, 58);
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, 58); ctx.lineTo(w, 58); ctx.stroke();
+
+    const activeFreq = atc?.frequency || '118.40 TWR';
+    const radios = [
+      ['VHF 1 ACT', activeFreq, '#22c55e'],
+      ['VHF 2 STBY', '121.90 GND', '#38bdf8'],
+      ['ILS NAV1', '110.30 MHz', '#e879f9'],
+      ['XPDR', '2401 ALT', '#facc15']
+    ];
+    const rw = w / 4;
+    radios.forEach(([k, v, col], idx) => {
+      const cx = idx * rw + rw * 0.5;
+      if (idx > 0) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.beginPath(); ctx.moveTo(idx * rw, 8); ctx.lineTo(idx * rw, 50); ctx.stroke();
+      }
+      ctx.textAlign = 'center';
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#64748b';
+      ctx.fillText(k, cx, 19);
+      ctx.font = '800 15px "JetBrains Mono", monospace';
+      ctx.fillStyle = col;
+      ctx.fillText(v, cx, 40);
+    });
+
+    // Left Half: FMS Active Flight Plan Progress
+    const midX = Math.round(w * 0.50);
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.beginPath(); ctx.moveTo(midX, 66); ctx.lineTo(midX, h - 10); ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '800 15px "JetBrains Mono", monospace';
+    ctx.fillText('FMS · ACTIVE FLIGHT PLAN', 16, 86);
+
+    const dest = autopilot?.destination;
+    const fmsRows = [
+      ['CALLSIGN', 'HARYANA 01', '#facc15'],
+      ['AIRCRAFT', 'A220 · VT-HRY', '#f8fafc'],
+      ['DEST ICAO', dest ? `${dest.icao} (${dest.shortLabel})` : 'NONE', '#e879f9'],
+      ['ACTIVE RWY', dest ? `RWY ${autopilot.activeRunwayNum || dest.rwyNumA}` : '---', '#38bdf8'],
+      ['DIST / CRS', dest ? `${autopilot.destDistKm.toFixed(1)} KM / ${String(Math.round(autopilot.rwyCourseDeg || 360)).padStart(3, '0')}°` : '---', '#e2e8f0'],
+      ['TARGET ALT', `${Math.round((autopilot?.targetAltM || 650) * 3.28084)} FT`, '#22c55e'],
+      ['TARGET SPD', `${Math.round(autopilot?.targetIasKts || 195)} KT`, '#22c55e']
+    ];
+    fmsRows.forEach(([k, v, col], idx) => {
+      const y = 122 + idx * 42;
+      ctx.fillStyle = '#64748b';
+      ctx.font = '700 12px "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(k, 16, y);
+      ctx.fillStyle = col;
+      ctx.font = '800 14px "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(v, midX - 16, y);
+    });
+
+    // Right Half: Live Dynamic A220 Electronic Checklist (ECL)!
+    const cx0 = midX + 16;
+    const phaseTitle = fdm.onGround ? 'BEFORE TAKEOFF ECL' : (autopilot?.phase === 'ILS_APPROACH' || fdm.aglM < 350 ? 'LANDING ECL' : 'CRUISE NORMAL ECL');
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#22c55e';
+    ctx.font = '800 15px "JetBrains Mono", monospace';
+    ctx.fillText(phaseTitle, cx0, 86);
+
+    const items = fdm.onGround
+      ? [
+          ['ENG 1+2 PW1524G', fdm.propulsion?.running, 'RUNNING'],
+          ['FLIGHT CONTROLS', true, 'CHECKED'],
+          ['FLAPS TAKEOFF', fdm.flapsIndex >= 1, `POS ${Math.round((fdm.flapsPos || 0) * 5)}`],
+          ['SPOILERS', fdm.spoilersArmed, fdm.spoilersArmed ? 'ARMED' : 'ARM'],
+          ['PARKING BRAKE', !fdm.parkingBrake, fdm.parkingBrake ? 'ON' : 'OFF'],
+          ['AUTOTHROTTLE', Boolean(autopilot?.autoThrottle), 'ARM'],
+          ['ATC CLEARANCE', Boolean(atc?.clearedForTakeoff), atc?.clearedForTakeoff ? 'CLEARED' : 'REQ']
+        ]
+      : [
+          ['LANDING GEAR', fdm.aglM < 320 ? fdm.gearDeploy > 0.9 : fdm.gearDeploy < 0.1, fdm.gearDeploy > 0.9 ? 'DOWN' : 'UP'],
+          ['SPEEDBRAKES', fdm.spoilersArmed || fdm.spoilersDeploy > 0.1, fdm.spoilersArmed ? 'ARMED' : 'RET'],
+          ['FLAPS CONFIG', fdm.aglM < 320 ? fdm.flapsIndex >= 2 : fdm.flapsIndex === 0, `POS ${Math.round((fdm.flapsPos || 0) * 5)}`],
+          ['NORMAL LAW FBW', !fdm.isStalling && !fdm.isOverspeed, 'ACTIVE'],
+          ['AUTOPILOT / FD', Boolean(autopilot?.flightDirector), autopilot?.enabled ? 'ON' : 'FD'],
+          ['ILS APPROACH', autopilot?.phase === 'ILS_APPROACH', autopilot?.phase || 'NAV'],
+          ['CABIN SIGNS', true, 'ON']
+        ];
+
+    items.forEach(([label, ok, status], idx) => {
+      const y = 122 + idx * 42;
+      ctx.fillStyle = ok ? '#22c55e' : '#38bdf8';
+      ctx.font = '800 14px "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(ok ? '■' : '□', cx0, y);
+      ctx.fillStyle = ok ? '#86efac' : '#e2e8f0';
+      ctx.font = '700 13px "JetBrains Mono", monospace';
+      ctx.fillText(label, cx0 + 18, y);
+      ctx.fillStyle = ok ? '#22c55e' : '#facc15';
+      ctx.textAlign = 'right';
+      ctx.fillText(status, w - 16, y);
+    });
+
+    ctx.restore();
+  }
+
+  /**
+   * Render Live Transparent Amber 7-Segment LED Numbers aligned 1:1 into the 4 real recessed
+   * black LCD windows (SPD · HDG · ALT · VS) of the real Airbus A220 FCP (`autopilot.001`)!
+   */
+  renderA220FCP(canvas, fdm, autopilot) {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+
+    ctx.save();
+    ctx.clearRect(0, 0, w, h);
+
+    const spdStr = String(Math.round(autopilot?.targetIasKts || 195)).padStart(3, '0');
+    const hdgVal = autopilot?.requiredHdgDeg !== null && autopilot?.requiredHdgDeg !== undefined
+      ? autopilot.requiredHdgDeg
+      : (autopilot?.selectedHdgDeg ?? fdm.headingDeg);
+    const hdgNum = ((Math.round(hdgVal) % 360) + 360) % 360;
+    const hdgStr = String(hdgNum === 0 ? 360 : hdgNum).padStart(3, '0');
+    const altStr = String(Math.round((autopilot?.targetAltM || 650) * 3.28084 / 100) * 100).padStart(5, '0');
+    const vsVal = Math.round((fdm.vsiFpm || 0) / 100) * 100;
+    const vsStr = `${vsVal >= 0 ? '+' : ''}${vsVal}`;
+
+    // Exact X-centers matching real `autopilot.001` windows inside the 0.270 m LED strip!
+    const slots = [
+      { u: 0.066, txt: spdStr, col: '#fbbf24' },
+      { u: 0.303, txt: hdgStr, col: '#fbbf24' },
+      { u: 0.687, txt: altStr, col: '#fbbf24' },
+      { u: 0.900, txt: vsStr,  col: '#fbbf24' }
+    ];
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(251, 191, 36, 0.55)';
+    ctx.shadowBlur = 6;
+    ctx.font = `800 ${Math.round(h * 0.55)}px "JetBrains Mono", monospace`;
+    slots.forEach(({ u, txt, col }) => {
+      ctx.fillStyle = col;
+      ctx.fillText(txt, u * w, h * 0.54);
+    });
+    ctx.restore();
+  }
+
+  /**
+   * Render Compact Airbus A220 ISIS (Integrated Standby Instrument System)
+   */
+  renderA220ISIS(canvas, fdm) {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+
+    ctx.save();
+    ctx.fillStyle = '#070b12';
+    ctx.fillRect(0, 0, w, h);
+
+    // Standby Artificial Horizon
+    ctx.save();
+    ctx.beginPath(); ctx.rect(42, 26, w - 84, h - 58); ctx.clip();
+    ctx.translate(cx, cy);
+    ctx.rotate(THREE.MathUtils.degToRad(-fdm.rollDeg));
+    ctx.translate(0, fdm.pitchDeg * 3.6);
+    ctx.fillStyle = '#1565a8'; ctx.fillRect(-w, -h, w * 2, h);
+    ctx.fillStyle = '#6c4521'; ctx.fillRect(-w, 0, w * 2, h);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(-w, 0); ctx.lineTo(w, 0); ctx.stroke();
+    ctx.restore();
+
+    // Yellow standby aircraft reference bars
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx - 28, cy); ctx.lineTo(cx - 8, cy);
+    ctx.moveTo(cx + 8, cy); ctx.lineTo(cx + 28, cy);
+    ctx.stroke();
+
+    // Compact IAS (Left), ALT (Right), QNH (Bottom)
+    ctx.fillStyle = '#05080d';
+    ctx.fillRect(0, 0, 44, h);
+    ctx.fillRect(w - 50, 0, 50, h);
+    ctx.fillRect(0, h - 30, w, 30);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 18px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${Math.round(fdm.iasKts)}`, 22, cy);
+    ctx.font = '800 15px "JetBrains Mono", monospace';
+    ctx.fillText(`${Math.round(fdm.altFt)}`, w - 25, cy);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '700 14px "JetBrains Mono", monospace';
+    ctx.fillText('ISIS · 1013 HPA', cx, h - 14);
+    ctx.restore();
+  }
+
+  /**
+   * Render Live Collimated Emerald-Green Collins HGS Transparent HUD Combiner Glass!
+   * Crisp vector-sharp collimated FPV bird, pitch ladder, IAS/ALT boxes, heading tape & radar alt!
+   */
+  renderA220HUD(canvas, fdm, autopilot) {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    const cx = w * 0.5;
+    const cy = h * 0.52;
+
+    ctx.save();
+    ctx.clearRect(0, 0, w, h);
+
+    const hudCol = '#3aff8e';
+    ctx.strokeStyle = hudCol;
+    ctx.fillStyle = hudCol;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = 'rgba(42, 255, 142, 0.55)';
+    ctx.shadowBlur = 4;
+
+    // 1. Top Compact FMA + Heading Scale Tape
+    const fma = autopilot?.fmaText || { thr: 'MAN', vert: '---', lat: '---', ap: 'OFF' };
+    ctx.font = '700 18px "JetBrains Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${fma.thr}  ${fma.lat}  ${fma.vert}`, 24, 30);
+    ctx.textAlign = 'right';
+    ctx.fillText(autopilot?.enabled ? 'AP ON' : 'FD', w - 24, 30);
+
+    // Top Center Magnetic Heading Readout & Caret
+    const hdgVal = ((Math.round(fdm.headingDeg) % 360) + 360) % 360;
+    const hdgStr = String(hdgVal === 0 ? 360 : hdgVal).padStart(3, '0');
+    ctx.lineWidth = 2.4;
+    ctx.strokeRect(cx - 42, 16, 84, 32);
+    ctx.font = '800 22px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(hdgStr, cx, 33);
+
+    // Heading tick tape beneath box
+    ctx.beginPath();
+    ctx.moveTo(cx - 140, 62); ctx.lineTo(cx + 140, 62);
+    ctx.stroke();
+    const pxPerDegH = 6.2;
+    const baseHdg = Math.floor(fdm.headingDeg / 5) * 5;
+    ctx.font = '700 14px "JetBrains Mono", monospace';
+    for (let d = baseHdg - 20; d <= baseHdg + 20; d += 5) {
+      const sx = cx + (d - fdm.headingDeg) * pxPerDegH;
+      if (sx < cx - 135 || sx > cx + 135) continue;
+      const major = ((d % 10) + 10) % 10 === 0;
+      ctx.beginPath();
+      ctx.moveTo(sx, 62);
+      ctx.lineTo(sx, 62 + (major ? 10 : 5));
+      ctx.stroke();
+      if (major) {
+        const lbl = (((d % 360) + 360) % 360) / 10;
+        ctx.fillText(String(lbl === 0 ? 36 : lbl).padStart(2, '0'), sx, 82);
+      }
+    }
+
+    // 2. Collimated Horizon Line & Pitch Ladder (clipped cleanly inside combiner center)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(128, 92, w - 256, h - 150);
+    ctx.clip();
+
+    const pxPerDeg = 12.0;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(THREE.MathUtils.degToRad(-fdm.rollDeg));
+    ctx.translate(0, fdm.pitchDeg * pxPerDeg);
+
+    // Split collimated artificial horizon line (open gap in center for runway!)
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-210, 0); ctx.lineTo(-42, 0);
+    ctx.moveTo(42, 0); ctx.lineTo(210, 0);
+    ctx.stroke();
+
+    // Pitch ladder (-15° to +20° every 5°)
+    ctx.lineWidth = 2.2;
+    ctx.font = '700 15px "JetBrains Mono", monospace';
+    for (let deg = -15; deg <= 20; deg += 5) {
+      if (deg === 0) continue;
+      const py = -deg * pxPerDeg;
+      if (deg < 0) ctx.setLineDash([8, 6]);
+      else ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(-78, py); ctx.lineTo(-34, py); ctx.lineTo(-34, py + (deg > 0 ? 8 : -8));
+      ctx.moveTo(78, py); ctx.lineTo(34, py); ctx.lineTo(34, py + (deg > 0 ? 8 : -8));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.textAlign = 'right'; ctx.fillText(`${Math.abs(deg)}`, -86, py);
+      ctx.textAlign = 'left'; ctx.fillText(`${Math.abs(deg)}`, 86, py);
+    }
+    ctx.restore();
+
+    // Fixed Bore-Sight Watermark Wing & Live Flight Path Vector (FPV "Bird"!)
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(cx - 22, cy); ctx.lineTo(cx - 6, cy); ctx.lineTo(cx, cy + 7);
+    ctx.lineTo(cx + 6, cy); ctx.lineTo(cx + 22, cy);
+    ctx.stroke();
+
+    // FPV shifts smoothly with AoA & sideslip (classic Collins HGS flight path vector!)
+    const fpvDy = THREE.MathUtils.clamp((fdm.aoaDeg || 0) * pxPerDeg * 0.55, -75, 75);
+    const fpvDx = THREE.MathUtils.clamp(-(fdm.betaDeg || 0) * 6.5, -60, 60);
+    const fx = cx + fpvDx;
+    const fy = cy + fpvDy;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(fx, fy, 11, 0, Math.PI * 2);
+    ctx.moveTo(fx - 30, fy); ctx.lineTo(fx - 11, fy);
+    ctx.moveTo(fx + 11, fy); ctx.lineTo(fx + 30, fy);
+    ctx.moveTo(fx, fy - 11); ctx.lineTo(fx, fy - 24);
+    ctx.stroke();
+    ctx.restore();
+
+    // 3. Left IAS Digital Readout Box & Right Barometric Altitude Box
+    ctx.lineWidth = 2.6;
+    ctx.strokeRect(20, cy - 22, 96, 44);
+    ctx.font = '800 28px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${Math.round(fdm.iasKts)}`, 68, cy + 1);
+    ctx.font = '700 14px "JetBrains Mono", monospace';
+    ctx.fillText(`M.${Math.round((fdm.mach || 0) * 100).toString().padStart(2, '0')}`, 68, cy + 40);
+
+    ctx.strokeRect(w - 122, cy - 22, 102, 44);
+    ctx.font = '800 24px "JetBrains Mono", monospace';
+    ctx.fillText(`${Math.round(fdm.altFt)}`, w - 71, cy + 1);
+    ctx.font = '700 14px "JetBrains Mono", monospace';
+    const vsi = Math.round((fdm.vsiFpm || 0) / 50) * 50;
+    ctx.fillText(`${vsi >= 0 ? '+' : ''}${vsi} FPM`, w - 71, cy + 40);
+
+    // 4. Bottom Radar Altimeter & Required Heading Cue
+    const aglFt = Math.max(0, Math.round((fdm.aglM || 0) * 3.28084));
+    if (aglFt <= 2500) {
+      ctx.font = '800 24px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`RA ${aglFt}`, cx, h - 30);
+    }
+    if (autopilot?.requiredHdgDeg !== null && autopilot?.requiredHdgDeg !== undefined) {
+      const req = ((Math.round(autopilot.requiredHdgDeg) % 360) + 360) % 360;
+      ctx.font = '700 16px "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`REQ ${String(req === 0 ? 360 : req).padStart(3, '0')}°`, w - 24, h - 28);
+    }
+    ctx.textAlign = 'left';
+    ctx.font = '700 15px "JetBrains Mono", monospace';
+    ctx.fillText(`AOA ${(fdm.aoaDeg || 0).toFixed(1)}°  ${(fdm.gLoad || 1).toFixed(1)}G`, 24, h - 28);
+
+    ctx.restore();
+  }
+
+  /**
+   * Update ALL 7 Live 3D Airbus A220 Virtual Cockpit Displays (ONLY when inside Cockpit!)
+   * AND 2D bottom HUD canvases efficiently on staggered frames with zero frame-time hitches!
+   */
+  updateAll(dt, fdm, autopilot, aircraftObj, hudPfdCanvas, miniRadarCanvas, fullRadarCanvas, fullRadarOpen, isInterior = false, hudEicasCanvas = null, atc = null) {
     this._mfdFrameSkip = (this._mfdFrameSkip + 1) % 24;
 
-    // 1. Live 3D Virtual Cockpit PFD & MFD Screens (ONLY upload WebGL textures when actually in Cockpit view!)
+    // Force an immediate full paint on the very first frame entering COCKPIT view so zero screens are ever dark!
+    const forceFirstInterior = isInterior && !this._wasInterior;
+    this._wasInterior = isInterior;
+
+    // 1. Live 3D Airbus A220 Collins Pro Line Fusion 7-Display Virtual Cockpit Suite!
     if (isInterior && aircraftObj && aircraftObj.cockpit) {
       const cp = aircraftObj.cockpit;
-      if (this._mfdFrameSkip % 4 === 0 && cp.pfdCanvas && cp.pfdTex) {
-        this.renderPFD(cp.pfdCanvas, fdm, autopilot, dt * 4);
-        cp.pfdTex.needsUpdate = true;
+      if ((forceFirstInterior || this._mfdFrameSkip % 2 === 0) && cp.hudCanvas && cp.hudTex) {
+        this.renderA220HUD(cp.hudCanvas, fdm, autopilot);
+        cp.hudTex.needsUpdate = true;
       }
-      if (this._mfdFrameSkip % 8 === 2 && cp.mfdCanvas && cp.mfdTex) {
-        this.renderMFD(cp.mfdCanvas, fdm, autopilot);
-        cp.mfdTex.needsUpdate = true;
+      if ((forceFirstInterior || this._mfdFrameSkip % 3 === 0) && cp.du1Canvas && cp.du1Tex) {
+        this.renderPFD(cp.du1Canvas, fdm, autopilot, dt * 3);
+        cp.du1Tex.needsUpdate = true;
+      }
+      if ((forceFirstInterior || this._mfdFrameSkip % 6 === 1) && cp.du2Canvas && cp.du2Tex) {
+        this.renderA220ND(cp.du2Canvas, fdm, autopilot);
+        cp.du2Tex.needsUpdate = true;
+      }
+      if ((forceFirstInterior || this._mfdFrameSkip % 4 === 2) && cp.du3Canvas && cp.du3Tex) {
+        this.renderA220EICAS(cp.du3Canvas, fdm, autopilot);
+        cp.du3Tex.needsUpdate = true;
+      }
+      if ((forceFirstInterior || this._mfdFrameSkip % 8 === 3) && cp.du5Canvas && cp.du5Tex) {
+        this.renderA220MFW(cp.du5Canvas, fdm, autopilot, atc);
+        cp.du5Tex.needsUpdate = true;
+      }
+      if ((forceFirstInterior || this._mfdFrameSkip % 6 === 4) && cp.fcpCanvas && cp.fcpTex) {
+        this.renderA220FCP(cp.fcpCanvas, fdm, autopilot);
+        cp.fcpTex.needsUpdate = true;
+      }
+      if ((forceFirstInterior || this._mfdFrameSkip % 6 === 5) && cp.isisCanvas && cp.isisTex) {
+        this.renderA220ISIS(cp.isisCanvas, fdm);
+        cp.isisTex.needsUpdate = true;
       }
     }
 

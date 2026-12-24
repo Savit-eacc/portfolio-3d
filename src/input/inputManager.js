@@ -349,11 +349,16 @@ export class InputManager {
 
   _handleDiscreteKey(k) {
     const cb = this.callbacks;
+    // While flying Free Drone Cam, reserve IJKL + O/; exclusively for camera movement (never trigger cockpit systems!)
+    if (cb.isDroneCamActive && cb.isDroneCamActive() && ['i', 'j', 'k', 'l', 'o', ';'].includes(k)) {
+      return;
+    }
     if (k === 'f' && cb.onToggleAP) cb.onToggleAP();
     else if (k === 'l' && cb.onToggleILS) cb.onToggleILS();
     else if (k === 'g' && cb.onToggleGear) cb.onToggleGear();
     else if (k === 'v' && cb.onCycleFlaps) cb.onCycleFlaps();
     else if (k === 'c' && cb.onCycleCamera) cb.onCycleCamera();
+    else if (k === 'z' && cb.onToggleCockpit) cb.onToggleCockpit();
     else if (k === 't' && cb.onCycleSky) cb.onCycleSky();
     else if (k === 'r' && cb.onToggleRadar) cb.onToggleRadar();
     else if (k === 'm' && cb.onToggleAudio) cb.onToggleAudio();
@@ -361,7 +366,7 @@ export class InputManager {
     else if (k === 'u' && cb.onToggleMinimalHud) cb.onToggleMinimalHud();
     else if (k === 'y' && cb.onToggleMouseYoke) cb.onToggleMouseYoke();
     else if (k === 'p' && cb.onToggleParkingBrake) cb.onToggleParkingBrake();
-    else if (k === 'i' && cb.onToggleEngines) cb.onToggleEngines();
+    else if (k === 'n' && cb.onToggleEngines) cb.onToggleEngines();
     else if (k === 'x' && cb.onToggleAtc) cb.onToggleAtc();
     else if ((k === ',' || k === '<') && cb.onAdjustHeading) cb.onAdjustHeading(-5);
     else if ((k === '.' || k === '>') && cb.onAdjustHeading) cb.onAdjustHeading(5);
