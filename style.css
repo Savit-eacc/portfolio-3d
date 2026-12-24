@@ -3576,23 +3576,47 @@ kbd {
     font-size: 0.62rem;
     flex-shrink: 0;
   }
+  #nav-lock-indicator {
+    top: calc(max(8px, env(safe-area-inset-top)) + 68px);
+    font-size: 0.61rem;
+    padding: 4px 10px;
+    gap: 6px;
+    max-width: calc(100vw - 16px);
+    white-space: nowrap;
+  }
   #taxi-guidance-bar {
-    top: max(74px, calc(env(safe-area-inset-top) + 66px));
-    font-size: 0.62rem;
-    padding: 5px 10px;
+    top: calc(max(8px, env(safe-area-inset-top)) + 98px);
+    font-size: 0.61rem;
+    padding: 4px 10px;
     max-width: 94vw;
   }
   #toast-banner {
-    top: max(106px, calc(env(safe-area-inset-top) + 98px));
-    font-size: 0.63rem;
+    top: calc(max(8px, env(safe-area-inset-top)) + 128px);
+    font-size: 0.62rem;
     max-width: 92vw;
     text-align: center;
   }
   #corner-nav {
-    top: max(74px, calc(env(safe-area-inset-top) + 66px));
+    top: calc(max(8px, env(safe-area-inset-top)) + 68px);
     right: max(8px, env(safe-area-inset-right));
     width: 196px;
     z-index: 62;
+  }
+  #weather-drawer {
+    top: calc(max(8px, env(safe-area-inset-top)) + 68px);
+    right: max(8px, env(safe-area-inset-right));
+    width: min(280px, calc(100vw - 16px));
+    max-height: calc(100dvh - 148px);
+    overflow-y: auto;
+  }
+  #atc-panel {
+    top: calc(max(8px, env(safe-area-inset-top)) + 68px);
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - 148px);
+    overflow-y: auto;
   }
   #corner-nav.mobile-collapsed {
     display: none !important;
