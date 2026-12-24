@@ -15,6 +15,11 @@ function wrapDeg180(d) {
   return r - 180;
 }
 
+function normalizeHdg360(deg) {
+  const r = ((deg % 360) + 360) % 360;
+  return r;
+}
+
 /**
  * MSFS-Grade Autopilot, Flight Director (FD), Autothrottle (A/THR) & Full ILS Autoland Computer
  * Supports BOTH:
@@ -51,6 +56,15 @@ export class AutopilotSystem {
     this.ilsValid = false;
     this.fdPitchDeg = 0;    // Flight Director commanded pitch bar
     this.fdRollDeg = 0;     // Flight Director commanded bank bar
+
+    // Live Required Heading, Bearing & Runway Course Guidance (active in BOTH Manual & AP flight!)
+    this.requiredHdgDeg = null;
+    this.requiredTurnDeg = 0;
+    this.requiredHdgMode = ''; // 'NAV' | 'LOC' | 'RWY' | 'HDG' | 'TAXI' | ''
+    this.destBearingDeg = null;
+    this.destDistKm = 0;
+    this.rwyCourseDeg = null;
+    this.hdgBugUserSet = false;
 
     this._approachSign = 1;
     this._takeoffHdgDeg = 0;
@@ -95,7 +109,78 @@ export class AutopilotSystem {
           this._buildNavPlan(ap, fdm);
         }
       }
+      if (fdm) {
+        const ils = this._updateIlsSignals(fdm);
+        this._updateNavGuidance(fdm, ils);
+      }
+    } else if (fdm) {
+      this._updateNavGuidance(fdm, null);
     }
+  }
+
+  /**
+   * Pilot FCU Heading-Select Knob Dial (+/- degrees, wraps 001..360)
+   */
+  adjustSelectedHeading(deltaDeg, fdm = null) {
+    if (!this.hdgBugUserSet && fdm) {
+      this.selectedHdgDeg = normalizeHdg360(Math.round(fdm.headingDeg));
+    }
+    this.hdgBugUserSet = true;
+    const next = normalizeHdg360(Math.round(this.selectedHdgDeg + deltaDeg));
+    this.selectedHdgDeg = next === 0 ? 360 : next;
+    this.latMode = 'HDG';
+    if (this.enabled && fdm && !fdm.onGround && this.phase !== 'TAXI') {
+      this.phase = 'MANUAL_FCU';
+    }
+    if (fdm) this._updateNavGuidance(fdm, this._updateIlsSignals(fdm));
+    return this.selectedHdgDeg;
+  }
+
+  /**
+   * Compute live Required Heading, Turn Direction, Direct Bearing & Active Runway Course
+   * so PFD HSI bugs, off-scale turn chevrons, FMS pill, and phone telemetry always stay in sync!
+   */
+  _updateNavGuidance(fdm, ils = null, overrideHdg = null, overrideMode = null) {
+    const ap = this.destination;
+    if (ap && fdm) {
+      const dxA = ap.x - fdm.position.x;
+      const dzA = ap.z - fdm.position.z;
+      this.destDistKm = Math.hypot(dxA, dzA) / 1000;
+      this.destBearingDeg = normalizeHdg360(THREE.MathUtils.radToDeg(Math.atan2(dxA, -dzA)));
+      const ang = this.approachAngle;
+      const vx = -Math.sin(ang);
+      const vz = -Math.cos(ang);
+      this.rwyCourseDeg = normalizeHdg360(THREE.MathUtils.radToDeg(Math.atan2(vx, -vz)));
+    } else {
+      this.destDistKm = 0;
+      this.destBearingDeg = null;
+      this.rwyCourseDeg = null;
+    }
+
+    if (overrideHdg !== null && Number.isFinite(overrideHdg)) {
+      this.requiredHdgDeg = normalizeHdg360(overrideHdg);
+      this.requiredHdgMode = overrideMode || 'NAV';
+    } else if (this.latMode === 'HDG') {
+      this.requiredHdgDeg = normalizeHdg360(this.selectedHdgDeg);
+      this.requiredHdgMode = 'HDG';
+    } else if (ap && fdm) {
+      // On final approach ahead of threshold within the localizer sector, guide straight onto the runway centerline!
+      if (ils && ils.distToTdz > 120 && ils.distToTdz < 4800 && Math.abs(ils.cross) < 680) {
+        const capDeg = THREE.MathUtils.clamp(-ils.cross * 0.24, -32, 32);
+        this.requiredHdgDeg = normalizeHdg360(this.rwyCourseDeg + capDeg);
+        this.requiredHdgMode = 'LOC';
+      } else {
+        this.requiredHdgDeg = this.destBearingDeg;
+        this.requiredHdgMode = 'NAV';
+      }
+    } else {
+      this.requiredHdgDeg = null;
+      this.requiredHdgMode = '';
+    }
+
+    this.requiredTurnDeg = (this.requiredHdgDeg !== null && fdm)
+      ? wrapDeg180(this.requiredHdgDeg - fdm.headingDeg)
+      : 0;
   }
 
   /**
@@ -465,15 +550,22 @@ export class AutopilotSystem {
     }
     if (mode === 'HDG') {
       this.latMode = 'HDG';
-      if (fdm) this.selectedHdgDeg = Math.round(fdm.headingDeg);
+      this.hdgBugUserSet = true;
+      if (fdm) {
+        const cur = normalizeHdg360(Math.round(fdm.headingDeg));
+        this.selectedHdgDeg = cur === 0 ? 360 : cur;
+      }
       if (this.enabled && !fdm?.onGround) this.phase = 'MANUAL_FCU';
+      if (fdm) this._updateNavGuidance(fdm, this._updateIlsSignals(fdm));
     } else if (mode === 'NAV') {
       this.latMode = 'NAV';
       if (this.enabled && !fdm?.onGround) this.phase = 'NAV';
+      if (fdm) this._updateNavGuidance(fdm, this._updateIlsSignals(fdm));
     } else if (mode === 'APR') {
       this.ilsArmed = !this.ilsArmed;
       if (this.ilsArmed) this.latMode = 'APR';
       if (this.enabled && !fdm?.onGround && this.ilsArmed) this.phase = 'NAV';
+      if (fdm) this._updateNavGuidance(fdm, this._updateIlsSignals(fdm));
     } else if (mode === 'ALT') {
       this.vertMode = 'ALT';
       if (fdm) this.selectedAltFt = Math.max(800, Math.round(fdm.altFt / 100) * 100);
@@ -554,16 +646,10 @@ export class AutopilotSystem {
 
     // Compute desired vertical/lateral trajectory based on active phase or FCU modes
     if (!this.enabled) {
-      // Flight Director guidance only (visual command bars on PFD!)
-      if (this.latMode === 'HDG') {
-        const hdgErr = wrapDeg180(this.selectedHdgDeg - fdm.headingDeg);
-        targetBankDeg = THREE.MathUtils.clamp(hdgErr * 0.9, -28, 28);
-      } else if (ap && ils) {
-        const bearRad = Math.atan2(ap.x - fdm.position.x, -(ap.z - fdm.position.z));
-        let bearDeg = THREE.MathUtils.radToDeg(bearRad);
-        if (bearDeg < 0) bearDeg += 360;
-        const hdgErr = wrapDeg180(bearDeg - fdm.headingDeg);
-        targetBankDeg = THREE.MathUtils.clamp(hdgErr * 0.9, -28, 28);
+      // Live Required Heading & Flight Director guidance (synchronized between PFD FD bars and HSI bug!)
+      this._updateNavGuidance(fdm, ils);
+      if (this.requiredHdgDeg !== null) {
+        targetBankDeg = THREE.MathUtils.clamp(this.requiredTurnDeg * 0.9, -28, 28);
       }
       const altErrM = (this.selectedAltFt / 3.28084) - fdm.altM;
       const desiredVy = THREE.MathUtils.clamp(altErrM * 0.14, -7, 8);
@@ -637,6 +723,7 @@ export class AutopilotSystem {
         const distW = Math.hypot(dxW, dzW);
         const bearDeg = (THREE.MathUtils.radToDeg(Math.atan2(dxW, -dzW)) + 360) % 360;
         const errDeg = wrapDeg180(bearDeg - fdm.headingDeg);
+        this._updateNavGuidance(fdm, ils, bearDeg, 'TAXI');
 
         // Smooth nosewheel steering toward active taxiway node!
         yawCmd = THREE.MathUtils.clamp(errDeg * 0.032, -0.92, 0.92);
@@ -668,6 +755,7 @@ export class AutopilotSystem {
 
       // Keep exact departure runway centerline straight during takeoff roll
       const rwyHdg = this._takeoffHdgDeg;
+      this._updateNavGuidance(fdm, ils, rwyHdg, 'RWY');
       const rollErr = wrapDeg180(rwyHdg - fdm.headingDeg);
       yawCmd = THREE.MathUtils.clamp(rollErr * 0.14, -0.5, 0.5);
       targetBankDeg = 0;
@@ -694,6 +782,7 @@ export class AutopilotSystem {
       targetPitchDeg = fdm.iasKts < spec.vSpeeds.v2 ? 7.5 : 11.5;
       targetBankDeg = 0;
       this._climbClearTimer += dt;
+      this._updateNavGuidance(fdm, ils, this._takeoffHdgDeg, 'RWY');
       this.statusText = `CLIMBING OUT · ${Math.round(fdm.aglFt)} FT AGL`;
       this.fmaText = { thr: 'THR CLB', vert: 'CLB', lat: 'NAV', ap: 'AP1 FD' };
 
@@ -714,6 +803,7 @@ export class AutopilotSystem {
       // Lateral: HDG Select
       const hdgErr = wrapDeg180(this.selectedHdgDeg - fdm.headingDeg);
       targetBankDeg = THREE.MathUtils.clamp(hdgErr * 1.1, -28, 28);
+      this._updateNavGuidance(fdm, ils, this.selectedHdgDeg, 'HDG');
 
       // Vertical: ALT Hold / VS / FLC
       const targetAltM = this.selectedAltFt / 3.28084;
@@ -828,8 +918,10 @@ export class AutopilotSystem {
         const desiredTrack = (rwyCourseDeg + capInterceptDeg + 360) % 360;
         const tErr = wrapDeg180(desiredTrack - trackDeg);
         targetBankDeg = THREE.MathUtils.clamp(tErr * 1.55, -35, 35);
+        this._updateNavGuidance(fdm, ils, desiredTrack, 'LOC');
       } else {
         targetBankDeg = steerToWorldVector(dxWp, dzWp, inTerminal || errToWp > 45 ? 35 : 28);
+        this._updateNavGuidance(fdm, ils, bearingToWp, 'NAV');
       }
 
       // Early terminal flap configuration once decelerating on base/final so turn radius stays crisp (~900 m!)
@@ -882,6 +974,7 @@ export class AutopilotSystem {
       }
       const interceptDeg = THREE.MathUtils.clamp(-ils.cross * 0.30 - crossRate * 1.15 - this._locInt, -32, 32);
       const desiredTrack = (rwyCourseDeg + interceptDeg + 360) % 360;
+      this._updateNavGuidance(fdm, ils, desiredTrack, 'LOC');
       const trackErr = wrapDeg180(desiredTrack - trackDeg);
       const maxFinalBank = distToTdz < 360 ? 14 : 28;
       targetBankDeg = THREE.MathUtils.clamp(trackErr * 1.65, -maxFinalBank, maxFinalBank);
@@ -950,6 +1043,7 @@ export class AutopilotSystem {
 
       // Runway centerline steering
       const rwyCourseDeg = (THREE.MathUtils.radToDeg(Math.atan2(ils.vx, -ils.vz)) + 360) % 360;
+      this._updateNavGuidance(fdm, ils, rwyCourseDeg, 'RWY');
       const hdgErr = wrapDeg180(rwyCourseDeg - fdm.headingDeg);
       yawCmd = THREE.MathUtils.clamp(hdgErr * 0.14 - ils.cross * 0.04, -0.65, 0.65);
 

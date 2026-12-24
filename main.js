@@ -7,7 +7,7 @@ import { createAircraftModel, loadHybridAircraftModel } from './src/aircraft/bui
 import { FlightDynamicsModel } from './src/physics/fdm.js';
 import { AutopilotSystem } from './src/physics/autopilot.js';
 import { AtcController } from './src/physics/atc.js';
-import { getTerrainHeight, buildTerrainWorld } from './src/world/terrain.js';
+import { getTerrainHeight, buildTerrainWorldAsync } from './src/world/terrain.js';
 import { buildWaterSurface } from './src/world/water.js';
 import { SkyAtmosphereSystem } from './src/world/sky.js';
 import { VolumetricCloudWeatherSystem } from './src/world/clouds.js';
@@ -22,7 +22,7 @@ import { buildStandardPortfolioHTML, portfolioContent } from './content.js';
 // =========================================================================
 // 1. DOM REFERENCES & INSTANT HARYANA SPLASH CONTROLLER
 // =========================================================================
-const splashStartMs = performance.now();
+const splashStartMs = window.__HARYANA_BOOT_START__ ?? performance.now();
 const splashEl = document.getElementById('haryana-splash');
 const splashProgressEl = document.getElementById('haryana-progress-fill');
 const splashStatusEl = document.getElementById('haryana-status-text');
@@ -34,13 +34,18 @@ function setSplashProgress(pct, label) {
 
 let splashDismissed = false;
 let simReady = false;
-let fastBootRequested = false;
+let fastBootRequested = Boolean(window.__HARYANA_FAST_BOOT__);
 function dismissHaryanaSplash() {
   if (splashDismissed) return;
   splashDismissed = true;
   if (splashEl) {
-    splashEl.classList.add('splash-exit');
-    setTimeout(() => splashEl.classList.add('hidden'), 800);
+    // Wait two clean compositor frames before starting the fade-out so WebGL first-frame shader compile never hitches the exit!
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        splashEl.classList.add('splash-exit');
+        setTimeout(() => splashEl.classList.add('hidden'), 800);
+      });
+    });
   }
 }
 splashEl?.addEventListener('click', () => {
@@ -71,6 +76,11 @@ const els = {
   mouseYokePip: document.getElementById('mouse-yoke-pip'),
   navLockIndicator: document.getElementById('nav-lock-indicator'),
   navLockText: document.getElementById('nav-lock-text'),
+  navReqPill: document.getElementById('nav-req-pill'),
+  navReqMode: document.getElementById('nav-req-mode'),
+  navReqHdg: document.getElementById('nav-req-hdg'),
+  navReqTurn: document.getElementById('nav-req-turn'),
+  navLockMeta: document.getElementById('nav-lock-meta'),
   toastBanner: document.getElementById('toast-banner'),
   waypointsContainer: document.getElementById('waypoints-container'),
   weatherDrawer: document.getElementById('weather-drawer'),
@@ -556,17 +566,89 @@ function closeStandardPortfolio() {
   if (gameStarted) inputManager.setEnabled(true);
 }
 
+function formatHdg3(deg) {
+  const d = ((Math.round(deg) % 360) + 360) % 360;
+  return String(d === 0 ? 360 : d).padStart(3, '0');
+}
+
+function updateRequiredHeadingBanner() {
+  const ap = autopilot.destination;
+  const hasReq = autopilot.requiredHdgDeg !== null;
+  const isHdgMode = autopilot.requiredHdgMode === 'HDG';
+  const showBar = Boolean(ap || isHdgMode);
+
+  if (els.navLockIndicator) {
+    els.navLockIndicator.classList.toggle('hidden', !showBar);
+    els.navLockIndicator.classList.toggle('is-hdg-mode', isHdgMode);
+  }
+  els.taxiGuidanceBar?.classList.toggle('below-nav-lock', showBar);
+  els.toastBanner?.classList.toggle('below-nav-lock', showBar);
+
+  if (!showBar) return;
+
+  const titleTxt = ap
+    ? `${ap.icao} RWY ${autopilot.activeRunwayNum}`
+    : 'HDG SELECT';
+  if (els.navLockText && els.navLockText._prev !== titleTxt) {
+    els.navLockText.textContent = titleTxt;
+    els.navLockText._prev = titleTxt;
+  }
+
+  if (els.navReqPill) els.navReqPill.classList.toggle('is-hdg', isHdgMode);
+
+  const modeLbl = isHdgMode
+    ? 'HDG SEL'
+    : autopilot.requiredHdgMode === 'LOC'
+    ? 'LOC HDG'
+    : 'REQ HDG';
+  if (els.navReqMode && els.navReqMode._prev !== modeLbl) {
+    els.navReqMode.textContent = modeLbl;
+    els.navReqMode._prev = modeLbl;
+  }
+
+  const hdgTxt = hasReq ? `${formatHdg3(autopilot.requiredHdgDeg)}°` : '---°';
+  if (els.navReqHdg && els.navReqHdg._prev !== hdgTxt) {
+    els.navReqHdg.textContent = hdgTxt;
+    els.navReqHdg._prev = hdgTxt;
+  }
+
+  const turn = autopilot.requiredTurnDeg || 0;
+  const absTurn = Math.round(Math.abs(turn));
+  const aligned = hasReq && absTurn <= 2;
+  const turnTxt = !hasReq
+    ? ''
+    : aligned
+    ? 'ON CRS'
+    : `${turn < 0 ? 'L' : 'R'} ${absTurn}°`;
+  if (els.navReqTurn) {
+    els.navReqTurn.classList.toggle('is-aligned', aligned);
+    if (els.navReqTurn._prev !== turnTxt) {
+      els.navReqTurn.textContent = turnTxt;
+      els.navReqTurn._prev = turnTxt;
+    }
+  }
+
+  const metaTxt = ap && autopilot.rwyCourseDeg !== null
+    ? `CRS ${formatHdg3(autopilot.rwyCourseDeg)}° · ${autopilot.destDistKm.toFixed(1)} KM`
+    : '';
+  if (els.navLockMeta && els.navLockMeta._prev !== metaTxt) {
+    els.navLockMeta.textContent = metaTxt;
+    els.navLockMeta._prev = metaTxt;
+  }
+}
+
 function selectDestination(zoneId) {
   const ap = AIRPORTS_DATA.find((a) => a.id === zoneId);
   if (!ap) return;
   autopilot.setDestination(ap, fdm);
-  els.navLockText.textContent = `${ap.icao} · ${ap.title}`;
-  els.navLockIndicator.classList.remove('hidden');
+  updateRequiredHeadingBanner();
   document.querySelectorAll('.dest-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.zone === zoneId);
   });
-  els.atcText.textContent = `FMS LOCKED: ${ap.icao} ${ap.title} · PRESS [F] TO ENGAGE AUTOPILOT OR FLY ILS RWY ${autopilot.activeRunwayNum}`;
-  showToast(`FMS ROUTE SET TO ${ap.icao} (${ap.shortLabel})`);
+  const reqTxt = autopilot.requiredHdgDeg !== null ? ` · REQ HDG ${formatHdg3(autopilot.requiredHdgDeg)}°` : '';
+  els.atcText.textContent = `FMS LOCKED: ${ap.icao} RWY ${autopilot.activeRunwayNum}${reqTxt} · FOLLOW MAGENTA BUG OR PRESS [F] FOR AP`;
+  showToast(`FMS LOCKED ${ap.icao} (${ap.shortLabel})${reqTxt}`);
+  syncFcuButtons(true);
 }
 
 function toggleAutopilot() {
@@ -598,8 +680,7 @@ function toggleAutopilot() {
   }
   spatialAudio.playChime(on ? 880 : 520, 0.14);
   if (on && autopilot.destination) {
-    els.navLockText.textContent = `${autopilot.destination.icao} · ${autopilot.destination.title}`;
-    els.navLockIndicator.classList.remove('hidden');
+    updateRequiredHeadingBanner();
     document.querySelectorAll('.dest-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.zone === autopilot.destination.id);
     });
@@ -691,6 +772,12 @@ const inputManager = new InputManager({
     syncFcuButtons();
   },
   onToggleAtc: () => toggleAtcPanel(),
+  onAdjustHeading: (delta) => {
+    const h = autopilot.adjustSelectedHeading(delta, fdm);
+    updateRequiredHeadingBanner();
+    syncFcuButtons(true);
+    showToast(`HDG BUG SET ${formatHdg3(h)}°`, 1.4);
+  },
   onEscape: () => {
     if (figLightbox && !figLightbox.classList.contains('hidden')) closeFigureLightbox();
     else if (modalOpen) closeDossierModal();
@@ -947,7 +1034,27 @@ document.getElementById('fd-indicator')?.addEventListener('click', () => { autop
 document.getElementById('athr-indicator')?.addEventListener('click', () => { autopilot.setMode('ATHR', fdm); syncFcuButtons(); });
 document.getElementById('hdg-indicator')?.addEventListener('click', () => {
   autopilot.setMode(autopilot.latMode === 'HDG' ? 'NAV' : 'HDG', fdm);
-  syncFcuButtons();
+  updateRequiredHeadingBanner();
+  syncFcuButtons(true);
+});
+document.getElementById('hdg-indicator')?.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const step = e.deltaY < 0 ? 5 : -5;
+  autopilot.adjustSelectedHeading(step, fdm);
+  updateRequiredHeadingBanner();
+  syncFcuButtons(true);
+}, { passive: false });
+document.getElementById('btn-hdg-dn')?.addEventListener('click', () => {
+  const h = autopilot.adjustSelectedHeading(-5, fdm);
+  updateRequiredHeadingBanner();
+  syncFcuButtons(true);
+  showToast(`HDG BUG SET ${formatHdg3(h)}°`, 1.4);
+});
+document.getElementById('btn-hdg-up')?.addEventListener('click', () => {
+  const h = autopilot.adjustSelectedHeading(5, fdm);
+  updateRequiredHeadingBanner();
+  syncFcuButtons(true);
+  showToast(`HDG BUG SET ${formatHdg3(h)}°`, 1.4);
 });
 document.getElementById('alt-indicator')?.addEventListener('click', () => {
   const next = autopilot.vertMode === 'ALT' ? 'VS' : autopilot.vertMode === 'VS' ? 'FLC' : 'ALT';
@@ -1026,7 +1133,7 @@ function syncFcuButtons(force = false) {
   const running = fdm.propulsion.running || fdm.propulsion.starting;
   const flightApOn = autopilot.enabled && autopilot.phase !== 'TAXI';
   const apInhibited = !flightApOn && !autopilot.canEngage(fdm, atc).allowed;
-  const fcuKey = `${flightApOn}|${apInhibited}|${autopilot.phase}|${autopilot.flightDirector}|${autopilot.autoThrottle}|${autopilot.latMode}|${autopilot.vertMode}|${autopilot.ilsArmed}|${fdm.gearDown}|${fdm.flapsIndex}|${fdm.parkingBrake}|${fdm.propulsion.starting}|${running}|${fdm.onGround}`;
+  const fcuKey = `${flightApOn}|${apInhibited}|${autopilot.phase}|${autopilot.flightDirector}|${autopilot.autoThrottle}|${autopilot.latMode}|${autopilot.selectedHdgDeg}|${autopilot.vertMode}|${autopilot.ilsArmed}|${fdm.gearDown}|${fdm.flapsIndex}|${fdm.parkingBrake}|${fdm.propulsion.starting}|${running}|${fdm.onGround}`;
   if (!force && fcuKey === _lastFcuKey) return;
   _lastFcuKey = fcuKey;
 
@@ -1054,8 +1161,9 @@ function syncFcuButtons(force = false) {
   }
   const hdgBtn = document.getElementById('hdg-indicator');
   if (hdgBtn) {
-    hdgBtn.classList.toggle('active-led', flightApOn);
-    hdgBtn.querySelector('.fcu-k-val').textContent = autopilot.latMode;
+    hdgBtn.classList.toggle('active-led', flightApOn || autopilot.latMode === 'HDG');
+    hdgBtn.querySelector('.fcu-k-val').textContent =
+      autopilot.latMode === 'HDG' ? `${formatHdg3(autopilot.selectedHdgDeg)}°` : autopilot.latMode;
   }
   const altBtn = document.getElementById('alt-indicator');
   if (altBtn) {
@@ -1265,6 +1373,24 @@ function updateHudReadouts(dt) {
   setTextCached('agl-text', `${Math.round(fdm.aglFt)} FT`);
   setTextCached('throttle-text', `${Math.round(fdm.n1Pct)}% · ${Math.round(fdm.egtC)}°C`);
 
+  // Live Required Heading & Bearing Readouts across FMS Banner, Bottom Console, Minimal HUD & Phone Deck!
+  updateRequiredHeadingBanner();
+  const hasReq = autopilot.requiredHdgDeg !== null;
+  const isHdgMode = autopilot.requiredHdgMode === 'HDG';
+  const turn = autopilot.requiredTurnDeg || 0;
+  const turnArrow = !hasReq || Math.abs(turn) < 3 ? '' : turn < 0 ? 'L' : 'R';
+  const reqCompact = hasReq ? `${formatHdg3(autopilot.requiredHdgDeg)}°${turnArrow}` : '---';
+
+  const reqDeckEl = document.getElementById('req-hdg-text');
+  if (reqDeckEl) {
+    if (reqDeckEl._prevTxt !== reqCompact) {
+      reqDeckEl.textContent = reqCompact;
+      reqDeckEl._prevTxt = reqCompact;
+    }
+    reqDeckEl.classList.toggle('is-nav', hasReq && !isHdgMode);
+    reqDeckEl.classList.toggle('is-hdg', hasReq && isHdgMode);
+  }
+
   const n1W = `${Math.min(100, Math.round(fdm.n1Pct))}%`;
   if (_thrFillEl && _thrFillEl._prevW !== n1W) {
     _thrFillEl.style.width = n1W;
@@ -1274,6 +1400,9 @@ function updateHudReadouts(dt) {
   if (minimalHudMode) {
     setTextCached('mh-ias', `${Math.round(fdm.iasKts)}`);
     setTextCached('mh-alt', `${Math.round(fdm.baroAltFt)}`);
+    setTextCached('mh-hdg', `${formatHdg3(fdm.headingDeg)}°`);
+    setTextCached('mh-req', reqCompact);
+    document.querySelector('.mh-req-cell')?.classList.toggle('is-hdg', isHdgMode);
     setTextCached('mh-aoa', `${fdm.aoaDeg.toFixed(1)}°`);
     setTextCached('mh-flaps', `${fdm.flapsIndex * 15}°`);
     setTextCached('mh-gear', fdm.gearDown ? 'DN' : 'UP');
@@ -1285,7 +1414,9 @@ function updateHudReadouts(dt) {
   if (isPhoneLayout()) {
     setTextCached('m-ias', `${Math.round(fdm.iasKts)}`);
     setTextCached('m-alt', `${Math.round(fdm.baroAltFt)}`);
-    setTextCached('m-hdg', String(Math.round(fdm.headingDeg) % 360).padStart(3, '0'));
+    setTextCached('m-hdg', formatHdg3(fdm.headingDeg));
+    setTextCached('m-req', reqCompact);
+    document.querySelector('.m-req-cell')?.classList.toggle('is-hdg', isHdgMode);
     setTextCached('m-n1', `${Math.round(fdm.n1Pct)}%`);
     if (inputManager.gyroEnabled && els.mobileStickKnob && Math.abs(inputManager.touchStickX) < 0.01 && Math.abs(inputManager.touchStickY) < 0.01) {
       els.mobileStickKnob.style.transform = `translate3d(${(inputManager.gyroRoll * 38).toFixed(1)}px, ${(inputManager.gyroPitch * 38).toFixed(1)}px, 0)`;
@@ -1348,10 +1479,14 @@ function updateWaypoints(dt) {
     el.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`;
     el.classList.toggle('locked', autopilot.destination?.id === ap.id);
     if (updateText || !el._init) {
-      const distKm = (Math.hypot(ap.x - fdm.position.x, ap.z - fdm.position.z) / 1000).toFixed(1);
-      const label = `${ap.icao}|${distKm}`;
+      const dxW = ap.x - fdm.position.x;
+      const dzW = ap.z - fdm.position.z;
+      const distKm = (Math.hypot(dxW, dzW) / 1000).toFixed(1);
+      const isLocked = autopilot.destination?.id === ap.id;
+      const brgStr = isLocked ? ` · ${formatHdg3(THREE.MathUtils.radToDeg(Math.atan2(dxW, -dzW)))}°` : '';
+      const label = `${ap.icao}|${distKm}|${brgStr}`;
       if (el._prevLbl !== label) {
-        el.innerHTML = `<span>${ap.icao}</span>${ap.shortLabel} · ${distKm} km`;
+        el.innerHTML = `<span>${ap.icao}</span>${ap.shortLabel} · ${distKm} km${brgStr}`;
         el._prevLbl = label;
         el._init = true;
       }
@@ -1508,20 +1643,25 @@ function animate(nowMs) {
 //    then micro-chunks WebGL setup while ONLY GPU-composited halo/sheen breathe!
 // =========================================================================
 function yieldFrame(ms = 24) {
-  return new Promise((resolve) => setTimeout(() => requestAnimationFrame(resolve), fastBootRequested ? 0 : ms));
+  if (fastBootRequested) return new Promise((resolve) => requestAnimationFrame(resolve));
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    }, ms);
+  });
 }
 
 async function bootSimulatorSmooth() {
-  // Phase 0 (0.0s -> 1.45s): Keep JS main thread completely clear while SVG border draws smoothly!
-  setSplashProgress(22, 'JAI HARYANA · PREPARING FLIGHT DECK...');
-  const drawGuardUntil = splashStartMs + 1420;
+  // Entry script already protected 0 -> 1.22s on an idle main thread; keep a safety guard if main.js was loaded directly
+  setSplashProgress(26, 'JAI HARYANA · PREPARING FLIGHT DECK...');
+  const drawGuardUntil = splashStartMs + 1220;
   while (!fastBootRequested && performance.now() < drawGuardUntil) {
-    await new Promise((r) => setTimeout(r, 80));
+    await new Promise((r) => setTimeout(r, 60));
   }
 
   // Stage 1: Lightweight WebGL2 Renderer
   setSplashProgress(38, 'INITIALIZING WEBGL2 ENGINE...');
-  await yieldFrame(16);
+  await yieldFrame(20);
   renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -1543,36 +1683,44 @@ async function bootSimulatorSmooth() {
   renderer.shadowMap.autoUpdate = false;
   if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
 
-  // Stage 2: Multi-Biome Terrain & Water
-  setSplashProgress(54, 'GENERATING ALPINE TERRAIN & OCEAN...');
-  await yieldFrame(32);
-  terrainWorld = buildTerrainWorld(worldRoot);
+  // Stage 2: Multi-Biome Terrain & Water (sliced into <40ms micro-chunks so splash stays locked 60/120 FPS!)
+  setSplashProgress(48, 'GENERATING ALPINE TERRAIN & OCEAN...');
+  await yieldFrame(20);
+  terrainWorld = await buildTerrainWorldAsync(worldRoot, () => yieldFrame(12));
+  setSplashProgress(60, 'BUILDING WATER & SHORELINE...');
+  await yieldFrame(20);
   waterSystem = buildWaterSurface(worldRoot);
 
   // Stage 3: Sky, Rayleigh/Mie Atmosphere & Volumetric Clouds
   setSplashProgress(68, 'BUILDING ATMOSPHERE & VOLUMETRIC CLOUDS...');
-  await yieldFrame(32);
+  await yieldFrame(24);
   skySystem = new SkyAtmosphereSystem(renderer, scene);
+  await yieldFrame(20);
   cloudWeather = new VolumetricCloudWeatherSystem(scene);
 
   // Stage 4: International & Alpine Airports + Parallel Taxiway Alpha
-  setSplashProgress(80, 'CONSTRUCTING RUNWAYS & TAXIWAY ALPHA...');
-  await yieldFrame(32);
+  setSplashProgress(78, 'CONSTRUCTING RUNWAYS & TAXIWAY ALPHA...');
+  await yieldFrame(24);
   airportsSystem = buildAirports(worldRoot);
   skySystem.bindWorld(terrainWorld, airportsSystem);
 
   // Stage 5: Airbus A220-300 CAD Loft + Aero Vapor
-  setSplashProgress(92, 'ASSEMBLING AIRBUS A220 & 6-DOF FDM...');
-  await yieldFrame(32);
+  setSplashProgress(88, 'ASSEMBLING AIRBUS A220 & 6-DOF FDM...');
+  await yieldFrame(24);
   aeroVapor = new AeroVaporSystem(scene);
   mountAircraft('a220', false);
   applySpawnPosition(selectedSpawnMode);
   applyWeatherPreset('scattered');
   syncFcuButtons(true);
 
-  // Stage 6: Pre-warm 1 frame underneath splash & defer Standard Portfolio HTML to idle time!
-  setSplashProgress(100, 'JAI HARYANA · READY FOR FLIGHT');
+  // Stage 6: Parallel GPU Shader Pre-Compilation (KHR_parallel_shader_compile) & Pre-warm 1 frame underneath splash!
+  setSplashProgress(96, 'COMPILING GPU SHADERS...');
+  await yieldFrame(20);
+  if (typeof renderer.compileAsync === 'function') {
+    await renderer.compileAsync(scene, camera);
+  }
   await yieldFrame(16);
+  setSplashProgress(100, 'JAI HARYANA · READY FOR FLIGHT');
   simReady = true;
   lastFrameMs = performance.now();
   if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
@@ -1585,11 +1733,11 @@ async function bootSimulatorSmooth() {
     }
   };
   if (typeof requestIdleCallback === 'function') requestIdleCallback(populateStatic);
-  else setTimeout(populateStatic, 1200);
+  else setTimeout(populateStatic, 1400);
 
-  // Smooth GPU-composited exit after ~3.2s total theatrical showcase (instant if user already clicked!)
+  // Smooth GPU-composited exit after ~3.1s total showcase (instant if user already clicked!)
   const elapsed = performance.now() - splashStartMs;
-  const waitMs = fastBootRequested ? 40 : Math.max(350, 3200 - elapsed);
+  const waitMs = fastBootRequested ? 40 : Math.max(320, 3100 - elapsed);
   setTimeout(dismissHaryanaSplash, waitMs);
 }
 

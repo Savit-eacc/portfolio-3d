@@ -151,7 +151,7 @@ export class InputManager {
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         e.preventDefault();
       }
-      if (!this.keys.has(k)) {
+      if (!this.keys.has(k) || k === ',' || k === '.' || k === '<' || k === '>') {
         this._handleDiscreteKey(k);
       }
       this.keys.add(k);
@@ -363,6 +363,8 @@ export class InputManager {
     else if (k === 'p' && cb.onToggleParkingBrake) cb.onToggleParkingBrake();
     else if (k === 'i' && cb.onToggleEngines) cb.onToggleEngines();
     else if (k === 'x' && cb.onToggleAtc) cb.onToggleAtc();
+    else if ((k === ',' || k === '<') && cb.onAdjustHeading) cb.onAdjustHeading(-5);
+    else if ((k === '.' || k === '>') && cb.onAdjustHeading) cb.onAdjustHeading(5);
     else if (k === 'escape' && cb.onEscape) cb.onEscape();
   }
 

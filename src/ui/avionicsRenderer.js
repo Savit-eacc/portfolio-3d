@@ -455,24 +455,36 @@ export class AvionicsRenderer {
     ctx.stroke();
 
     // -------------------------------------------------------------------------
-    // 5. BOTTOM HSI HEADING TAPE + HEADING BUG + LIVE WIND VECTOR ARROW
+    // 5. BOTTOM HSI HEADING TAPE + REQUIRED HEADING BUG + OFF-SCALE TURN ARROWS + WIND
     // -------------------------------------------------------------------------
+    const fmtHdg3 = (deg) => {
+      const d = ((Math.round(deg) % 360) + 360) % 360;
+      return String(d === 0 ? 360 : d).padStart(3, '0');
+    };
+    const wrap180 = (deg) => {
+      let r = (deg + 180) % 360;
+      if (r < 0) r += 360;
+      return r - 180;
+    };
+
     const hsiY = h - hsiH + 6 * scale;
+    const hsiBoxH = hsiH - 8 * scale;
     ctx.save();
     ctx.fillStyle = 'rgba(13, 19, 28, 0.96)';
-    ctx.fillRect(ahX, hsiY, ahW, hsiH - 8 * scale);
+    ctx.fillRect(ahX, hsiY, ahW, hsiBoxH);
     ctx.beginPath();
-    ctx.rect(ahX, hsiY, ahW, hsiH - 8 * scale);
+    ctx.rect(ahX, hsiY, ahW, hsiBoxH);
     ctx.clip();
 
     const hdg = fdm.headingDeg;
     const pxPerHdgDeg = 3.2 * scale;
+    const halfSpanDeg = Math.ceil((ahW * 0.5) / pxPerHdgDeg) + 5;
     ctx.strokeStyle = '#cbd5e1';
     ctx.fillStyle = '#f1f5f9';
     ctx.font = `700 ${Math.round(13 * scale)}px "JetBrains Mono", monospace`;
     ctx.textAlign = 'center';
-    const startH = Math.floor((hdg - 45) / 5) * 5;
-    for (let deg = startH; deg <= hdg + 45; deg += 5) {
+    const startH = Math.floor((hdg - halfSpanDeg) / 5) * 5;
+    for (let deg = startH; deg <= hdg + halfSpanDeg; deg += 5) {
       const xx = cx + (deg - hdg) * pxPerHdgDeg;
       const major = deg % 10 === 0;
       ctx.beginPath();
@@ -482,20 +494,106 @@ export class AvionicsRenderer {
       if (major) {
         let disp = ((deg % 360) + 360) % 360;
         const lbl = disp === 0 ? 'N' : disp === 90 ? 'E' : disp === 180 ? 'S' : disp === 270 ? 'W' : `${Math.round(disp / 10)}`;
-        ctx.fillText(lbl, xx, hsiY + 23 * scale);
+        ctx.fillText(lbl, xx, hsiY + 24 * scale);
       }
     }
 
-    if (autopilot) {
-      let diff = ((autopilot.selectedHdgDeg - hdg + 540) % 360) - 180;
+    // Secondary Runway Inbound Course Diamond on bottom rail (when destination locked!)
+    if (autopilot && autopilot.rwyCourseDeg !== null) {
+      const crsDiff = wrap180(autopilot.rwyCourseDeg - hdg);
+      const crsX = cx + crsDiff * pxPerHdgDeg;
+      if (crsX >= ahX + 8 * scale && crsX <= ahX + ahW - 8 * scale) {
+        const cyBot = hsiY + hsiBoxH - 6 * scale;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.8 * scale;
+        ctx.beginPath();
+        ctx.moveTo(crsX, cyBot - 5 * scale);
+        ctx.lineTo(crsX + 5 * scale, cyBot);
+        ctx.lineTo(crsX, cyBot + 5 * scale);
+        ctx.lineTo(crsX - 5 * scale, cyBot);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+
+    // Primary Required Heading / Selected Heading Bug + Clamped Off-Scale Turn Indicator!
+    const hasReqHdg = Boolean(autopilot && autopilot.requiredHdgDeg !== null);
+    const activeTargetHdg = hasReqHdg
+      ? autopilot.requiredHdgDeg
+      : autopilot
+      ? autopilot.selectedHdgDeg
+      : null;
+    const isHdgSelMode = !hasReqHdg || autopilot.requiredHdgMode === 'HDG';
+    const bugColor = isHdgSelMode ? '#38bdf8' : '#e879f9';
+
+    let offScaleDir = 0; // -1 left, +1 right
+    if (activeTargetHdg !== null) {
+      const diff = wrap180(activeTargetHdg - hdg);
       const bx = cx + diff * pxPerHdgDeg;
-      ctx.fillStyle = '#38bdf8';
+      const edgePad = 10 * scale;
+      if (bx >= ahX + edgePad && bx <= ahX + ahW - edgePad) {
+        // Vertical alignment line through heading tape
+        ctx.strokeStyle = isHdgSelMode ? 'rgba(56, 189, 248, 0.45)' : 'rgba(232, 121, 249, 0.55)';
+        ctx.lineWidth = 1.6 * scale;
+        ctx.beginPath();
+        ctx.moveTo(bx, hsiY + 9 * scale);
+        ctx.lineTo(bx, hsiY + hsiBoxH - 2 * scale);
+        ctx.stroke();
+
+        // Authentic Airbus/Garmin Notched Heading Bug on top edge of tape
+        ctx.fillStyle = bugColor;
+        ctx.beginPath();
+        ctx.moveTo(bx - 10 * scale, hsiY);
+        ctx.lineTo(bx + 10 * scale, hsiY);
+        ctx.lineTo(bx + 10 * scale, hsiY + 9 * scale);
+        ctx.lineTo(bx + 4.5 * scale, hsiY + 9 * scale);
+        ctx.lineTo(bx, hsiY + 4 * scale);
+        ctx.lineTo(bx - 4.5 * scale, hsiY + 9 * scale);
+        ctx.lineTo(bx - 10 * scale, hsiY + 9 * scale);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        offScaleDir = diff < 0 ? -1 : 1;
+      }
+    }
+
+    // Off-Scale Clamped Directional Pill + Chevron at Left or Right Edge of HSI Tape!
+    if (offScaleDir !== 0 && activeTargetHdg !== null) {
+      const pillW = 54 * scale;
+      const pillH = 22 * scale;
+      const pillX = offScaleDir < 0 ? ahX + 4 * scale : ahX + ahW - pillW - 4 * scale;
+      const pillY = hsiY + (hsiBoxH - pillH) * 0.5;
+      ctx.fillStyle = 'rgba(5, 9, 16, 0.94)';
+      ctx.strokeStyle = bugColor;
+      ctx.lineWidth = 1.7 * scale;
       ctx.beginPath();
-      ctx.moveTo(bx, hsiY);
-      ctx.lineTo(bx - 6 * scale, hsiY + 9 * scale);
-      ctx.lineTo(bx + 6 * scale, hsiY + 9 * scale);
+      ctx.roundRect(pillX, pillY, pillW, pillH, 4 * scale);
+      ctx.fill();
+      ctx.stroke();
+
+      // Vector Turn Chevron + 3-Digit Target Heading
+      ctx.fillStyle = bugColor;
+      const midY = pillY + pillH * 0.5;
+      ctx.beginPath();
+      if (offScaleDir < 0) {
+        const ax = pillX + 6 * scale;
+        ctx.moveTo(ax, midY);
+        ctx.lineTo(ax + 6 * scale, midY - 4.5 * scale);
+        ctx.lineTo(ax + 6 * scale, midY + 4.5 * scale);
+      } else {
+        const ax = pillX + pillW - 6 * scale;
+        ctx.moveTo(ax, midY);
+        ctx.lineTo(ax - 6 * scale, midY - 4.5 * scale);
+        ctx.lineTo(ax - 6 * scale, midY + 4.5 * scale);
+      }
       ctx.closePath();
       ctx.fill();
+
+      ctx.font = `800 ${Math.round(12.5 * scale)}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const txtX = offScaleDir < 0 ? pillX + 31 * scale : pillX + 23 * scale;
+      ctx.fillText(fmtHdg3(activeTargetHdg), txtX, midY + 0.5 * scale);
     }
     ctx.restore();
 
@@ -508,7 +606,7 @@ export class AvionicsRenderer {
     ctx.fillStyle = '#ffffff';
     ctx.font = `800 ${Math.round(14.5 * scale)}px "JetBrains Mono", monospace`;
     ctx.textAlign = 'center';
-    ctx.fillText(`${String(Math.round(hdg) % 360).padStart(3, '0')}`, cx, hsiY + 7 * scale);
+    ctx.fillText(fmtHdg3(hdg), cx, hsiY + 7 * scale);
 
     // Live Wind Vector Readout (Bottom Left Corner below IAS!)
     const windY = h - 14 * scale;
@@ -531,6 +629,17 @@ export class AvionicsRenderer {
     ctx.lineTo(3.5 * scale, -3 * scale);
     ctx.stroke();
     ctx.restore();
+
+    // Dedicated Digital Required-Heading Readout (Bottom Right Corner below QNH!)
+    if (activeTargetHdg !== null) {
+      const diff = wrap180(activeTargetHdg - hdg);
+      const turnCue = Math.abs(diff) < 3 ? '' : diff < 0 ? ' L' : ' R';
+      const lbl = hasReqHdg ? (autopilot.requiredHdgMode === 'LOC' ? 'LOC' : autopilot.requiredHdgMode === 'HDG' ? 'HDG' : 'REQ') : 'HDG';
+      ctx.fillStyle = bugColor;
+      ctx.font = `800 ${Math.round(12 * scale)}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'right';
+      ctx.fillText(`${lbl} ${fmtHdg3(activeTargetHdg)}°${turnCue}`, w - 6 * scale, windY);
+    }
 
     ctx.restore();
   }
@@ -751,6 +860,35 @@ export class AvionicsRenderer {
     ctx.closePath();
     ctx.fill();
     ctx.restore();
+
+    // Top-Left Required Heading & Runway Course Overlay Badge on ND / Tactical Map!
+    if (dest && autopilot && autopilot.requiredHdgDeg !== null) {
+      const fmt3 = (d) => {
+        const v = ((Math.round(d) % 360) + 360) % 360;
+        return String(v === 0 ? 360 : v).padStart(3, '0');
+      };
+      const reqStr = fmt3(autopilot.requiredHdgDeg);
+      const crsStr = autopilot.rwyCourseDeg !== null ? fmt3(autopilot.rwyCourseDeg) : '---';
+      const distStr = `${autopilot.destDistKm.toFixed(1)} KM`;
+      const badgeText = compact
+        ? `REQ ${reqStr}° · ${autopilot.destDistKm.toFixed(1)}K`
+        : `${dest.icao} RWY ${autopilot.activeRunwayNum} · REQ HDG ${reqStr}° · CRS ${crsStr}° · ${distStr}`;
+      ctx.font = compact ? '700 10px "JetBrains Mono", monospace' : '700 12px "JetBrains Mono", monospace';
+      const tw = ctx.measureText(badgeText).width;
+      const padX = compact ? 6 : 10;
+      const bh = compact ? 18 : 24;
+      ctx.fillStyle = 'rgba(5, 9, 16, 0.88)';
+      ctx.strokeStyle = 'rgba(232, 121, 249, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(x + 6, y + 6, Math.min(w - 12, tw + padX * 2), bh, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f0abfc';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeText, x + 6 + padX, y + 6 + bh * 0.52);
+    }
 
     ctx.restore();
   }

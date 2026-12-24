@@ -632,16 +632,19 @@ function createLakeBridge3D(roadTex = null) {
  * Build Multi-Biome High-Resolution Terrain, Botanical Forests, Multi-Part Cities & Landmarks
  * Parented cleanly under `worldRoot` so FloatingOrigin rebasing stays jitter-free at global flight distances!
  */
-export function buildTerrainWorld(worldRoot) {
+function* buildTerrainWorldGen(worldRoot) {
   const terrainSpan = 41600; // Expanded 1.6x island basin + alpine mountain ring + coastal shelf for realistic jet turn radii!
   const segs = 288;
   const terrainGeo = new THREE.PlaneGeometry(terrainSpan, terrainSpan, segs, segs);
   terrainGeo.rotateX(-Math.PI / 2);
 
   const posAttr = terrainGeo.attributes.position;
+  const vertChunk = 21000;
   for (let i = 0; i < posAttr.count; i++) {
     posAttr.setY(i, getTerrainHeight(posAttr.getX(i), posAttr.getZ(i)));
+    if (i > 0 && i % vertChunk === 0) yield;
   }
+  yield;
   terrainGeo.computeVertexNormals();
 
   // Natural Desaturated Laurentian Satellite Biome PBR Vertex Coloring (steep cliffs expose granite rock!)
@@ -755,6 +758,7 @@ export function buildTerrainWorld(worldRoot) {
   terrainMesh.matrixAutoUpdate = false;
   terrainMesh.updateMatrix();
   worldRoot.add(terrainMesh);
+  yield;
 
   // Shared high-contrast road texture used for urban streets, arterial highways, airport drives & bridge deck!
   const roadTex = createRoadNetworkTexture();
@@ -1124,6 +1128,7 @@ export function buildTerrainWorld(worldRoot) {
     lampsPoints.updateMatrix();
     worldRoot.add(lampsPoints);
   }
+  yield;
 
   // Helper: Snap building footprints cleanly onto the urban block interiors BETWEEN streets!
   const snapToCityBlock = (dist, rawX, rawZ, halfFootprint) => {
@@ -1255,6 +1260,7 @@ export function buildTerrainWorld(worldRoot) {
   midriseMesh.matrixAutoUpdate = false;
   midriseMesh.updateMatrix();
   worldRoot.add(midriseMesh);
+  yield;
 
   // =========================================================================
   // DENSE LOW-RISE URBAN BLOCK INFILL (BETWEEN ALL CITY STREETS) +
@@ -1560,6 +1566,7 @@ export function buildTerrainWorld(worldRoot) {
     fieldFenceMesh.updateMatrix();
     worldRoot.add(fieldFenceMesh);
   }
+  yield;
 
   // Botanical Multi-Tier Boreal Conifers & Broadleaf Maple Forests (ultra-light GPU geometry & zero shadow taps!)
   const numConifers = 1300;
@@ -1638,4 +1645,21 @@ export function buildTerrainWorld(worldRoot) {
     lowRiseMat,
     buildingColliders
   };
+}
+
+export function buildTerrainWorld(worldRoot) {
+  const gen = buildTerrainWorldGen(worldRoot);
+  let step = gen.next();
+  while (!step.done) step = gen.next();
+  return step.value;
+}
+
+export async function buildTerrainWorldAsync(worldRoot, yieldFn) {
+  const gen = buildTerrainWorldGen(worldRoot);
+  let step = gen.next();
+  while (!step.done) {
+    if (yieldFn) await yieldFn();
+    step = gen.next();
+  }
+  return step.value;
 }

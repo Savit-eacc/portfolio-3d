@@ -562,6 +562,95 @@ button:focus-visible {
   color: #f8fafc;
 }
 
+.nav-lock-kicker {
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.nav-lock-sep {
+  width: 1px;
+  height: 13px;
+  background: rgba(255, 255, 255, 0.16);
+  flex-shrink: 0;
+}
+
+.nav-req-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(232, 121, 249, 0.14);
+  border: 1px solid rgba(232, 121, 249, 0.42);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-req-pill.is-hdg {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.46);
+}
+
+.nav-req-lbl {
+  color: #d8b4fe;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.nav-req-pill.is-hdg .nav-req-lbl {
+  color: #7dd3fc;
+}
+
+#nav-req-hdg {
+  color: #f5d0fe;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.nav-req-pill.is-hdg #nav-req-hdg {
+  color: #bae6fd;
+}
+
+.nav-req-turn {
+  color: #f0abfc;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.nav-req-pill.is-hdg .nav-req-turn {
+  color: #38bdf8;
+}
+
+.nav-req-turn.is-aligned {
+  color: #4ade80;
+}
+
+.nav-lock-meta {
+  color: #94a3b8;
+  font-size: 0.66rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.05em;
+}
+
+#nav-lock-indicator.is-hdg-mode {
+  border-color: rgba(56, 189, 248, 0.40);
+}
+
+#nav-lock-indicator.is-hdg-mode .lock-dot {
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+}
+
+#taxi-guidance-bar.below-nav-lock {
+  top: 96px;
+}
+
+#toast-banner.below-nav-lock {
+  top: 136px;
+}
+
 .lock-dot {
   width: 6px;
   height: 6px;
@@ -1107,6 +1196,14 @@ button:focus-visible {
   margin-left: 3px;
 }
 
+.mh-req-cell strong {
+  color: #f0abfc !important;
+}
+
+.mh-req-cell.is-hdg strong {
+  color: #38bdf8 !important;
+}
+
 /* Mouse-Yoke Center Reticle */
 #mouse-yoke-reticle {
   position: absolute;
@@ -1639,6 +1736,20 @@ button:focus-visible {
   font-weight: 700;
 }
 
+.cts-req-chip strong {
+  color: #94a3b8;
+}
+
+.cts-req-chip strong.is-nav {
+  color: #f0abfc;
+  text-shadow: 0 0 8px rgba(232, 121, 249, 0.42);
+}
+
+.cts-req-chip strong.is-hdg {
+  color: #38bdf8;
+  text-shadow: 0 0 8px rgba(56, 189, 248, 0.42);
+}
+
 /* Dedicated EICAS dial display now shows N1/EGT/N2/FF — keep legacy bar hidden to prevent overflow! */
 .cts-n1 {
   display: none;
@@ -1686,19 +1797,52 @@ button:focus-visible {
 
 .cockpit-bottom-strip {
   display: grid;
-  grid-template-columns: 92px 72px 72px minmax(150px, 1fr);
-  gap: 7px;
+  grid-template-columns: 78px 74px 74px minmax(136px, 1fr);
+  gap: 6px;
   align-items: stretch;
   padding-bottom: 2px;
 }
 
+.fcu-rocker-group {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 11px 1fr;
+  gap: 2px 3px;
+  align-items: stretch;
+  background: #070b11;
+  border: 1px solid #243044;
+  border-radius: 7px;
+  padding: 2px 3px 3px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.88);
+}
+
+.fcu-rocker-lbl {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #8b9eb8;
+  line-height: 11px;
+}
+
+.cockpit-bottom-strip .btn-rocker-half {
+  height: 100%;
+  min-height: 20px;
+  padding: 0;
+  font-size: 0.80rem;
+  line-height: 1;
+  border-radius: 4px;
+}
+
 .cockpit-bottom-strip .btn-fcu-primary {
   height: 36px;
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
   white-space: nowrap;
-  padding: 0 12px 0 16px;
+  padding: 0 10px 0 18px;
 }
 
 .cockpit-bottom-strip .btn-mini-sys {
@@ -4097,11 +4241,19 @@ kbd {
     width: 100px;
   }
   .cockpit-tele-strip {
-    font-size: 0.64rem;
+    font-size: 0.61rem;
     gap: 5px;
+    padding: 4px 6px;
+  }
+  .cts-law {
+    gap: 5px;
+    letter-spacing: 0.04em;
   }
   .cts-readouts {
-    gap: 7px;
+    gap: 6px;
+  }
+  .cts-readouts > span:nth-child(4) {
+    display: none;
   }
   .cockpit-switches-row .fcu-led {
     width: 22px;
@@ -4114,8 +4266,8 @@ kbd {
     font-size: 0.66rem;
   }
   .cockpit-bottom-strip {
-    grid-template-columns: 84px 64px 64px minmax(126px, 1fr);
-    gap: 6px;
+    grid-template-columns: 72px 66px 66px minmax(124px, 1fr);
+    gap: 5px;
   }
 }
 
@@ -4403,23 +4555,43 @@ kbd {
   }
   #nav-lock-indicator {
     top: calc(max(8px, env(safe-area-inset-top)) + 68px);
-    font-size: 0.61rem;
-    padding: 4px 10px;
-    gap: 6px;
+    font-size: 0.60rem;
+    padding: 4px 9px;
+    gap: 5px;
     max-width: calc(100vw - 16px);
     white-space: nowrap;
   }
-  #taxi-guidance-bar {
+  .nav-lock-kicker,
+  .nav-lock-sep,
+  .nav-lock-meta {
+    display: none;
+  }
+  .nav-req-pill {
+    padding: 1px 6px;
+    gap: 4px;
+  }
+  #nav-req-hdg {
+    font-size: 0.64rem;
+  }
+  #taxi-guidance-bar,
+  #taxi-guidance-bar.below-nav-lock {
     top: calc(max(8px, env(safe-area-inset-top)) + 98px);
     font-size: 0.61rem;
     padding: 4px 10px;
     max-width: 94vw;
   }
-  #toast-banner {
+  #toast-banner,
+  #toast-banner.below-nav-lock {
     top: calc(max(8px, env(safe-area-inset-top)) + 128px);
     font-size: 0.62rem;
     max-width: 92vw;
     text-align: center;
+  }
+  .m-req-cell strong {
+    color: #f0abfc;
+  }
+  .m-req-cell.is-hdg strong {
+    color: #38bdf8;
   }
   #corner-nav {
     top: calc(max(8px, env(safe-area-inset-top)) + 68px);
