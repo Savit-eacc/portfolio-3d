@@ -142,7 +142,7 @@ export class FlightDynamicsModel {
     // Flight control laws & pilot configuration
     this.fbwMode = 'NORMAL'; // 'NORMAL' (Airbus/B2 hard envelope protection) | 'DIRECT' (raw aero)
     this.throttle = 0;
-    this.flapsIndex = 0;     // 0 = 0°, 1 = 15°, 2 = 30°
+    this.flapsIndex = 0;     // Authentic Airbus A220 6-position detents: 0 / 1 / 2 / 3 / 4 / 5
     this.flapsPos = 0;
     this.gearDown = true;
     this.gearDeploy = 1;
@@ -352,8 +352,8 @@ export class FlightDynamicsModel {
     this._updateTelemetry(0.016, 1.0);
   }
 
-  cycleFlaps() { this.flapsIndex = (this.flapsIndex + 1) % 3; return this.flapsIndex; }
-  setFlaps(idx) { this.flapsIndex = Math.max(0, Math.min(2, idx)); }
+  cycleFlaps() { this.flapsIndex = (this.flapsIndex + 1) % 6; return this.flapsIndex; }
+  setFlaps(idx) { this.flapsIndex = Math.max(0, Math.min(5, idx)); }
   toggleGear() {
     if (this.onGround && this.aglM < 1.5) return this.gearDown;
     this.gearDown = !this.gearDown;
@@ -487,8 +487,8 @@ export class FlightDynamicsModel {
     const targetSpoiler = Math.max(this.airbrake, autoSpoilers);
     this.spoilersDeploy += (targetSpoiler - this.spoilersDeploy) * Math.min(1, dt * 8.0);
 
-    const targetFlaps = this.flapsIndex * 0.5;
-    this.flapsPos += (targetFlaps - this.flapsPos) * Math.min(1, dt * 1.6);
+    const targetFlaps = this.flapsIndex * 0.2;
+    this.flapsPos += (targetFlaps - this.flapsPos) * Math.min(1, dt * 1.45);
 
     const targetGear = this.gearDown ? 1 : 0;
     this.gearDeploy += (targetGear - this.gearDeploy) * Math.min(1, dt * 1.25);
@@ -553,7 +553,10 @@ export class FlightDynamicsModel {
           this._fbwAirborneInit = true;
         }
 
-        // 2. Airborne Airbus C* Load-Factor / Pitch-Rate Law + Auto-Trim THS + Hard Pitch, G-Load & Alpha Protection!
+        // 2. Airborne Airbus A220 Normal Law (C* Flight-Path / 1G Auto-Trim + Seamless Flare Law < 50 ft RA!)
+        const inFlareLaw = this.aglFt < 50 && this.gearDown && this.velocity.y < 1.5;
+        if (inFlareLaw) envFlag = 'FLARE LAW';
+
         // Real maneuvering-speed (V_A) load-factor cap: q_max <= (N_z_max - 1) * g / V prevents structural over-G at high speed!
         const speedLimitedMaxQ = ((curMaxG - 1.05) * G0 / Math.max(45, this.speedMps)) * (180 / Math.PI);
         const effMaxPitchRate = Math.min(env.maxPitchRateDeg, Math.max(2.5, speedLimitedMaxQ));
@@ -561,8 +564,14 @@ export class FlightDynamicsModel {
         if (Math.abs(stickPitch) >= 0.04) {
           cmdPitchRate = stickPitch > 0 ? stickPitch * effMaxPitchRate : stickPitch * env.maxPitchRateDeg;
           this.fbwHoldPitchDeg = THREE.MathUtils.clamp(pitchDeg, env.maxPitchDownDeg, env.maxPitchUpDeg);
+        } else if (inFlareLaw) {
+          // Authentic Airbus Flare Law below 50 ft RA: freezes THS auto-trim & applies gentle nose-down flare cue
+          // so pilot pulls back smoothly on sidestick for natural touchdown!
+          this.fbwHoldPitchDeg = Math.max(-2.0, this.fbwHoldPitchDeg - dt * 0.32);
+          const pitchErr = this.fbwHoldPitchDeg - pitchDeg;
+          cmdPitchRate = THREE.MathUtils.clamp(pitchErr * 1.15, -4.5, 4.5);
         } else {
-          // Hands-off Airbus C* attitude hold: cleanly locks current pitch angle!
+          // Hands-off Airbus C* attitude hold: cleanly locks current flight-path pitch angle!
           const pitchErr = this.fbwHoldPitchDeg - pitchDeg;
           cmdPitchRate = THREE.MathUtils.clamp(pitchErr * 1.25, -6.0, 6.0);
         }
@@ -612,9 +621,9 @@ export class FlightDynamicsModel {
           inPitchProt = true;
         }
 
-        // Automatic Trimmable Horizontal Stabilizer (THS) integrator removes static Cm0/alpha droop!
+        // Automatic Trimmable Horizontal Stabilizer (THS) integrator freezes below 50 ft RA Flare Law!
         const rateErr = cmdPitchRate - pitchRateDeg;
-        if (!inPitchProt) {
+        if (!inPitchProt && !inFlareLaw) {
           this.fbwPitchTrim = THREE.MathUtils.clamp(this.fbwPitchTrim + rateErr * dt * 0.085, -0.75, 0.75);
         }
 
@@ -800,13 +809,13 @@ export class FlightDynamicsModel {
       if (this.velocity.y < 0) this.velocity.y = 0;
     }
 
-    // Clean full stop deadband on ground: brings aircraft cleanly to exact 0.0 m/s & 0 KT!
+    // Clean full stop deadband on ground: brings aircraft cleanly to exact 0.0 m/s & 0 KT with zero tarmac buzz!
     const vLenNow = this.velocity.length();
     if (this.onGround && this.throttle < 0.03) {
       const brakingNow = this.wheelBrake > 0.1 || this.parkingBrake;
       if ((brakingNow && vLenNow < 0.85) || (!brakingNow && vLenNow < 0.45 && this.propulsion.totalThrustN < 4500)) {
         this.velocity.set(0, 0, 0);
-        this.omegaBody.multiplyScalar(0.35);
+        this.omegaBody.multiplyScalar(0.18);
       }
     }
 
@@ -966,6 +975,7 @@ export class FlightDynamicsModel {
       ctrlRoll: this.ctrlRoll,
       ctrlYaw: this.ctrlYaw,
       flapsPos: this.flapsPos,
+      flapsIndex: this.flapsIndex,
       spoilersDeploy: this.spoilersDeploy,
       gearDeploy: this.gearDeploy,
       wheelCompressions: this.gear.compressions,
@@ -973,6 +983,11 @@ export class FlightDynamicsModel {
       reverseActive: this.propulsion.reverseActive,
       onGround: this.onGround,
       speedMps: this.speedMps,
+      gLoad: this.gLoad,
+      elevatorTrim: this.elevatorTrim,
+      fbwPitchTrim: this.fbwPitchTrim,
+      justTouchedDown: this.justTouchedDown,
+      touchdownSinkMps: this.touchdownSinkMps,
       parkingBrake: this.parkingBrake,
       spoilersArmed: this.spoilersArmed,
       isStalling: this.isStalling,

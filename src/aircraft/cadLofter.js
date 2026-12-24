@@ -159,6 +159,7 @@ export function createConformingWingControlSurface(
   material
 ) {
   const isSpoiler = mode === 'spoiler';
+  const isSlat = mode === 'slat';
   const hingeSurfaceSide = isSpoiler ? 1 : 0;
 
   const toWorld = (xAbs, cf, surfSide, normalPad = 0) => {
@@ -166,8 +167,9 @@ export function createConformingWingControlSurface(
     return new THREE.Vector3(side * pt.x, pt.y + normalPad, pt.z);
   };
 
-  const pInHinge = toWorld(xIn, chordFracLE, hingeSurfaceSide, isSpoiler ? 0.0025 : 0);
-  const pOutHinge = toWorld(xOut, chordFracLE, hingeSurfaceSide, isSpoiler ? 0.0025 : 0);
+  const hingeCf = isSlat ? chordFracTE : chordFracLE;
+  const pInHinge = toWorld(xIn, hingeCf, hingeSurfaceSide, isSpoiler ? 0.0025 : 0);
+  const pOutHinge = toWorld(xOut, hingeCf, hingeSurfaceSide, isSpoiler ? 0.0025 : 0);
   const hingeMid = pInHinge.clone().add(pOutHinge).multiplyScalar(0.5);
 
   // Orthonormal hinge-aligned frame:
@@ -218,6 +220,19 @@ export function createConformingWingControlSurface(
       const lMid = toWorld(xAbs, cfMid,       1, -0.024);
       const lTE  = toWorld(xAbs, chordFracTE, 1, -0.004);
       ringWorld = [uTE, uMid, uLE, lLE, lMid, lTE, uTE];
+    } else if (isSlat) {
+      // Authentic Articulated Airbus A220 Leading-Edge Slat Shell wrapping smoothly around airfoil nose (0.00..chordFracTE)!
+      // Translates forward (-eZ) & downward (-eY) + pitches nose-down cleanly on curved tracks when flaps 1-5 deploy!
+      const pad = 0.0065;
+      const uTE  = toWorld(xAbs, chordFracTE, 1, pad);
+      const uMid = toWorld(xAbs, chordFracTE * 0.55, 1, pad);
+      const uQtr = toWorld(xAbs, chordFracTE * 0.22, 1, pad);
+      const nose = toWorld(xAbs, 0.0, 0, 0);
+      nose.z -= pad;
+      const lQtr = toWorld(xAbs, chordFracTE * 0.22, -1, -pad);
+      const lMid = toWorld(xAbs, chordFracTE * 0.55, -1, -pad);
+      const lTE  = toWorld(xAbs, chordFracTE * 0.85, -1, -pad * 0.6);
+      ringWorld = [uTE, uMid, uQtr, nose, lQtr, lMid, lTE, uTE];
     } else {
       // Seamless tapered airfoil trailing-edge section (flaps, ailerons, elevators) matching wing skin to 2.5 mm!
       const pad = 0.0025;
@@ -289,14 +304,14 @@ export function createConformingWingControlSurface(
   mesh.receiveShadow = true;
   pivot.add(mesh);
 
-  // Place TE marker at exact midpoint of trailing edge in local hinge space!
-  const teMidWorld = toWorld(0.5 * (xIn + xOut), chordFracTE, hingeSurfaceSide, isSpoiler ? 0.015 : 0);
+  // Place marker at exact midpoint of trailing (or leading for slats!) edge in local hinge space!
+  const teMidWorld = toWorld(0.5 * (xIn + xOut), isSlat ? 0.0 : chordFracTE, hingeSurfaceSide, isSpoiler ? 0.015 : 0);
   const teMidLocal = toLocal(teMidWorld);
   const teMarker = new THREE.Object3D();
   teMarker.position.copy(teMidLocal);
   pivot.add(teMarker);
 
-  return { holder, pivot, mesh, teMarker, xIn, xOut, chordFracLE, chordFracTE, side, isSpoiler };
+  return { holder, pivot, mesh, teMarker, xIn, xOut, chordFracLE, chordFracTE, side, isSpoiler, isSlat };
 }
 
 /**

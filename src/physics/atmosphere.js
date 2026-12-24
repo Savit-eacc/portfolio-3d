@@ -20,7 +20,7 @@ export class AtmosphereModel {
     this.qnhHpa = 1013.25;
     this.surfaceWindSpeedKts = 5;
     this.surfaceWindDirDeg = 320; // Direction wind comes FROM (meteorological convention!)
-    this.turbulenceIntensity = 0.05;
+    this.turbulenceIntensity = 0.018;
     this.isaTempOffsetC = 0.0;
     this.runwayCondition = 'dry'; // dry | wet | icy
     this.simTime = 0;
@@ -87,14 +87,14 @@ export class AtmosphereModel {
     let wz = Math.cos(dirRad) * speedMps;
     let wy = 0;
 
-    // Coherent gusts & mechanical turbulence near terrain
+    // Smooth Dryden-like low-frequency gusts & mechanical turbulence (zero high-frequency airframe buzz!)
     if (this.turbulenceIntensity > 0.001) {
       const t = this.simTime;
-      const mechBoost = aglM < 250 ? 1.35 : 1.0;
-      const amp = this.turbulenceIntensity * 4.2 * mechBoost;
-      wx += amp * (Math.sin(t * 0.9 + pos.x * 0.004) * 0.6 + Math.sin(t * 2.3 + pos.z * 0.01) * 0.4);
-      wz += amp * (Math.cos(t * 0.75 + pos.z * 0.004) * 0.6 + Math.cos(t * 1.9 - pos.x * 0.009) * 0.4);
-      wy += amp * 0.45 * Math.sin(t * 1.65 + (pos.x + pos.z) * 0.007) * Math.min(1, Math.max(0, aglM) / 25);
+      const mechBoost = aglM < 250 ? 1.25 : 1.0;
+      const amp = this.turbulenceIntensity * 2.2 * mechBoost;
+      wx += amp * (Math.sin(t * 0.45 + pos.x * 0.0018) * 0.65 + Math.sin(t * 1.05 + pos.z * 0.0024) * 0.35);
+      wz += amp * (Math.cos(t * 0.38 + pos.z * 0.0018) * 0.65 + Math.cos(t * 0.92 - pos.x * 0.0022) * 0.35);
+      wy += amp * 0.32 * Math.sin(t * 0.82 + (pos.x + pos.z) * 0.0020) * Math.min(1, Math.max(0, aglM) / 35);
     }
 
     return out.set(wx, wy, wz);

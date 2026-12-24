@@ -715,7 +715,7 @@ function toggleMouseYoke() {
   const active = inputManager.toggleMouseYoke();
   document.getElementById('btn-yoke-toggle')?.classList.toggle('active', active);
   els.mouseYokeReticle.classList.toggle('hidden', !active);
-  showToast(active ? 'MOUSE YOKE ENGAGED · MOVE CURSOR TO STEER' : 'MOUSE YOKE DISENGAGED');
+  showToast(active ? 'MOUSE SIDESTICK ENGAGED · MOVE CURSOR TO STEER' : 'MOUSE SIDESTICK DISENGAGED');
 }
 
 function cycleCamera() {
@@ -724,7 +724,7 @@ function cycleCamera() {
   syncCameraModeUI();
   showToast(
     mode === 'COCKPIT'
-      ? 'A220 VIRTUAL COCKPIT · KEYS 1-5 VIEWS · DRAG FREE-LOOK · SCROLL ZOOM'
+      ? 'A220 VIRTUAL COCKPIT · KEYS 1-6 VIEWS · DRAG FREE-LOOK · SCROLL ZOOM'
       : `CAMERA: ${mode}${mode === 'DRONE' ? ' · IJKL + O/; + MOUSE' : ''}`
   );
 }
@@ -742,7 +742,7 @@ function toggleCockpitView() {
   syncCameraModeUI();
   showToast(
     nextMode === 'COCKPIT'
-      ? 'A220 PRO LINE FUSION COCKPIT · 1-5 VIEWS · DRAG LOOK · DOUBLE-CLICK RESET'
+      ? 'A220 PRO LINE FUSION COCKPIT · 1-6 VIEWS · DRAG LOOK · DOUBLE-CLICK RESET'
       : 'CAMERA: CHASE'
   );
 }
@@ -788,7 +788,7 @@ const inputManager = new InputManager({
   },
   onCycleFlaps: () => {
     const idx = fdm.cycleFlaps();
-    showToast(`FLAPS ${idx * 15}°`);
+    showToast(`FLAPS POS ${idx} ${idx === 0 ? '(UP)' : idx === 5 ? '(FULL)' : ''}`.trim());
     syncFcuButtons();
   },
   onCycleCamera: () => cycleCamera(),
@@ -908,6 +908,13 @@ document.getElementById('btn-hero-fly')?.addEventListener('click', () => {
 document.getElementById('btn-cam-cycle')?.addEventListener('click', cycleCamera);
 document.getElementById('btn-cockpit-view')?.addEventListener('click', toggleCockpitView);
 document.getElementById('btn-cp-ext')?.addEventListener('click', toggleCockpitView);
+document.getElementById('btn-cp-door')?.addEventListener('click', () => {
+  if (!activeAircraft?.cockpit?.toggleDoor) return;
+  const open = activeAircraft.cockpit.toggleDoor();
+  document.getElementById('btn-cp-door')?.classList.toggle('active', open);
+  spatialAudio.playChime(open ? 660 : 480, 0.14);
+  showToast(open ? 'ARMORED COCKPIT DOOR UNLOCKED · CABIN OPEN' : 'ARMORED COCKPIT SECURITY DOOR LOCKED');
+});
 document.getElementById('btn-cp-panel-toggle')?.addEventListener('click', () => {
   cockpit2dPanelOverride = !cockpit2dPanelOverride;
   syncCameraModeUI();
@@ -919,7 +926,7 @@ window.addEventListener('keydown', (e) => {
   if (!gameStarted || modalOpen || e.target?.tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
   if (cameraRig.isInterior) {
-    const presetMap = { '1': 'CAPT', '2': 'HUD', '3': 'PEDESTAL', '4': 'OVERHEAD', '5': 'FO' };
+    const presetMap = { '1': 'CAPT', '2': 'HUD', '3': 'PEDESTAL', '4': 'OVERHEAD', '5': 'FO', '6': 'AFT' };
     if (presetMap[k]) selectCockpitPreset(presetMap[k]);
   }
 });
@@ -1017,7 +1024,7 @@ document.querySelectorAll('.quick-read-btn').forEach((btn) => {
   });
 });
 
-// Phone Glass Flight Deck Controls (Gyro Tilt-to-Fly Yoke, Quick Avionics & ATC!)
+// Phone Glass Flight Deck Controls (Gyro Tilt-to-Fly Sidestick, Quick Avionics & ATC!)
 document.getElementById('btn-mobile-gyro')?.addEventListener('click', async () => {
   const res = await inputManager.toggleGyroYoke();
   const btn = document.getElementById('btn-mobile-gyro');
@@ -1025,11 +1032,11 @@ document.getElementById('btn-mobile-gyro')?.addEventListener('click', async () =
   if (btn) btn.classList.toggle('active', res.enabled);
   if (zeroBtn) zeroBtn.classList.toggle('hidden', !res.enabled);
   if (res.enabled) {
-    showToast('GYRO YOKE ACTIVE · TILT PHONE TO BANK & PITCH (TAP ZERO TO CALIBRATE)', 3.6);
+    showToast('GYRO SIDESTICK ACTIVE · TILT PHONE TO BANK & PITCH (TAP ZERO TO CALIBRATE)', 3.6);
   } else if (res.reason === 'UNSUPPORTED' || res.reason === 'DENIED') {
-    showToast('GYROSCOPE UNAVAILABLE · USE VIRTUAL FLIGHT STICK TO FLY', 3.2);
+    showToast('GYROSCOPE UNAVAILABLE · USE VIRTUAL SIDESTICK TO FLY', 3.2);
   } else {
-    showToast('GYRO YOKE OFF · VIRTUAL FLIGHT STICK ACTIVE');
+    showToast('GYRO SIDESTICK OFF · VIRTUAL SIDESTICK ACTIVE');
   }
 });
 document.getElementById('btn-mobile-gyro-zero')?.addEventListener('click', () => {
@@ -1059,7 +1066,7 @@ document.getElementById('btn-m-gear')?.addEventListener('click', () => {
 });
 document.getElementById('btn-m-flaps')?.addEventListener('click', () => {
   const idx = fdm.cycleFlaps();
-  showToast(`FLAPS ${idx * 15}°`);
+  showToast(`FLAPS POS ${idx}`);
   syncFcuButtons();
 });
 
@@ -1232,7 +1239,7 @@ function syncFcuButtons(force = false) {
   const gearEl = document.getElementById('gear-text');
   if (gearEl) gearEl.textContent = fdm.gearDown ? 'DOWN' : 'UP';
   const flapsEl = document.getElementById('flaps-text');
-  if (flapsEl) flapsEl.textContent = `${fdm.flapsIndex * 15}°`;
+  if (flapsEl) flapsEl.textContent = `POS ${fdm.flapsIndex}`;
   const brkEl = document.getElementById('brk-text');
   if (brkEl) brkEl.textContent = fdm.parkingBrake ? 'SET' : 'OFF';
   document.getElementById('brk-indicator')?.classList.toggle('active-led', fdm.parkingBrake);
@@ -1266,7 +1273,7 @@ function syncFcuButtons(force = false) {
   const mGear = document.getElementById('btn-m-gear');
   if (mGear) mGear.textContent = fdm.gearDown ? 'GEAR DN' : 'GEAR UP';
   const mFlaps = document.getElementById('btn-m-flaps');
-  if (mFlaps) mFlaps.textContent = `FLAP ${fdm.flapsIndex * 15}°`;
+  if (mFlaps) mFlaps.textContent = `FLAP ${fdm.flapsIndex}`;
 }
 
 function checkMobileLayout() {
@@ -1458,7 +1465,7 @@ function updateHudReadouts(dt) {
     setTextCached('mh-req', reqCompact);
     document.querySelector('.mh-req-cell')?.classList.toggle('is-hdg', isHdgMode);
     setTextCached('mh-aoa', `${fdm.aoaDeg.toFixed(1)}°`);
-    setTextCached('mh-flaps', `${fdm.flapsIndex * 15}°`);
+    setTextCached('mh-flaps', `POS ${fdm.flapsIndex}`);
     setTextCached('mh-gear', fdm.gearDown ? 'DN' : 'UP');
     setTextCached('mh-trim', `${(fdm.elevatorTrim * 10).toFixed(1)}`);
     setTextCached('mh-n1', `${Math.round(fdm.n1Pct)}%`);
@@ -1568,8 +1575,8 @@ function animate(nowMs) {
   }
 
   // Step 120 Hz Fixed-Timestep 6-DoF FDM & capture sub-step interpolation alpha!
-  // Scale substep budget dynamically with simSpeedMult (8 @ 1x, 16 @ 2x, 32 @ 4x) -> zero alpha reset jitter at 4x!
-  fixedLoop.maxSubstepsPerFrame = Math.max(8, Math.ceil(simSpeedMult * 8));
+  // Scale substep budget generously with simSpeedMult (16 @ 1x, 32 @ 2x, 64 @ 4x) -> zero alpha-reset micro-vibration!
+  fixedLoop.maxSubstepsPerFrame = Math.max(16, Math.ceil(simSpeedMult * 16));
   const alpha = gameStarted ? fixedLoop.advance(frameDt, simSpeedMult, stepPhysics) : 1.0;
 
   // Interpolate aircraft position & orientation smoothly between physics ticks (ZERO VSync micro-jerk!)

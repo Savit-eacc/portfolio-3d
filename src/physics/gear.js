@@ -144,14 +144,14 @@ export class LandingGearSolver {
         const toe = w.id === 'main_L' ? (controls.brakeLeft || 0) : (controls.brakeRight || 0);
         brakeCmd = Math.max(controls.brake || 0, toe, controls.parkingBrake ? 1.0 : 0);
       }
-      // Smooth Pacejka-like tanh slip transition with firm low-speed static grip so aircraft stops cleanly at 0 kt!
+      // Smooth Pacejka-like tanh slip transition with progressive low-speed static grip (zero micro-buzz on tarmac!)
       const muLong = (rollCoeff + brakeCmd * 0.78 * surfMult);
-      const fLong = -normalN * muLong * Math.tanh(vLong * 4.5);
+      const fLong = -normalN * muLong * Math.tanh(vLong * 2.2);
 
-      // Anisotropic Lateral Cornering Force (strong Pacejka-style tire grip prevents ice-skating!)
+      // Anisotropic Lateral Cornering Force (strong Pacejka-style tire grip prevents ice-skating & wheel shimmy!)
       const muLat = (w.steerable ? 0.85 : 0.95) * surfMult;
-      const slipRatio = vLat / Math.max(1.2, Math.abs(vLong) * 0.35 + 1.2);
-      const fLat = -normalN * muLat * Math.tanh(slipRatio * 2.6);
+      const slipRatio = vLat / Math.max(1.8, Math.abs(vLong) * 0.38 + 1.8);
+      const fLat = -normalN * muLat * Math.tanh(slipRatio * 2.0);
 
       // Combine world tire reaction force & transform back to aircraft body frame
       _fWorld.set(

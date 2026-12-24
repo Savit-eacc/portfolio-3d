@@ -142,6 +142,14 @@ for (const id of ['a220']) {
     `Bank RIGHT (+1) -> Right TE UP (+${(ailR1.y - ailR0.y).toFixed(3)}m) & Left TE DOWN (${(ailL1.y - ailL0.y).toFixed(3)}m)`);
 
   if (id === 'a220') {
+    // Leading-Edge Slats (8 panels: 4 per wing) -> Translate forward (-ΔZ) & down (-ΔY) when Flaps 1-5 deploy!
+    model.updateVisuals(neutralState, 0);
+    const sl0 = samplePos(model.rig.slats[0].teMarker);
+    model.updateVisuals({ ...neutralState, flapsPos: 1 }, 0);
+    const sl1 = samplePos(model.rig.slats[0].teMarker);
+    assert(model.rig.slats.length === 8 && sl1.z - sl0.z < -0.15 && sl1.y - sl0.y < -0.05,
+      `Leading-Edge Slats (8 panels = 4/wing) -> Forward (${(sl1.z - sl0.z).toFixed(3)}m) & Down (${(sl1.y - sl0.y).toFixed(3)}m)`);
+
     // Flaps (+1) -> TE DOWN (-ΔY) & Fowler aft slide (+ΔZ)
     model.updateVisuals(neutralState, 0);
     const fl0 = samplePos(model.rig.flaps[0].teMarker);
@@ -150,12 +158,27 @@ for (const id of ['a220']) {
     assert(fl1.y - fl0.y < -0.3 && fl1.z - fl0.z > 0.2,
       `Fowler Flaps (+1) -> TE DOWN (${(fl1.y - fl0.y).toFixed(3)}m) & Aft Slide (+${(fl1.z - fl0.z).toFixed(3)}m)`);
 
-    // Spoilers (+1) -> Upper-wing TE UP (+ΔY)
+    // Exact Airbus A220 Spoiler Logic: 2 Ground Spoilers (ground only) + 3 MFS (asymmetric roll assist in flight)!
+    model.updateVisuals({ ...neutralState, onGround: true, spoilersDeploy: 0 }, 0);
+    const gs0 = samplePos(model.rig.spoilers[0].teMarker);
+    const mfsR0 = samplePos(model.rig.spoilers[8].teMarker); // Starboard outboard MFS
+    model.updateVisuals({ ...neutralState, onGround: true, spoilersDeploy: 1 }, 0);
+    const gs1 = samplePos(model.rig.spoilers[0].teMarker);
+    model.updateVisuals({ ...neutralState, onGround: false, spoilersDeploy: 0, ctrlRoll: 1 }, 0);
+    const gsAir = samplePos(model.rig.spoilers[0].teMarker);
+    const mfsRAir = samplePos(model.rig.spoilers[8].teMarker);
+    assert(gs1.y - gs0.y > 0.35 && Math.abs(gsAir.y - gs0.y) < 0.01 && mfsRAir.y - mfsR0.y > 0.15,
+      `Spoilers (2 GS + 3 MFS/wing): Ground lift dump (+${(gs1.y - gs0.y).toFixed(3)}m), GS locked in air, MFS roll assist (+${(mfsRAir.y - mfsR0.y).toFixed(3)}m)`);
+
+    // Exact BD-500-1A11 Track (8.00 m), Wheelbase (14.60 m), and THS Span (12.30 m) Audit!
     model.updateVisuals(neutralState, 0);
-    const sp0 = samplePos(model.rig.spoilers[0].teMarker);
-    model.updateVisuals({ ...neutralState, spoilersDeploy: 1 }, 0);
-    const sp1 = samplePos(model.rig.spoilers[0].teMarker);
-    assert(sp1.y - sp0.y > 0.35, `Spoilers (+1) -> Upper Panel TE pops UP (+${(sp1.y - sp0.y).toFixed(3)}m)`);
+    const lgPos = samplePos(model.rig.leftGear.unit);
+    const rgPos = samplePos(model.rig.rightGear.unit);
+    const ngPos = samplePos(model.rig.noseGear.unit);
+    const trackM = rgPos.x - lgPos.x;
+    const wbM = lgPos.z - ngPos.z;
+    assert(Math.abs(trackM - 8.00) < 0.05 && Math.abs(wbM - 14.60) < 0.05,
+      `BD-500-1A11 Gear Geometry: Main Track=${trackM.toFixed(2)}m (spec 8.00m), Wheelbase=${wbM.toFixed(2)}m (spec 14.60m)`);
 
     // Exact Neutral Wing-Surface Flush Alignment Audit (< 0.035m across ALL flaps, spoilers, ailerons & elevators!)
     const a220WingStations = [
@@ -166,7 +189,7 @@ for (const id of ['a220']) {
     ];
     const a220HStabStations = [
       { x: 0.52, y: 1.36, z: 14.95, chord: 2.95, thickness: 0.092, camber: -0.008, twistDeg: 0 },
-      { x: 6.40, y: 2.04, z: 17.60, chord: 1.20, thickness: 0.082, camber: -0.006, twistDeg: 0 }
+      { x: 6.15, y: 2.02, z: 17.50, chord: 1.20, thickness: 0.082, camber: -0.006, twistDeg: 0 }
     ];
     model.updateVisuals(neutralState, 0);
     let maxFlushErr = 0;
@@ -223,6 +246,9 @@ for (const id of ['a220']) {
   if (id === 'a220') {
     assert(lg1.x > lg0.x + 1.0 && rg1.x < rg0.x - 1.0 && lg1.y > lg0.y + 0.8 && ng1.z < ng0.z - 1.0,
       `A220 Gear Retraction: Main gears fold INWARD into belly (L ΔX=+${(lg1.x - lg0.x).toFixed(2)}m, R ΔX=${(rg1.x - rg0.x).toFixed(2)}m), Nose folds FORWARD (ΔZ=${(ng1.z - ng0.z).toFixed(2)}m)`);
+    model.updateVisuals({ ...neutralState, gearDeploy: 0.0 }, 0);
+    const doorsClosed = model.rig.mainDoors.every((d) => Math.abs(d.pivot.rotation.z) < 0.01) && !model.rig.leftGear.unit.visible;
+    assert(doorsClosed, `Flush Main & Nose Gear Doors completely enclose retracted gear in flight (ZERO exposed wheels)`);
   } else {
     assert(Math.abs(lg1.x - lg0.x) < 0.05 && Math.abs(rg1.x - rg0.x) < 0.05 && lg1.y > lg0.y + 1.0 && lg1.z < lg0.z - 1.0 && ng1.z > ng0.z + 1.0,
       `B-2 Gear Retraction: Main bogies retract UPWARD+FORWARD (ΔX=${(lg1.x - lg0.x).toFixed(3)}m, ΔY=+${(lg1.y - lg0.y).toFixed(2)}m, ΔZ=${(lg1.z - lg0.z).toFixed(2)}m), Nose retracts UP+AFT (ΔZ=+${(ng1.z - ng0.z).toFixed(2)}m)`);

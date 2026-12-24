@@ -54,7 +54,8 @@ export class CameraRig {
       HUD:      { eye: [-0.483, 1.484, -15.08], pitch: -0.020, yaw:  0.00, fov: 48 },
       PEDESTAL: { eye: [-0.22, 1.38, -14.80], pitch: -0.820, yaw: -0.22, fov: 62 },
       OVERHEAD: { eye: [ 0.00, 1.24, -14.64], pitch:  0.900, yaw:  0.00, fov: 72 },
-      FO:       { eye: [ 0.52, 1.49, -14.78], pitch: -0.220, yaw:  0.07, fov: 66 }
+      FO:       { eye: [ 0.52, 1.49, -14.78], pitch: -0.220, yaw:  0.07, fov: 66 },
+      AFT:      { eye: [ 0.00, 1.44, -15.10], pitch: -0.040, yaw:  Math.PI, fov: 72 }
     };
     this._smoothCockpitEye = new THREE.Vector3(-0.52, 1.49, -14.78);
     this._smoothCockpitPitch = -0.220;
@@ -230,18 +231,18 @@ export class CameraRig {
     }
 
     if (this.mode === 'COCKPIT') {
-      // Dynamic G-force head sag + runway rumble + touchdown impact jolt + turbulence buffet!
-      const targetGSag = THREE.MathUtils.clamp((1.0 - fdm.gLoad) * 0.038, -0.07, 0.05);
-      this._gSagY += (targetGSag - this._gSagY) * (1 - Math.exp(-8 * dt));
+      // Rock-steady cinema flight-deck head physics (subtle damped G-load sag & low-frequency tactile cues — ZERO jarring vibration!)
+      const targetGSag = THREE.MathUtils.clamp((1.0 - fdm.gLoad) * 0.022, -0.038, 0.028);
+      this._gSagY += (targetGSag - this._gSagY) * (1 - Math.exp(-6.5 * dt));
 
-      const groundRumble = fdm.onGround ? Math.min(1, fdm.speedMps / 50) * (fdm.onRunway ? 0.008 : 0.032) : 0;
-      const turbAmp = !fdm.onGround ? fdm.atmosphere.turbulenceIntensity * 0.016 : 0;
-      const stallBuffet = fdm.isStalling ? 0.026 : 0;
-      const timeScaleDamp = simSpeedMult > 1 ? 1 / simSpeedMult : 1;
-      const shakeAmp = (groundRumble + turbAmp + stallBuffet + this._touchShake * 0.06) * timeScaleDamp;
+      const groundRumble = fdm.onGround && fdm.speedMps > 3 ? Math.min(1, fdm.speedMps / 65) * (fdm.onRunway ? 0.0012 : 0.006) : 0;
+      const turbAmp = !fdm.onGround ? Math.max(0, fdm.atmosphere.turbulenceIntensity - 0.03) * 0.004 : 0;
+      const stallBuffet = fdm.isStalling ? 0.0075 : 0;
+      const timeScaleDamp = simSpeedMult > 1 ? 1 / (simSpeedMult * 1.5) : 1;
+      const shakeAmp = (groundRumble + turbAmp + stallBuffet + this._touchShake * 0.012) * timeScaleDamp;
 
-      const sx = Math.sin(time * 38.0) * shakeAmp;
-      const sy = Math.cos(time * 47.0) * shakeAmp + this._gSagY;
+      const sx = Math.sin(time * 11.5) * shakeAmp;
+      const sy = Math.cos(time * 14.2) * shakeAmp + this._gSagY;
 
       // Smoothly interpolate between the 5 Authentic Airbus A220 Cockpit Camera Presets!
       const pCfg = this._cockpitPresets[this.cockpitPreset] || this._cockpitPresets.CAPT;

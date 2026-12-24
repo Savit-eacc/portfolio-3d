@@ -40,14 +40,38 @@ export class SpatialAudioEngine {
       this.cabinFilter.frequency.value = 14000;
       this.cabinFilter.connect(this.masterGain);
 
-      // 1. N1 Fan Blade-Pass Whine (pure turbofan whine harmonic!)
+      // 1. PW1500G Deep 12:1 High-Bypass Fan Hum (lower-pitched, smoother than CFM56!)
       this.fanOsc = this.ctx.createOscillator();
       this.fanOsc.type = 'triangle';
-      this.fanOsc.frequency.value = 180;
+      this.fanOsc.frequency.value = 118;
+      this.fanFilter = this.ctx.createBiquadFilter();
+      this.fanFilter.type = 'lowpass';
+      this.fanFilter.frequency.value = 520;
       this.fanGain = this.ctx.createGain();
       this.fanGain.gain.value = 0.02;
-      this.fanOsc.connect(this.fanGain).connect(this.cabinFilter);
+      this.fanOsc.connect(this.fanFilter).connect(this.fanGain).connect(this.cabinFilter);
       this.fanOsc.start();
+
+      // 1B. Iconic Pratt & Whitney PW1500G Geared-Turbofan "Whale Song" Harmonic Resonance!
+      //     Dual subtly detuned sine/triangle voices through a resonant formant bandpass peaking at 20%-42% N1!
+      this.whaleOsc1 = this.ctx.createOscillator();
+      this.whaleOsc1.type = 'sine';
+      this.whaleOsc1.frequency.value = 310;
+      this.whaleOsc2 = this.ctx.createOscillator();
+      this.whaleOsc2.type = 'triangle';
+      this.whaleOsc2.frequency.value = 314.5;
+      this.whaleFilter = this.ctx.createBiquadFilter();
+      this.whaleFilter.type = 'bandpass';
+      this.whaleFilter.frequency.value = 325;
+      this.whaleFilter.Q.value = 6.5;
+      this.whaleGain = this.ctx.createGain();
+      this.whaleGain.gain.value = 0.0;
+      this.whaleOsc1.connect(this.whaleFilter);
+      this.whaleOsc2.connect(this.whaleFilter);
+      this.whaleFilter.connect(this.whaleGain).connect(this.cabinFilter);
+      this.whaleOsc1.start();
+      this.whaleOsc2.start();
+      this._prevN1Pct = 21.5;
 
       // 2. N2 High-Pressure Core Harmonic
       this.coreOsc = this.ctx.createOscillator();
@@ -270,21 +294,40 @@ export class SpatialAudioEngine {
     const cabinCutoff = isInterior ? 1150 : 12500;
     this.cabinFilter.frequency.setTargetAtTime(cabinCutoff, now, 0.08);
 
-    // 2. Dual-Spool N1/N2 Turbofan Whine & Jet Exhaust Roar
-    const n1 = fdm.n1Pct / 100;
+    // 2. Pratt & Whitney PW1500G Geared Turbofan Acoustics:
+    //    - Iconic "Whale Song" resonant harmonic during 20%-44% N1 low-to-mid transitions (spool-up & descent!)
+    //    - Smooth, deep, quiet 12:1 high-bypass fan hum & soft bypass rush at high thrust!
+    const n1Pct = fdm.n1Pct;
+    const n1 = n1Pct / 100;
     const n2 = fdm.n2Pct / 100;
+    const n1Rate = Math.abs(n1Pct - (this._prevN1Pct || n1Pct)) / Math.max(0.016, dt);
+    this._prevN1Pct = n1Pct;
     const revBoost = fdm.propulsion.reverseActive ? 1.45 : 1.0;
 
-    const fanBase = fdm.spec.id === 'b2' ? 145 : 175;
-    this.fanOsc.frequency.setTargetAtTime(fanBase + n1 * 760, now, 0.06);
-    this.fanGain.gain.setTargetAtTime((0.015 + n1 * 0.11) * distAtten, now, 0.06);
+    // Deep geared-fan blade-pass fundamental (3:1 gearbox keeps fan RPM much lower & deeper than direct-drive!)
+    const fanFreq = 104 + n1 * 340;
+    this.fanOsc.frequency.setTargetAtTime(fanFreq, now, 0.06);
+    if (this.fanFilter) this.fanFilter.frequency.setTargetAtTime(340 + n1 * 920, now, 0.08);
+    this.fanGain.gain.setTargetAtTime((0.014 + Math.pow(n1, 1.15) * 0.095) * distAtten, now, 0.06);
 
-    this.coreOsc.frequency.setTargetAtTime(75 + n2 * 240, now, 0.06);
-    this.coreFilter.frequency.setTargetAtTime(220 + n2 * 1400, now, 0.08);
-    this.coreGain.gain.setTargetAtTime((0.01 + n1 * 0.075) * distAtten, now, 0.06);
+    // PW1500G "Whale Song" harmonic resonance bell centered at ~29% N1 (active 19%-45% N1, boosted during transitions!)
+    if (this.whaleOsc1 && this.whaleGain) {
+      const distFromPeak = (n1Pct - 29.5) / 10.5;
+      const whaleBell = fdm.propulsion.running ? Math.exp(-0.5 * distFromPeak * distFromPeak) : 0;
+      const transBoost = 1.0 + THREE.MathUtils.clamp(n1Rate / 18, 0, 0.85);
+      const whaleFreq = 248 + THREE.MathUtils.clamp((n1Pct - 18) / 26, 0, 1) * 168;
+      this.whaleOsc1.frequency.setTargetAtTime(whaleFreq, now, 0.07);
+      this.whaleOsc2.frequency.setTargetAtTime(whaleFreq * 1.012, now, 0.07); // organic shimmering beat!
+      this.whaleFilter.frequency.setTargetAtTime(whaleFreq * 1.02, now, 0.08);
+      this.whaleGain.gain.setTargetAtTime(whaleBell * transBoost * 0.092 * distAtten, now, 0.08);
+    }
 
-    this.jetFilter.frequency.setTargetAtTime(160 + n1 * 980 * revBoost, now, 0.08);
-    this.jetGain.gain.setTargetAtTime((0.015 + Math.pow(n1, 1.5) * 0.34 * revBoost) * distAtten, now, 0.07);
+    this.coreOsc.frequency.setTargetAtTime(68 + n2 * 195, now, 0.06);
+    this.coreFilter.frequency.setTargetAtTime(200 + n2 * 1120, now, 0.08);
+    this.coreGain.gain.setTargetAtTime((0.008 + n1 * 0.055) * distAtten, now, 0.06);
+
+    this.jetFilter.frequency.setTargetAtTime(145 + n1 * 780 * revBoost, now, 0.08);
+    this.jetGain.gain.setTargetAtTime((0.012 + Math.pow(n1, 1.55) * 0.28 * revBoost) * distAtten, now, 0.07);
 
     // 3. Airflow / Wind Hiss scaling with IAS + Spoilers + Landing Gear!
     const iasNorm = THREE.MathUtils.clamp(fdm.iasKts / 320, 0, 1.3);

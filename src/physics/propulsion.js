@@ -68,10 +68,22 @@ export class TurbofanPropulsion {
       targetN2 = p.n2Idle + effThr * (97.0 - p.n2Idle);
     }
 
-    // Asymmetric realistic turbofan spool lag (spool-up slightly slower than spool-down!)
-    const tauN1 = targetN1 > this.n1 ? p.n1SpoolUpTau : p.n1SpoolDownTau;
+    // Realistic PW1500G Geared Turbofan (GTF) spool dynamics:
+    // Slightly slower low-RPM spool from idle (< 45% N1) due to 3:1 reduction gearbox inertia,
+    // transitioning to brisk mid-to-high thrust acceleration (>= 45% N1)!
+    let tauN1;
+    if (this.starting || this.n1 < p.n1Idle * 0.96) {
+      tauN1 = 1.20;
+    } else if (targetN1 > this.n1) {
+      const lowTau = p.n1SpoolUpLowTau || p.n1SpoolUpTau;
+      const highTau = p.n1SpoolUpHighTau || p.n1SpoolUpTau;
+      const midBlend = THREE.MathUtils.clamp((this.n1 - p.n1Idle) / 28, 0, 1);
+      tauN1 = THREE.MathUtils.lerp(lowTau, highTau, midBlend);
+    } else {
+      tauN1 = p.n1SpoolDownTau;
+    }
     this.n1 += (targetN1 - this.n1) * Math.min(1, dt / Math.max(0.1, tauN1));
-    this.n2 += (targetN2 - this.n2) * Math.min(1, dt / 1.1);
+    this.n2 += (targetN2 - this.n2) * Math.min(1, dt / 1.05);
 
     // Realistic EGT & Fuel Flow
     const powerFrac = this.running ? Math.pow(Math.max(0, this.n1 / 100), 2.15) : 0;

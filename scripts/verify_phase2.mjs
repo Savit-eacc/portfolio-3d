@@ -60,7 +60,7 @@ function initAirborne(aircraftId, altM, iasKts, flapsIndex = 0, fbwMode = 'DIREC
   fdm.gearDown = false;
   fdm.gearDeploy = 0;
   fdm.flapsIndex = flapsIndex;
-  fdm.flapsPos = flapsIndex * 0.5;
+  fdm.flapsPos = flapsIndex * 0.2;
   fdm.onGround = false;
   fdm._prevOnGround = false;
   fdm.throttle = throttle;
@@ -248,7 +248,7 @@ for (const id of ['a220']) {
     };
 
     const clean = measureStall(0);
-    const full = measureStall(2);
+    const full = measureStall(5);
     const vs1Err = clean.stallIas ? Math.abs(clean.stallIas - spec.vSpeeds.vs1Clean) : 999;
     const vs0Err = full.stallIas ? Math.abs(full.stallIas - spec.vSpeeds.vs0Flaps) : 999;
     assert(clean.stallIas !== null && vs1Err <= 14,

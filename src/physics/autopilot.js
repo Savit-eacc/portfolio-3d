@@ -77,6 +77,8 @@ export class AutopilotSystem {
     this._altInt = 0;
     this._locInt = 0;
     this._gsInt = 0;
+    this._smoothPitchStick = 0;
+    this._smoothRollStick = 0;
   }
 
   get approachSign() {
@@ -747,7 +749,7 @@ export class AutopilotSystem {
 
     } else if (this.phase === 'TAKEOFF') {
       fdm.parkingBrake = false;
-      fdm.setFlaps(1); // Takeoff flaps 15°
+      fdm.setFlaps(2); // Authentic A220 Takeoff Flaps 2!
       fdm.gearDown = true;
       throttleCmd = 1.0; // TOGA!
       airbrakeCmd = 0;
@@ -924,8 +926,8 @@ export class AutopilotSystem {
         this._updateNavGuidance(fdm, ils, bearingToWp, 'NAV');
       }
 
-      // Early terminal flap configuration once decelerating on base/final so turn radius stays crisp (~900 m!)
-      if (onFinalCapture && fdm.iasKts < 178) fdm.setFlaps(1);
+      // Early terminal flap configuration (A220 Flaps 2) once decelerating on base/final so turn radius stays crisp (~900 m!)
+      if (onFinalCapture && fdm.iasKts < 178) fdm.setFlaps(2);
       else fdm.setFlaps(0);
 
       // Terrain-safe cruise altitude stepping smoothly down onto the 3.0° glideslope intercept altitude BEFORE G11!
@@ -958,11 +960,11 @@ export class AutopilotSystem {
       const distToTdz = ils.distToTdz;
       const dTdzClamped = Math.max(0, distToTdz);
 
-      // Early configuration on final so gear & flaps are 100% stabilized BEFORE the outermost approach rectangle (3000 m)!
-      if (distToTdz < 4800) fdm.setFlaps(1);
+      // Early configuration on final (Flaps 3 -> Gear Down + Flaps 5 full landing!) so aircraft is 100% stabilized BEFORE G11!
+      if (distToTdz < 4800) fdm.setFlaps(3);
       if (distToTdz < 3800) {
         fdm.gearDown = true;
-        fdm.setFlaps(2); // Full landing flaps!
+        fdm.setFlaps(5); // Full A220 Flaps 5 landing configuration!
       }
 
       // Ground-Track Localizer Guidance (critically damped pole placement + crosswind integral trim -> < 3 m centerline precision!)
@@ -1069,14 +1071,17 @@ export class AutopilotSystem {
     this.fdPitchDeg = targetPitchDeg;
     this.fdRollDeg = targetBankDeg;
 
-    // Convert desired pitch/bank targets into smooth pilot stick commands fed straight into the 6-DoF FDM!
-    const pitchStick = THREE.MathUtils.clamp((targetPitchDeg - fdm.pitchDeg) * 0.14, -0.85, 0.85);
-    const rollStick = THREE.MathUtils.clamp((targetBankDeg - fdm.rollDeg) * 0.075, -0.85, 0.85);
+    // Convert desired pitch/bank targets into smooth, low-pass filtered pilot sidestick commands (zero flutter!)
+    const rawPitchStick = THREE.MathUtils.clamp((targetPitchDeg - fdm.pitchDeg) * 0.14, -0.85, 0.85);
+    const rawRollStick = THREE.MathUtils.clamp((targetBankDeg - fdm.rollDeg) * 0.075, -0.85, 0.85);
+    const kSmooth = Math.min(1, dt * 14);
+    this._smoothPitchStick += (rawPitchStick - this._smoothPitchStick) * kSmooth;
+    this._smoothRollStick += (rawRollStick - this._smoothRollStick) * kSmooth;
 
     return {
       throttle: THREE.MathUtils.clamp(throttleCmd, 0, 1),
-      pitch: pitchStick,
-      roll: rollStick,
+      pitch: this._smoothPitchStick,
+      roll: this._smoothRollStick,
       yaw: yawCmd,
       brake: brakeCmd,
       airbrake: airbrakeCmd,

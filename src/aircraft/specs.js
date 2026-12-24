@@ -19,25 +19,31 @@ export const AIRCRAFT_SPECS = {
     accent: '#eab308',
     description: 'Haryana Airways flagship Airbus A220 with supercritical NACA wing, PW1524G geared turbofans, Fowler flaps, spoilers, 3D Collins glass cockpit, and Normal Law FBW.',
 
-    // Exact published dimensions (verified to < 1% in Phase 1 audit!)
+    // Exact published Airbus A220-300 (BD-500-1A11) Aircraft Characteristics Manual dimensions (< 1% audit!)
     dimensions: {
       wingspan: 35.10,
       length: 38.71,
       height: 11.50,
-      fuselageWidth: 3.50,
+      fuselageWidth: 3.51,
       fuselageHeight: 3.70,
+      hStabSpan: 12.30,
+      mainTrack: 8.00,
+      wheelbase: 14.60,
       gearHeight: 3.45, // CG to tire ground contact patch
       tailFinTopY: 8.05 // 8.05 - (-3.45) = 11.50 m exact height!
     },
 
-    // Mass & Principal Moments of Inertia (kg, kg·m²) at typical mission takeoff weight (~54,500 kg)
-    mass: 54500,
+    // Mass & Principal Moments of Inertia (BD-500-1A11: OEW 37,100 kg, MTOW 70,900 kg, MLW 58,700 kg, typical TOW 59,500 kg)
+    mass: 59500,
+    oewKg: 37100,
+    mtowKg: 70900,
+    mlwKg: 58700,
     fuelCapacityKg: 17500,
     inertia: {
-      Ixx: 1.42e6, // Roll inertia
-      Iyy: 2.95e6, // Pitch inertia
-      Izz: 4.15e6, // Yaw inertia
-      Ixz: 1.25e5
+      Ixx: 1.52e6, // Roll inertia
+      Iyy: 3.18e6, // Pitch inertia
+      Izz: 4.45e6, // Yaw inertia
+      Ixz: 1.32e5
     },
 
     // Reference wing geometry
@@ -172,57 +178,60 @@ export const AIRCRAFT_SPECS = {
       }
     ],
 
-    // Dual Pratt & Whitney PW1524G Geared Turbofan Propulsion Manifest
+    // Dual Pratt & Whitney PW1500G (PW1524G-3 / 104 kN) Geared Turbofan Propulsion Manifest
     propulsion: {
       type: 'turbofan',
       numEngines: 2,
-      maxStaticThrustPerEngineN: 112000, // 224 kN total (~50,300 lbf)
-      idleThrustFraction: 0.045,
+      maxStaticThrustPerEngineN: 104000, // 208 kN total (~46,760 lbf / 23,380 lbf per PW1500G!)
+      idleThrustFraction: 0.042,
       reverseThrustFraction: 0.44,
       n1Idle: 21.5,
       n2Idle: 58.0,
-      n1SpoolUpTau: 1.65,
+      n1SpoolUpTau: 1.75,
+      n1SpoolUpLowTau: 2.15,   // Geared-turbofan slower initial spool from idle (< 45% N1)
+      n1SpoolUpHighTau: 1.15,  // Brisk mid-to-high thrust response (>= 45% N1)
       n1SpoolDownTau: 1.35,
-      fuelFlowMaxKgS: 0.68, // per engine at TOGA
+      fuelFlowMaxKgS: 0.64, // per engine at TOGA
       egtIdleC: 410,
       egtMaxC: 895,
       enginePositions: [
-        [-5.75, -1.42, -2.45],
-        [5.75, -1.42, -2.45]
+        [-5.65, -1.58, -2.85],
+        [5.65, -1.58, -2.85]
       ]
     },
 
-    // Tricycle Oleo-Strut Landing Gear Manifest (meters in body frame)
+    // Tricycle Twin-Wheel Oleo-Strut Landing Gear Manifest (BD-500-1A11: 8.00 m track, 14.60 m wheelbase, ±70° nose steer!)
+    // Critically damped nitrogen-oleo struts (ζ ≈ 0.94) for butter-smooth touchdowns & zero tarmac vibration!
     gear: {
       strutTravel: 0.45,
       wheels: [
         {
           id: 'nose',
-          attachPos: [0, -1.05, -14.10],
+          attachPos: [0, -1.05, -13.60], // Wheelbase = 1.00 - (-13.60) = 14.60 m exact!
           restLength: 2.40, // -1.05 - 2.40 = -3.45 m exact!
-          springK: 420000,
-          damperC: 68000,
+          springK: 480000,
+          damperC: 125000,
           steerable: true,
-          maxSteerDeg: 58,
+          maxSteerDeg: 70, // Authentic A220 ±70° low-speed tiller authority!
           braked: false,
           wheelRadius: 0.40
         },
         {
           id: 'main_L',
-          attachPos: [-3.35, -0.85, 1.00],
+          attachPos: [-4.00, -0.85, 1.00], // Main Track = 4.00 - (-4.00) = 8.00 m exact!
           restLength: 2.60, // -0.85 - 2.60 = -3.45 m exact!
-          springK: 1250000,
-          damperC: 210000,
+          springK: 1320000,
+          damperC: 365000,
           steerable: false,
           braked: true,
           wheelRadius: 0.56
         },
         {
           id: 'main_R',
-          attachPos: [3.35, -0.85, 1.00],
+          attachPos: [4.00, -0.85, 1.00], // Main Track = 8.00 m exact!
           restLength: 2.60, // -0.85 - 2.60 = -3.45 m exact!
-          springK: 1250000,
-          damperC: 210000,
+          springK: 1320000,
+          damperC: 365000,
           steerable: false,
           braked: true,
           wheelRadius: 0.56
@@ -230,26 +239,26 @@ export const AIRCRAFT_SPECS = {
       ]
     },
 
-    // V-Speeds & Airbus Normal Law Physical Envelope Limits
+    // V-Speeds & Airbus A220-300 Normal Law Physical Envelope Limits (V_MO = 320 KIAS, M_MO = 0.82, V_ref = 132 KIAS Flaps 5!)
     vSpeeds: {
-      vs1Clean: 120, // Clean stall KIAS (supercritical wing + slats)
-      vs0Flaps: 96,  // Full Fowler flaps stall KIAS
-      v1: 126,
-      vr: 134,
-      v2: 144,
+      vs1Clean: 124, // Clean stall KIAS (59.5 t TOW, supercritical wing)
+      vs0Flaps: 99,  // Full Flaps 5 + 4 LE slats stall KIAS
+      v1: 128,
+      vr: 136,
+      v2: 146,
       vfe1: 220,
       vfeFull: 175,
-      vref: 132,
-      vCruise: 275,
+      vref: 133,     // Authentic 128-138 KIAS Flaps-5 approach reference speed!
+      vCruise: 278,
       vno: 320,
-      vmo: 345,
+      vmo: 320,
       mmo: 0.82
     },
     envelope: {
       maxPitchUpDeg: 28.0,
       maxPitchDownDeg: -15.0,
       maxGroundPitchDeg: 10.2,
-      maxBankDeg: 66.0,
+      maxBankDeg: 67.0,
       neutralBankReturnDeg: 33.0,
       maxRollRateDeg: 15.0,
       maxPitchRateDeg: 8.5,
@@ -268,8 +277,8 @@ export const AIRCRAFT_SPECS = {
       wingViewPos: [-2.15, 0.72, -4.6], // Over-wing window looking aft at PW1500G & winglet!
       wingViewLook: [-12.5, -0.2, 4.5]
     },
-    wheelPositions: [[-3.35, -3.45, 1.00], [3.35, -3.45, 1.00]],
-    exhaustOffsets: [[-5.75, -1.42, 0.25], [5.75, -1.42, 0.25]],
+    wheelPositions: [[-4.00, -3.45, 1.00], [4.00, -3.45, 1.00]],
+    exhaustOffsets: [[-5.65, -1.58, 0.25], [5.65, -1.58, 0.25]],
     wingtipOffsets: [[-17.55, 2.55, 4.90], [17.55, 2.55, 4.90]]
   }
 };

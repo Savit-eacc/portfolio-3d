@@ -741,7 +741,7 @@ export class AvionicsRenderer {
 
     const badges = [
       { lbl: 'GEAR', val: fdm.gearDeploy > 0.9 ? '3-GRN' : fdm.gearDeploy < 0.1 ? 'UP' : 'TRNS', col: fdm.gearDeploy > 0.9 ? '#22c55e' : '#f59e0b' },
-      { lbl: 'FLAPS', val: `${fdm.flapsIndex * 15}°`, col: fdm.flapsIndex > 0 ? '#38bdf8' : '#94a3b8' },
+      { lbl: 'FLAPS', val: `POS ${fdm.flapsIndex}`, col: fdm.flapsIndex > 0 ? '#38bdf8' : '#94a3b8' },
       { lbl: 'SPD BRK', val: fdm.spoilersDeploy > 0.1 ? 'EXT' : fdm.spoilersArmed ? 'ARM' : 'RET', col: fdm.spoilersDeploy > 0.1 ? '#f59e0b' : '#22c55e' },
       { lbl: 'BRAKE', val: fdm.parkingBrake ? 'PARK' : fdm.propulsion.reverseActive ? 'REV' : 'NORM', col: fdm.parkingBrake || fdm.propulsion.reverseActive ? '#f59e0b' : '#94a3b8' }
     ];
