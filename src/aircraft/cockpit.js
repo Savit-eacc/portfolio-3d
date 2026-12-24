@@ -12,7 +12,7 @@ export function buildVirtualCockpit3D(aircraftId = 'a220') {
 
   // Position cleanly inside the aircraft nose flight deck directly behind the real cut-out windshield!
   if (isB2) {
-    group.position.set(0, 1.56, -5.65);
+    group.position.set(0, 1.62, -6.10);
   } else {
     group.position.set(0, 1.24, -14.95);
   }
@@ -167,21 +167,23 @@ export function buildVirtualCockpit3D(aircraftId = 'a220') {
   overheadBrow.rotation.x = 0.18;
   group.add(overheadBrow);
 
-  // Collimated Semi-Transparent Captain HUD Combiner Glass (Directly in front of Left Seat!)
+  // Collimated Semi-Transparent Captain HUD Combiner Glass (Directly in front of Left Seat — depthWrite:false so sky/runway stay crystal clear!)
   const hudGlass = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.32, 0.22),
+    new THREE.PlaneGeometry(0.32, 0.20),
     new THREE.MeshPhysicalMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 0.18,
+      color: 0x34d399,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.12,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.075,
       roughness: 0.04,
+      depthWrite: false,
       side: THREE.DoubleSide
     })
   );
-  hudGlass.position.set(-0.46, 0.06, -0.74);
+  hudGlass.position.set(-0.44, 0.09, -0.74);
   hudGlass.rotation.x = -0.22;
+  hudGlass.renderOrder = 4;
   group.add(hudGlass);
 
   return {

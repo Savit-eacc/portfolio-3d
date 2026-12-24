@@ -413,42 +413,45 @@ function createRoadNetworkTexture() {
   c.width = w; c.height = h;
   const ctx = c.getContext('2d');
 
-  // Weathered dark-charcoal asphalt roadbed
-  ctx.fillStyle = '#242932';
+  // High-legibility weathered urban asphalt-concrete roadbed (reads clearly from both 30 ft & 6,000 ft!)
+  ctx.fillStyle = '#3a4350';
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle asphalt aggregate texture & tire wheel tracks
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
-  ctx.fillRect(w * 0.18, 0, w * 0.24, h);
-  ctx.fillRect(w * 0.58, 0, w * 0.24, h);
+  // Realistic darker rubberized wheel tracks in each travel lane
+  ctx.fillStyle = 'rgba(15, 20, 28, 0.22)';
+  ctx.fillRect(w * 0.17, 0, w * 0.24, h);
+  ctx.fillRect(w * 0.59, 0, w * 0.24, h);
   for (let i = 0; i < 650; i++) {
     const rx = hash2(i * 1.7, 3.1) * w;
     const ry = hash2(i * 4.3, 7.9) * h;
-    const sh = 30 + (i % 18);
-    ctx.fillStyle = `rgb(${sh}, ${sh + 3}, ${sh + 7})`;
+    const sh = 48 + (i % 24);
+    ctx.fillStyle = `rgb(${sh}, ${sh + 5}, ${sh + 11})`;
     ctx.fillRect(rx, ry, 2, 3);
   }
 
-  // Crisp paved concrete shoulder curbs
-  ctx.fillStyle = '#475569';
-  ctx.fillRect(0, 0, 12, h);
-  ctx.fillRect(w - 12, 0, 12, h);
+  // Bright paved concrete sidewalks & raised curbs along both edges (also wraps cleanly onto 3D embankments!)
+  ctx.fillStyle = '#8b97a8';
+  ctx.fillRect(0, 0, 22, h);
+  ctx.fillRect(w - 22, 0, 22, h);
+  ctx.fillStyle = '#5e6b7c';
+  ctx.fillRect(20, 0, 3, h);
+  ctx.fillRect(w - 23, 0, 3, h);
 
-  // Solid white outer edge lines
-  ctx.fillStyle = '#e2e8f0';
-  ctx.fillRect(18, 0, 5, h);
-  ctx.fillRect(w - 23, 0, 5, h);
+  // Crisp solid white outer shoulder markings
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(28, 0, 6, h);
+  ctx.fillRect(w - 34, 0, 6, h);
 
-  // Double-yellow center median lines
-  ctx.fillStyle = '#eab308';
-  ctx.fillRect(w * 0.5 - 6, 0, 4, h);
-  ctx.fillRect(w * 0.5 + 2, 0, 4, h);
+  // High-visibility double-yellow center median lines
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(w * 0.5 - 8, 0, 5, h);
+  ctx.fillRect(w * 0.5 + 3, 0, 5, h);
 
-  // Dashed white lane dividers
-  ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
-  for (let y = 16; y < h; y += 64) {
-    ctx.fillRect(w * 0.28, y, 3.5, 28);
-    ctx.fillRect(w * 0.72 - 3.5, y, 3.5, 28);
+  // Crisp dashed white multi-lane dividers
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+  for (let y = 12; y < h; y += 64) {
+    ctx.fillRect(w * 0.30, y, 4.5, 32);
+    ctx.fillRect(w * 0.70 - 4.5, y, 4.5, 32);
   }
 
   const tex = new THREE.CanvasTexture(c);
@@ -479,7 +482,7 @@ function createStreetLampGlowTexture() {
   return tex;
 }
 
-function isOnRunwayPad(x, z, padMargin = 35) {
+function isOnRunwayPad(x, z, padMargin = 35, allowLandside = false) {
   for (let i = 0; i < AIRPORTS_DATA.length; i++) {
     const ap = AIRPORTS_DATA[i];
     const dx = x - ap.x;
@@ -488,37 +491,56 @@ function isOnRunwayPad(x, z, padMargin = 35) {
     const sin = Math.sin(ap.angle);
     const lx = dx * cos - dz * sin;
     const lz = dx * sin + dz * cos;
-    const minX = (ap.hasDualRunway ? -260 : -85) - padMargin;
-    const maxX = 140 + padMargin;
-    if (lx > minX && lx < maxX && Math.abs(lz) < RUNWAY_HALF_LEN + 90 + padMargin) return true;
+    const minX = (ap.hasDualRunway ? -265 : -90) - padMargin;
+    const maxX = allowLandside ? 208 : (208 + padMargin);
+    const halfZ = RUNWAY_HALF_LEN + (allowLandside ? 60 : (95 + padMargin));
+    if (lx > minX && lx < maxX && Math.abs(lz) < halfZ) return true;
   }
   return false;
 }
 
-function createLakeBridge3D() {
+function createLakeBridge3D(roadTex = null) {
   const g = new THREE.Group();
   const concreteMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.65, metalness: 0.15 });
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.85 });
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a4350, roughness: 0.82 });
   const cableMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.3 });
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
 
   const bridgeLen = 1620;
   g.position.set(880, WATER_LEVEL + 16, -950);
 
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(bridgeLen, 3.0, 22), roadMat);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(bridgeLen, 3.0, 24), roadMat);
   deck.castShadow = true; deck.receiveShadow = true; g.add(deck);
 
-  [-10.5, 10.5].forEach((bz) => {
+  // Marked asphalt roadway surface running seamlessly across the cable-stayed bridge deck!
+  if (roadTex) {
+    const bridgeTex = roadTex.clone();
+    bridgeTex.needsUpdate = true;
+    bridgeTex.wrapS = THREE.ClampToEdgeWrapping;
+    bridgeTex.wrapT = THREE.RepeatWrapping;
+    bridgeTex.repeat.set(1, bridgeLen / 38);
+    const topGeo = new THREE.PlaneGeometry(22.4, bridgeLen);
+    topGeo.rotateX(-Math.PI / 2);
+    topGeo.rotateY(Math.PI / 2);
+    const topStrip = new THREE.Mesh(
+      topGeo,
+      new THREE.MeshStandardMaterial({ map: bridgeTex, color: 0xe2e8f0, roughness: 0.84, metalness: 0.05 })
+    );
+    topStrip.position.y = 1.56;
+    g.add(topStrip);
+  }
+
+  [-11.5, 11.5].forEach((bz) => {
     const barrier = new THREE.Mesh(new THREE.BoxGeometry(bridgeLen, 2.0, 1.2), concreteMat);
     barrier.position.set(0, 2.0, bz); g.add(barrier);
   });
 
   [-300, 300].forEach((tx) => {
-    [-11, 11].forEach((tz) => {
+    [-12, 12].forEach((tz) => {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(5.8, 68, 5.0), concreteMat);
       leg.position.set(tx, 22, tz); leg.castShadow = true; g.add(leg);
     });
-    const crossTop = new THREE.Mesh(new THREE.BoxGeometry(5.8, 5, 26), concreteMat);
+    const crossTop = new THREE.Mesh(new THREE.BoxGeometry(5.8, 5, 28), concreteMat);
     crossTop.position.set(tx, 52, 0); g.add(crossTop);
 
     for (let c = 1; c <= 6; c++) {
@@ -532,7 +554,7 @@ function createLakeBridge3D() {
     }
   });
 
-  for (let lx = -840; lx <= 840; lx += 84) {
+  for (let lx = -780; lx <= 780; lx += 84) {
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(1.1, 6, 6), lampMat);
     bulb.position.set(lx, 5.5, 0); g.add(bulb);
   }
@@ -667,8 +689,38 @@ export function buildTerrainWorld(worldRoot) {
   terrainMesh.updateMatrix();
   worldRoot.add(terrainMesh);
 
-  // Scenic Lake St-Laurent Cable-Stayed Bridge
-  worldRoot.add(createLakeBridge3D());
+  // Shared high-contrast road texture used for urban streets, arterial highways, airport drives & bridge deck!
+  const roadTex = createRoadNetworkTexture();
+
+  // Scenic Lake St-Laurent Cable-Stayed Bridge (with continuous lane-marked roadway deck!)
+  worldRoot.add(createLakeBridge3D(roadTex));
+
+  // Exact barycentric height sampler against the rendered 256x256 terrain mesh triangles
+  // Guarantees ZERO road polygons can ever get buried underneath coarse 101.5 m terrain triangles!
+  const halfTerrain = terrainSpan * 0.5;
+  const cellSize = terrainSpan / segs;
+  const stride = segs + 1;
+  const sampleMeshTerrainY = (x, z) => {
+    const gx = Math.max(0, Math.min(segs - 0.0001, (x + halfTerrain) / cellSize));
+    const gz = Math.max(0, Math.min(segs - 0.0001, (z + halfTerrain) / cellSize));
+    const ix = Math.floor(gx);
+    const iz = Math.floor(gz);
+    const fx = gx - ix;
+    const fz = gz - iz;
+    const idxA = iz * stride + ix;
+    const idxB = (iz + 1) * stride + ix;
+    const idxC = (iz + 1) * stride + (ix + 1);
+    const idxD = iz * stride + (ix + 1);
+    const yA = posAttr.getY(idxA);
+    const yB = posAttr.getY(idxB);
+    const yC = posAttr.getY(idxC);
+    const yD = posAttr.getY(idxD);
+    if (fx + fz <= 1.0) {
+      return yA + fx * (yD - yA) + fz * (yB - yA);
+    }
+    return yC + (1.0 - fx) * (yB - yC) + (1.0 - fz) * (yD - yC);
+  };
+  const sampleRoadGroundY = (x, z) => Math.max(sampleMeshTerrainY(x, z), getTerrainHeight(x, z));
 
   // Multi-Part 3D Urban Architecture (Reflective Glass Curtain-Wall Skyscrapers + Penthouses + Spires + Limestone Blocks)
   const { map: skyMap, emissiveMap: skyEmMap } = createSkyscraperTextures();
@@ -720,8 +772,9 @@ export function buildTerrainWorld(worldRoot) {
   ];
 
   // =========================================================================
-  // TERRAIN-CONFORMING 3D ROAD, AVENUE & CONNECTING URBAN STREET GRID NETWORK
-  // Single batched asphalt mesh + single batched warm-sodium streetlight cloud!
+  // 3D RAISED-EMBANKMENT ROAD, URBAN STREET GRID & AIRPORT BOULEVARD NETWORK
+  // Samples exact rendered terrain mesh triangles + adds 3D curb skirts -> ZERO buried or floating roads!
+  // Batched into 1 single GPU draw call + 1 warm-sodium streetlight Points cloud for locked 60 FPS!
   // =========================================================================
   const roadPos = [];
   const roadNorm = [];
@@ -730,19 +783,43 @@ export function buildTerrainWorld(worldRoot) {
   const lampPos = [];
   const roadSegmentsForTreeClear = [];
 
-  const pushRoadPolyline = (pts, width = 18, lampSpacing = 125, allowNearApron = false) => {
+  const airportLocalToWorld = (ap, lx, lz) => {
+    const cos = Math.cos(ap.angle);
+    const sin = Math.sin(ap.angle);
+    return [ap.x + lx * cos + lz * sin, ap.z - lx * sin + lz * cos];
+  };
+
+  const pushRoadPolyline = (pts, opts = {}) => {
+    const width = opts.width ?? 18;
+    const lampSpacing = opts.lampSpacing ?? 120;
+    const allowNearApron = Boolean(opts.allowNearApron);
+    const deckLift = opts.deckLift ?? 1.15;
+    const allowOverWater = Boolean(opts.allowOverWater);
+    const yStartOverride = opts.yStartOverride ?? null;
+    const yEndOverride = opts.yEndOverride ?? null;
+
     const halfW = width * 0.5;
+    const skirtOut = allowOverWater ? (halfW + 1.4) : (halfW + 4.5);
+    const skirtDrop = allowOverWater ? 3.2 : 4.2;
     let vAccum = 0;
+
+    // Precompute total length for optional smooth viaduct/bridge-ramp elevation blending
+    let totalLen = 0;
+    for (let s = 0; s < pts.length - 1; s++) {
+      totalLen += Math.hypot(pts[s + 1][0] - pts[s][0], pts[s + 1][1] - pts[s][1]);
+    }
+    let distSoFar = 0;
+
     for (let s = 0; s < pts.length - 1; s++) {
       const [x0, z0] = pts[s];
       const [x1, z1] = pts[s + 1];
       const segLen = Math.hypot(x1 - x0, z1 - z0);
-      if (segLen < 12) continue;
-      const steps = Math.max(1, Math.ceil(segLen / 46));
+      if (segLen < 10) continue;
+      const steps = Math.max(1, Math.ceil(segLen / 28));
       const nx = -(z1 - z0) / segLen;
       const nz = (x1 - x0) / segLen;
 
-      roadSegmentsForTreeClear.push({ x0, z0, x1, z1, halfW: halfW + 11 });
+      roadSegmentsForTreeClear.push({ x0, z0, x1, z1, halfW: halfW + 13 });
 
       for (let i = 0; i < steps; i++) {
         const tA = i / steps;
@@ -753,81 +830,192 @@ export function buildTerrainWorld(worldRoot) {
         const bz = z0 + (z1 - z0) * tB;
         const mx = (ax + bx) * 0.5;
         const mz = (az + bz) * 0.5;
-
-        const hA = getTerrainHeight(ax, az);
-        const hB = getTerrainHeight(bx, bz);
-        const hM = getTerrainHeight(mx, mz);
-        if (Math.min(hA, hB, hM) <= WATER_LEVEL + 2.2) continue;
-        if (!allowNearApron && isOnRunwayPad(mx, mz, 35)) continue;
-        if (allowNearApron && isOnRunwayPad(mx, mz, -10)) continue;
-
-        const hAL = getTerrainHeight(ax - nx * halfW, az - nz * halfW);
-        const hAR = getTerrainHeight(ax + nx * halfW, az + nz * halfW);
-        const hBL = getTerrainHeight(bx - nx * halfW, bz - nz * halfW);
-        const hBR = getTerrainHeight(bx + nx * halfW, bz + nz * halfW);
-        const yA = Math.max(hA, hAL, hAR, WATER_LEVEL + 0.6) + 0.65;
-        const yB = Math.max(hB, hBL, hBR, WATER_LEVEL + 0.6) + 0.65;
-
         const subLen = segLen / steps;
-        const v0 = vAccum / 34.0;
-        const v1 = (vAccum + subLen) / 34.0;
+        const gFracA = totalLen > 0 ? (distSoFar + subLen * i) / totalLen : 0;
+        const gFracB = totalLen > 0 ? (distSoFar + subLen * (i + 1)) / totalLen : 1;
+
+        const hA = sampleRoadGroundY(ax, az);
+        const hB = sampleRoadGroundY(bx, bz);
+        const hM = sampleRoadGroundY(mx, mz);
+
+        if (!allowOverWater && Math.min(getTerrainHeight(ax, az), getTerrainHeight(bx, bz), getTerrainHeight(mx, mz)) <= WATER_LEVEL + 1.4) {
+          vAccum += subLen;
+          continue;
+        }
+        if (isOnRunwayPad(mx, mz, allowNearApron ? 6 : 32, allowNearApron)) {
+          vAccum += subLen;
+          continue;
+        }
+
+        const hAL = sampleRoadGroundY(ax - nx * halfW, az - nz * halfW);
+        const hAR = sampleRoadGroundY(ax + nx * halfW, az + nz * halfW);
+        const hBL = sampleRoadGroundY(bx - nx * halfW, bz - nz * halfW);
+        const hBR = sampleRoadGroundY(bx + nx * halfW, bz + nz * halfW);
+        const hML = sampleRoadGroundY(mx - nx * halfW, mz - nz * halfW);
+        const hMR = sampleRoadGroundY(mx + nx * halfW, mz + nz * halfW);
+
+        // Ensure neither endpoint dips below the midpoint ridge crest so roads stay 100% unburied!
+        const midCrest = Math.max(hM, hML, hMR);
+        let yA = Math.max(hA, hAL, hAR, midCrest - 0.12, WATER_LEVEL + 0.9) + deckLift;
+        let yB = Math.max(hB, hBL, hBR, midCrest - 0.12, WATER_LEVEL + 0.9) + deckLift;
+
+        if (yStartOverride !== null || yEndOverride !== null) {
+          const blendA = smoothstep(0, 1, gFracA);
+          const blendB = smoothstep(0, 1, gFracB);
+          if (yStartOverride !== null && yEndOverride !== null) {
+            yA = Math.max(yA, yStartOverride + (yEndOverride - yStartOverride) * blendA);
+            yB = Math.max(yB, yStartOverride + (yEndOverride - yStartOverride) * blendB);
+          } else if (yEndOverride !== null) {
+            yA = yA * (1 - blendA) + yEndOverride * blendA;
+            yB = yB * (1 - blendB) + yEndOverride * blendB;
+          } else if (yStartOverride !== null) {
+            yA = yStartOverride * (1 - blendA) + yA * blendA;
+            yB = yStartOverride * (1 - blendB) + yB * blendB;
+          }
+        }
+
+        const v0 = vAccum / 38.0;
+        const v1 = (vAccum + subLen) / 38.0;
         vAccum += subLen;
 
+        // 4-vertex cross section: Left Skirt -> Left Curb -> Right Curb -> Right Skirt (3 quads per step!)
         const base = roadPos.length / 3;
         roadPos.push(
-          ax - nx * halfW, yA, az - nz * halfW,
-          ax + nx * halfW, yA, az + nz * halfW,
-          bx - nx * halfW, yB, bz - nz * halfW,
-          bx + nx * halfW, yB, bz + nz * halfW
+          // Row A (4 verts: 0..3)
+          ax - nx * skirtOut, yA - skirtDrop, az - nz * skirtOut,
+          ax - nx * halfW,    yA,             az - nz * halfW,
+          ax + nx * halfW,    yA,             az + nz * halfW,
+          ax + nx * skirtOut, yA - skirtDrop, az + nz * skirtOut,
+          // Row B (4 verts: 4..7)
+          bx - nx * skirtOut, yB - skirtDrop, bz - nz * skirtOut,
+          bx - nx * halfW,    yB,             bz - nz * halfW,
+          bx + nx * halfW,    yB,             bz + nz * halfW,
+          bx + nx * skirtOut, yB - skirtDrop, bz + nz * skirtOut
         );
-        roadNorm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
-        roadUv.push(0, v0, 1, v0, 0, v1, 1, v1);
-        roadIdx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+        const lnx = -nx * 0.65, lnz = -nz * 0.65;
+        const rnx =  nx * 0.65, rnz =  nz * 0.65;
+        roadNorm.push(
+          lnx, 0.76, lnz,   0, 1, 0,   0, 1, 0,   rnx, 0.76, rnz,
+          lnx, 0.76, lnz,   0, 1, 0,   0, 1, 0,   rnx, 0.76, rnz
+        );
+        roadUv.push(
+          0.0, v0,   0.04, v0,   0.96, v0,   1.0, v0,
+          0.0, v1,   0.04, v1,   0.96, v1,   1.0, v1
+        );
+        // Left embankment, Top paved deck, Right embankment (CCW facing UPWARD +Y / OUTWARD!)
+        roadIdx.push(
+          base + 0, base + 1, base + 4,   base + 1, base + 5, base + 4,
+          base + 1, base + 2, base + 5,   base + 2, base + 6, base + 5,
+          base + 2, base + 3, base + 6,   base + 3, base + 7, base + 6
+        );
 
         if (lampSpacing > 0 && Math.floor(vAccum / lampSpacing) !== Math.floor((vAccum - subLen) / lampSpacing)) {
           const side = (i + s) % 2 === 0 ? 1 : -1;
-          lampPos.push(mx + nx * side * (halfW + 1.8), Math.max(yA, yB) + 6.5, mz + nz * side * (halfW + 1.8));
+          lampPos.push(mx + nx * side * (halfW + 1.8), Math.max(yA, yB) + 6.8, mz + nz * side * (halfW + 1.8));
         }
       }
+      distSoFar += segLen;
     }
   };
 
-  // 1. Orthogonal Urban Street Grids Inside Every City District (connecting every block of buildings!)
+  // 1. Orthogonal Urban Street Grids Inside Every City District (connecting every block of skyscrapers & midrises!)
   cityDistricts.forEach((d) => {
     const step = d.grid;
-    const halfSpan = Math.floor((d.r * 0.88) / step) * step;
+    const halfSpan = Math.floor((d.r * 0.90) / step) * step;
     for (let off = -halfSpan; off <= halfSpan; off += step) {
-      const chord = Math.sqrt(Math.max(0, (d.r * 0.94) ** 2 - off * off));
+      const chord = Math.sqrt(Math.max(0, (d.r * 0.96) ** 2 - off * off));
       if (chord < 140) continue;
       const isMainAve = off === 0 || Math.abs(off) === step * 2;
-      const stW = isMainAve ? 16.5 : 12.0;
-      const lampSp = isMainAve ? 115 : 175;
-      // North-South Avenue / Street
-      pushRoadPolyline([[d.cx + off, d.cz - chord], [d.cx + off, d.cz + chord]], stW, lampSp);
+      const stW = isMainAve ? 20.0 : 14.5;
+      const lampSp = isMainAve ? 105 : 165;
+      // North-South Avenue / Street (distinct deckLift prevents intersection z-fighting!)
+      pushRoadPolyline([[d.cx + off, d.cz - chord], [d.cx + off, d.cz + chord]], {
+        width: stW,
+        lampSpacing: lampSp,
+        deckLift: isMainAve ? 1.18 : 1.04
+      });
       // East-West Avenue / Cross-Street
-      pushRoadPolyline([[d.cx - chord, d.cz + off], [d.cx + chord, d.cz + off]], stW, lampSp);
+      pushRoadPolyline([[d.cx - chord, d.cz + off], [d.cx + chord, d.cz + off]], {
+        width: stW,
+        lampSpacing: lampSp,
+        deckLift: isMainAve ? 1.24 : 1.10
+      });
     }
   });
 
-  // 2. Inter-District Arterial Highways, Bridge Expressways & Airport Terminal Access Boulevards!
+  // 2. Landside Terminal Drop-Off Frontage Drives at ALL 6 Airports (behind Terminal & Hangars, clear of Apron/Runway!)
+  const apById = Object.fromEntries(AIRPORTS_DATA.map((ap) => [ap.id, ap]));
+  AIRPORTS_DATA.forEach((ap) => {
+    const pSouth = airportLocalToWorld(ap, 236, 220);
+    const pMid   = airportLocalToWorld(ap, 236, 0);
+    const pNorth = airportLocalToWorld(ap, 236, -220);
+    pushRoadPolyline([pSouth, pMid, pNorth], {
+      width: 20,
+      lampSpacing: 88,
+      allowNearApron: true,
+      deckLift: 0.44
+    });
+  });
+
+  // 3. Inter-District Arterial Highways, Bridge Viaduct Approaches & ALL 6 Airport Expressways!
+  const cymxGate = airportLocalToWorld(apById.start, 236, 0);
+  const cymxOut  = airportLocalToWorld(apById.start, 420, 0);
+  const cyabGate = airportLocalToWorld(apById.about, 236, 0);
+  const cyabOut  = airportLocalToWorld(apById.about, 440, 80);
+  const cyedGate = airportLocalToWorld(apById.education, 236, 0);
+  const cyedOut  = airportLocalToWorld(apById.education, 410, 0);
+  const cyexGate = airportLocalToWorld(apById.experience, 236, 0);
+  const cyexOut  = airportLocalToWorld(apById.experience, 340, 320);
+  const cyprGate = airportLocalToWorld(apById.projects, 236, 0);
+  const cyprOut  = airportLocalToWorld(apById.projects, 420, 120);
+  const cyskGate = airportLocalToWorld(apById.skills, 236, 0);
+  const cyskOut  = airportLocalToWorld(apById.skills, 260, 420);
+
   const arterialHighways = [
     // West Valley Expressway (NW District -> Mid-West District -> East of West Lake -> SW District)
-    { w: 22, pts: [[-1150, -3400], [-1650, -1750], [-1020, -1100], [-960, 250], [-1450, 1280], [-2100, 2100]] },
-    // Lake St-Laurent Bridge Connector (Mid-West District -> West Bridgehead -> East Bridgehead -> NE & SE Districts)
-    { w: 22, pts: [[-1650, -1750], [-820, -1120], [70, -950]] },
-    { w: 22, pts: [[1690, -950], [2020, -1650], [1550, -2800]] },
-    { w: 22, pts: [[1690, -950], [2280, -120], [2420, 920], [2150, 1950]] },
+    { width: 26, pts: [[-1150, -3400], [-1650, -1750], [-980, -1080], [-920, 260], [-1450, 1280], [-2100, 2100]] },
+    // Lake St-Laurent West & East Bridge Approaches (smooth viaduct ramp directly onto Bridge Deck y=23.5m!)
+    { width: 24, pts: [[-1650, -1750], [-820, -1120], [-240, -950]] },
+    { width: 23, allowOverWater: true, yEndOverride: WATER_LEVEL + 17.45, pts: [[-240, -950], [76, -950]] },
+    { width: 23, allowOverWater: true, yStartOverride: WATER_LEVEL + 17.45, pts: [[1684, -950], [2020, -950]] },
+    { width: 25, pts: [[2020, -950], [2180, -1720], [1550, -2800]] },
+    { width: 25, pts: [[2020, -950], [2380, -80], [2440, 960], [2150, 1950]] },
+    // Central Mirabel Valley Parkway (SW District -> North of CYMX valley -> SE District — visible immediately after takeoff!)
+    { width: 22, pts: [[-920, 260], [-180, 320], [640, 460], [1360, 980], [2150, 1950]] },
     // Northern Lakefront Parkway (NW District -> South of CYAB -> NE District)
-    { w: 20, pts: [[-1150, -3400], [-560, -2420], [640, -2420], [1550, -2800]] },
+    { width: 24, pts: [[-1150, -3400], [-560, -2420], [640, -2420], [1550, -2800]] },
     // Southern Mirabel Ring Expressway (SW District -> South of CYMX -> SE District)
-    { w: 22, pts: [[-2100, 2100], [-1250, 2940], [540, 2940], [1480, 2420], [2150, 1950]] },
-    // Airport Terminal Access Boulevards (connecting directly to Terminal Aprons, NEVER crossing runways!)
-    { w: 18, allowApron: true, pts: [[2150, 1950], [1180, 1920], [280, 1800]] },        // CYMX Mirabel Terminal
-    { w: 18, allowApron: true, pts: [[-2100, 2100], [-2980, 1880], [-3800, 1320]] },    // CYEX Airbus Complex
-    { w: 18, allowApron: true, pts: [[2150, 1950], [3040, 1960], [3800, 1880]] },       // CYSK Innovation Hub
-    { w: 18, allowApron: true, pts: [[1550, -2800], [880, -3350], [280, -3580]] }       // CYAB Lakefront HQ
+    { width: 26, pts: [[-2100, 2100], [-1250, 2960], [540, 2960], [1480, 2420], [2150, 1950]] },
+
+    // Airport Terminal Expressways connecting ALL 6 Airports seamlessly to the City & Ring Road Network!
+    // 1. CYMX Mirabel Home Base -> SE District + North Parkway + South Ring
+    { width: 22, allowNearApron: true, pts: [cymxGate, cymxOut, [1180, 1920], [2150, 1950]] },
+    { width: 20, allowNearApron: true, pts: [cymxOut, [560, 1080], [640, 460]] },
+    { width: 20, allowNearApron: true, pts: [cymxOut, [540, 2960]] },
+    // 2. CYAB Lakefront HQ -> NE District & Northern Parkway
+    { width: 22, allowNearApron: true, pts: [cyabGate, cyabOut, [1060, -3180], [1550, -2800]] },
+    { width: 20, allowNearApron: true, pts: [cyabOut, [640, -2420]] },
+    // 3. CYED Concordia Alpine Airfield -> NW District & Mid-West Foothills Pass
+    { width: 22, allowNearApron: true, pts: [cyedGate, cyedOut, [-2820, -3380], [-2020, -3480], [-1150, -3400]] },
+    { width: 20, allowNearApron: true, pts: [[-2820, -3380], [-2480, -2420], [-1650, -1750]] },
+    // 4. CYEX Airbus Assembly Complex -> SW District & West Foothills Connector
+    { width: 22, allowNearApron: true, pts: [cyexGate, cyexOut, [-2740, 1260], [-2380, 1740], [-2100, 2100]] },
+    { width: 20, allowNearApron: true, pts: [[-2740, 1260], [-3220, 260], [-3240, -960], [-2940, -1920], [-2480, -2420]] },
+    // 5. CYPR Propulsion & Wildfire UAS Lab -> NE District & East Valley Highway
+    { width: 22, allowNearApron: true, pts: [cyprGate, cyprOut, [3560, -1780], [2820, -1460], [2180, -1720]] },
+    { width: 20, allowNearApron: true, pts: [[3560, -1780], [3360, -640], [3120, 520], [2760, 1380], [2150, 1950]] },
+    // 6. CYSK Avionics & Systems Innovation Hub -> SE District
+    { width: 22, allowNearApron: true, pts: [cyskGate, cyskOut, [2940, 1950], [2150, 1950]] }
   ];
-  arterialHighways.forEach((hw) => pushRoadPolyline(hw.pts, hw.w, 135, Boolean(hw.allowApron)));
+  arterialHighways.forEach((hw) => pushRoadPolyline(hw.pts, {
+    width: hw.width,
+    lampSpacing: 120,
+    allowNearApron: Boolean(hw.allowNearApron),
+    allowOverWater: Boolean(hw.allowOverWater),
+    yStartOverride: hw.yStartOverride ?? null,
+    yEndOverride: hw.yEndOverride ?? null,
+    deckLift: hw.allowNearApron ? 1.28 : 1.36
+  }));
 
   if (roadPos.length > 0) {
     const roadGeo = new THREE.BufferGeometry();
@@ -835,12 +1023,11 @@ export function buildTerrainWorld(worldRoot) {
     roadGeo.setAttribute('normal', new THREE.Float32BufferAttribute(roadNorm, 3));
     roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(roadUv, 2));
     roadGeo.setIndex(roadIdx);
-    const roadTex = createRoadNetworkTexture();
     const roadMat = new THREE.MeshStandardMaterial({
       map: roadTex,
-      color: 0xd8dee9,
-      roughness: 0.86,
-      metalness: 0.06,
+      color: 0xe6edf5,
+      roughness: 0.84,
+      metalness: 0.05,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -4
@@ -857,11 +1044,11 @@ export function buildTerrainWorld(worldRoot) {
     lampGeo.setAttribute('position', new THREE.Float32BufferAttribute(lampPos, 3));
     const lampMat = new THREE.PointsMaterial({
       map: createStreetLampGlowTexture(),
-      color: 0xffd180,
-      size: 15,
+      color: 0xffd584,
+      size: 17,
       sizeAttenuation: true,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.82,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });

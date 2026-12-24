@@ -778,6 +778,260 @@ function createB2RamTextures() {
 }
 
 /**
+ * High-Resolution 2048x2048 Northrop Grumman B-2 Spirit Stealth Canopy PBR Texture Set (flipY = false!):
+ * - Matches the exact RAM stealth-grey skin tone (`#4a4f59`) with radar-absorbent sawtooth seam accents
+ * - Analytically projects the authentic 4-pane curved wrap-around B-2 Spirit stealth windscreen directly onto
+ *   `b2CanopyStations` via `projectWorldYZToFuselageUV`:
+ *     * 2 wide, low-slung swept front windscreens meeting at a sharply-raked center V-post
+ *     * 2 swept-back trapezoidal side-quarter windows with signature forward-raked stealth rear edge
+ *     * Flush dark-graphite RAM sealant border + conductive bronze-gold perimeter retainer + razor-sharp alphaMap cutout
+ *     * Dual flush overhead ACES II ejection escape hatch seams behind the windscreen
+ */
+function createB2CanopyTextures(canopyStations) {
+  const size = 2048;
+  const make = () => { const c = document.createElement('canvas'); c.width = size; c.height = size; return c; };
+  const cCol = make(), cBump = make(), cRough = make(), cAlpha = make();
+  const ctx = cCol.getContext('2d');
+  const bCtx = cBump.getContext('2d');
+  const rCtx = cRough.getContext('2d');
+  const aCtx = cAlpha.getContext('2d');
+
+  // Base Northrop Grumman B-2 Spirit RAM matte charcoal-grey coating matching `ramMap`
+  ctx.fillStyle = '#4a4f59';
+  ctx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#868686'; // satin-matte RAM stealth finish (~0.52 roughness)
+  rCtx.fillRect(0, 0, size, size);
+  aCtx.fillStyle = '#ffffff'; // opaque everywhere except curved 4-pane glass cutouts!
+  aCtx.fillRect(0, 0, size, size);
+
+  const zMin = canopyStations[0].z;
+  const zMax = canopyStations[canopyStations.length - 1].z;
+  const uvToPx = (u, v) => [u * size, v * size];
+  const projPt = (z, y, sideSign) => {
+    const { u, v } = projectWorldYZToFuselageUV(canopyStations, z, y, sideSign);
+    return uvToPx(u, v);
+  };
+  const centerEdgePt = (z, sideSign, duHalf = 0.0085) => {
+    const u = 0.50 - sideSign * duHalf;
+    const v = (z - zMin) / (zMax - zMin);
+    return uvToPx(u, v);
+  };
+
+  // Subtle RAM stealth coating panel variation & radar-absorbent sawtooth access seams
+  for (let i = 0; i < 32; i++) {
+    const px = (i * 257) % 1800;
+    const py = (i * 389) % 1800;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(104, 114, 128, 0.08)' : 'rgba(22, 26, 34, 0.10)';
+    ctx.fillRect(px, py, 95 + (i % 5) * 44, 70 + (i % 4) * 34);
+  }
+  ctx.strokeStyle = 'rgba(22, 26, 34, 0.36)';
+  ctx.lineWidth = 2.0;
+  bCtx.strokeStyle = '#626262';
+  bCtx.lineWidth = 2.4;
+  [-8.75, -3.65, -1.35, 1.85].forEach((zSeam) => {
+    const py = ((zSeam - zMin) / (zMax - zMin)) * size;
+    ctx.beginPath();
+    bCtx.beginPath();
+    for (let x = 0; x <= size; x += 48) {
+      const yy = py + ((x / 48) % 2 === 0 ? 0 : 18);
+      if (x === 0) { ctx.moveTo(x, yy); bCtx.moveTo(x, yy); }
+      else { ctx.lineTo(x, yy); bCtx.lineTo(x, yy); }
+    }
+    ctx.stroke();
+    bCtx.stroke();
+  });
+
+  // Authentic Dual Overhead ACES II Ejection Escape Hatch Outlines on Dorsal Crown (z = -5.72 .. -4.32 m)
+  [1, -1].forEach((sideSign) => {
+    const uIn = 0.50 - sideSign * 0.015;
+    const uOut = 0.50 - sideSign * 0.118;
+    const xA = Math.min(uIn, uOut) * size;
+    const wH = Math.abs(uOut - uIn) * size;
+    const yA = ((-5.72 - zMin) / (zMax - zMin)) * size;
+    const yB = ((-4.32 - zMin) / (zMax - zMin)) * size;
+    ctx.strokeStyle = 'rgba(18, 22, 30, 0.62)';
+    ctx.lineWidth = 3.0;
+    ctx.strokeRect(xA, yA, wH, yB - yA);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(xA + 5, yA + 5, wH - 10, yB - yA - 10);
+    bCtx.strokeStyle = '#4e4e4e';
+    bCtx.lineWidth = 3.2;
+    bCtx.strokeRect(xA, yA, wH, yB - yA);
+  });
+
+  // =========================================================================
+  // AUTHENTIC 4-PANE NORTHROP GRUMMAN B-2 SPIRIT ANGULAR STEALTH VISOR WINDSCREEN
+  //   - 2 wide, low-slung angular V-swept front windscreens meeting at a razor-raked center V-post
+  //   - 2 angular swept-back stealth side-quarter windows with iconic forward-raked stealth rear edge
+  //   - Flush matte-obsidian RAM surround bezel + signature conductive gold-bronze ITO perimeter gasket
+  // =========================================================================
+  const buildB2FrontPane = (sideSign, expandM = 0, duPad = 0) => {
+    const duCenter = Math.max(0.0010, 0.0056 - duPad);
+    const pts = [];
+    // Razor-straight V-swept lower stealth sill: nose prow (z=-8.22, y=1.68) -> sharp lower A-pillar corner (z=-7.12, y=1.52)
+    const botSteps = 10;
+    for (let i = 0; i <= botSteps; i++) {
+      const t = i / botSteps;
+      const z = THREE.MathUtils.lerp(-8.22 - expandM * 0.90, -7.12 + expandM * 0.25, t);
+      const y = THREE.MathUtils.lerp(1.68 - expandM * 0.42, 1.52 - expandM * 0.48, t);
+      if (i === 0) pts.push(centerEdgePt(z, sideSign, duCenter));
+      else pts.push(projPt(z, y, sideSign));
+    }
+    // Sharply raked stealth A-pillar climbing from (z=-7.12, y=1.52) to (z=-6.38, y=2.03)
+    const apSteps = 6;
+    for (let i = 1; i <= apSteps; i++) {
+      const t = i / apSteps;
+      const z = THREE.MathUtils.lerp(-7.12 + expandM * 0.25, -6.38 + expandM * 0.25, t);
+      const y = THREE.MathUtils.lerp(1.52 - expandM * 0.48, 2.03 + expandM * 0.42, t);
+      pts.push(projPt(z, y, sideSign));
+    }
+    // Crisp angular upper V-brow sweeping forward from A-pillar top to center V-post top (z=-6.96, y=2.14)
+    const topSteps = 8;
+    for (let i = 1; i <= topSteps; i++) {
+      const t = i / topSteps;
+      const z = THREE.MathUtils.lerp(-6.38 + expandM * 0.25, -6.96 + expandM * 0.60, t);
+      const y = THREE.MathUtils.lerp(2.03 + expandM * 0.42, 2.14 + expandM * 0.36, t);
+      if (i === topSteps) pts.push(centerEdgePt(z, sideSign, duCenter));
+      else pts.push(projPt(z, y, sideSign));
+    }
+    return pts;
+  };
+
+  const buildB2SidePane = (sideSign, expandM = 0) => {
+    const pts = [];
+    const botFrontZ = -6.96 - expandM * 0.22;
+    const botAftZ = -5.04 + expandM * 0.48;
+    const topAftZ = -5.50 + expandM * 0.40; // Iconic Northrop Grumman forward-raked stealth rear edge!
+    const topFrontZ = -6.22 - expandM * 0.22;
+
+    // Straight sleek lower stealth sill sweeping cleanly aft
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10;
+      const z = THREE.MathUtils.lerp(botFrontZ, botAftZ, t);
+      const y = THREE.MathUtils.lerp(1.52, 1.59, t) - expandM * 0.46;
+      pts.push(projPt(z, y, sideSign));
+    }
+    // Iconic forward-raked stealth trailing edge climbing cleanly to upper aft corner
+    for (let i = 1; i <= 5; i++) {
+      const t = i / 5;
+      const z = THREE.MathUtils.lerp(botAftZ, topAftZ, t);
+      const y = THREE.MathUtils.lerp(1.59 - expandM * 0.46, 2.00 + expandM * 0.38, t);
+      pts.push(projPt(z, y, sideSign));
+    }
+    // Straight sleek upper stealth brow returning forward to A-pillar top
+    for (let i = 1; i <= 7; i++) {
+      const t = i / 7;
+      const z = THREE.MathUtils.lerp(topAftZ, topFrontZ, t);
+      const y = THREE.MathUtils.lerp(2.00, 2.03, t) + expandM * 0.40;
+      pts.push(projPt(z, y, sideSign));
+    }
+    // Front A-pillar edge returning straight down to front sill
+    for (let i = 1; i < 6; i++) {
+      const t = i / 6;
+      const z = THREE.MathUtils.lerp(topFrontZ, botFrontZ, t);
+      const y = THREE.MathUtils.lerp(2.03 + expandM * 0.40, 1.52 - expandM * 0.46, t);
+      pts.push(projPt(z, y, sideSign));
+    }
+    return pts;
+  };
+
+  // Step 1: Flush matte-obsidian RAM radar-absorbent surround bezel wrapping all 4 stealth panes
+  const maskOuterFrontR = buildB2FrontPane(1, 0.068, 0.0070);
+  const maskOuterFrontL = buildB2FrontPane(-1, 0.068, 0.0070);
+  const maskOuterSideR = buildB2SidePane(1, 0.068);
+  const maskOuterSideL = buildB2SidePane(-1, 0.068);
+
+  const drawMask = (targetCtx, fillColor, strokeColor = null, strokeW = 0) => {
+    [maskOuterFrontR, maskOuterFrontL, maskOuterSideR, maskOuterSideL].forEach((poly) => {
+      traceRoundedPoly(targetCtx, poly, 4.5);
+      targetCtx.fillStyle = fillColor;
+      targetCtx.fill();
+      if (strokeColor && strokeW > 0) {
+        targetCtx.strokeStyle = strokeColor;
+        targetCtx.lineWidth = strokeW;
+        targetCtx.stroke();
+      }
+    });
+  };
+
+  drawMask(ctx, '#161b23', '#2b323e', 3.5);
+  drawMask(bCtx, '#6a6a6a', '#3e3e3e', 3.5);
+  drawMask(rCtx, '#989898'); // matte stealth RAM bezel surround
+
+  // Bridge A-pillar RAM fascia smoothly between front & side panes on both sides
+  [1, -1].forEach((sideSign) => {
+    const fPane = buildB2FrontPane(sideSign, 0.042, 0.0070);
+    const sPane = buildB2SidePane(sideSign, 0.042);
+    ctx.fillStyle = '#161b23';
+    ctx.beginPath();
+    ctx.moveTo(fPane[10][0], fPane[10][1]);
+    ctx.lineTo(sPane[0][0], sPane[0][1]);
+    ctx.lineTo(sPane[22][0], sPane[22][1]);
+    ctx.lineTo(fPane[16][0], fPane[16][1]);
+    ctx.closePath();
+    ctx.fill();
+  });
+
+  // Step 2: Conductive metallic gold-bronze ITO perimeter radar gasket + razor-crisp angular 4-pane cutout!
+  [1, -1].forEach((sideSign) => {
+    const frontGlass = buildB2FrontPane(sideSign, 0, 0);
+    const sideGlass = buildB2SidePane(sideSign, 0);
+    [frontGlass, sideGlass].forEach((poly, pIdx) => {
+      const rCorner = pIdx === 0 ? 3.5 : 4.2;
+
+      // Flush stealth RAM retainer seal
+      traceRoundedPoly(ctx, poly, rCorner);
+      ctx.strokeStyle = '#1d232d';
+      ctx.lineWidth = 7.0;
+      ctx.stroke();
+
+      // Signature Northrop Grumman B-2 Spirit conductive gold-bronze ITO edge seal
+      traceRoundedPoly(ctx, poly, rCorner);
+      ctx.strokeStyle = '#b8944f';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+
+      traceRoundedPoly(bCtx, poly, rCorner);
+      bCtx.strokeStyle = '#282828';
+      bCtx.lineWidth = 5.0;
+      bCtx.stroke();
+
+      // Anti-fringe obsidian fill inside pane before alpha cutout
+      traceRoundedPoly(ctx, poly, rCorner);
+      ctx.fillStyle = '#06080c';
+      ctx.fill();
+
+      // Cut physical angular stealth pane opening cleanly in alphaMap (#000000 = open glass!)
+      traceRoundedPoly(aCtx, poly, rCorner);
+      aCtx.fillStyle = '#000000';
+      aCtx.fill();
+    });
+  });
+
+  const map = new THREE.CanvasTexture(cCol);
+  map.flipY = false;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 16;
+
+  const bumpMap = new THREE.CanvasTexture(cBump);
+  bumpMap.flipY = false;
+  bumpMap.anisotropy = 8;
+
+  const roughnessMap = new THREE.CanvasTexture(cRough);
+  roughnessMap.flipY = false;
+  roughnessMap.anisotropy = 8;
+
+  const alphaMap = new THREE.CanvasTexture(cAlpha);
+  alphaMap.flipY = false;
+  alphaMap.anisotropy = 16;
+
+  return { map, bumpMap, roughnessMap, alphaMap };
+}
+
+/**
  * Procedural White Airbus Safety Spiral Swirl Texture for PW1500G Turbofan Spinners
  */
 function createSpinnerSpiralTexture() {
@@ -2239,31 +2493,34 @@ function createCadB2Model() {
   });
   const darkRamMat = new THREE.MeshStandardMaterial({ color: 0x141820, roughness: 0.54, metalness: 0.42 });
   const heatTileMat = new THREE.MeshStandardMaterial({ color: 0x2d2a2e, roughness: 0.72, metalness: 0.55 });
+  // Authentic Northrop Grumman B-2 Spirit Smoked Gold-Indium-Tin-Oxide (ITO) Radar-Reflective Stealth Glazing
   const goldCanopyMat = new THREE.MeshPhysicalMaterial({
-    color: 0x3b2f1c,
-    emissive: 0x3d2306,
-    emissiveIntensity: 0.12,
-    roughness: 0.04,
-    metalness: 0.35,
+    color: 0x161108,
+    emissive: 0x181105,
+    emissiveIntensity: 0.14,
+    roughness: 0.025,
+    metalness: 0.80,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
+    clearcoatRoughness: 0.015,
+    envMapIntensity: 2.55,
     transparent: true,
-    opacity: 0.38,
+    opacity: 0.45,
     side: THREE.DoubleSide,
     depthWrite: false
   });
   const b2LinerMat = new THREE.MeshStandardMaterial({
-    color: 0x0b0e14,
-    roughness: 0.94,
+    color: 0x05070b,
+    roughness: 0.96,
     side: THREE.BackSide
   });
 
   // 2A. Continuous 19-Station Reflexed-Airfoil Flying Wing
   // Exact Span = 2 * 26.215 = 52.43 m; Exact Length: z = -10.51 .. +10.52 = 21.03 m!
+  // Centerline deck lowered cleanly below cockpit glareshield so the flying wing NEVER pokes gray behind the glass!
   const halfSpan = [
-    { x:  0.000, y: 0.34, z: -10.51, chord: 21.03, thickness: 0.114, camber: 0.014, reflex: 0.020, twistDeg:  0.5 },
-    { x:  1.800, y: 0.30, z:  -9.35, chord: 18.35, thickness: 0.128, camber: 0.015, reflex: 0.020, twistDeg:  0.4 },
-    { x:  3.900, y: 0.20, z:  -7.95, chord: 15.35, thickness: 0.137, camber: 0.016, reflex: 0.021, twistDeg:  0.2 },
+    { x:  0.000, y: 0.06, z: -10.51, chord: 21.03, thickness: 0.092, camber: 0.012, reflex: 0.018, twistDeg:  0.5 },
+    { x:  1.800, y: 0.14, z:  -9.35, chord: 18.35, thickness: 0.114, camber: 0.014, reflex: 0.019, twistDeg:  0.4 },
+    { x:  3.900, y: 0.20, z:  -7.95, chord: 15.35, thickness: 0.134, camber: 0.016, reflex: 0.021, twistDeg:  0.2 },
     { x:  6.500, y: 0.12, z:  -6.25, chord: 14.25, thickness: 0.119, camber: 0.016, reflex: 0.020, twistDeg:  0.0 },
     { x:  8.600, y: 0.08, z:  -4.88, chord: 13.48, thickness: 0.108, camber: 0.015, reflex: 0.018, twistDeg: -0.3 },
     { x: 11.400, y: 0.06, z:  -3.05, chord: 10.60, thickness: 0.102, camber: 0.014, reflex: 0.016, twistDeg: -0.6 },
@@ -2286,63 +2543,96 @@ function createCadB2Model() {
   b2Wing.receiveShadow = true;
   body.add(b2Wing);
 
-  // 2B. Sculpted Flush-Cut Faceted 4-Pane Gold-Iridium Stealth Canopy + Real 3D Stealth Flight Deck!
-  // Peak (including 34 mm bezel strut) strictly at y = 2.30 m -> Height = 2.30 - (-2.88) = 5.18 m exact!
+  // 2B. Authentic Northrop Grumman B-2 Spirit Blended Hawk-Beak Centerbody Spine & 4-Pane Stealth Canopy!
+  //     Flows continuously from sharp prow (z = -10.35 m) all the way aft between S-duct nacelles (z = +7.40 m) -> ZERO detached egg seam!
+  //     Peak strictly at y = 2.295 m -> Total Height = 2.295 - (-2.88) = 5.175 m (0.09% error vs 5.18 m exact spec!)
   const b2CanopyStations = [
-    { z: -8.95, w: 0.18, hTop: 0.10, hBot: 0.06, cy: 1.04, expTop: 2.2, expBot: 2.0 },
-    { z: -7.55, w: 1.25, hTop: 0.42, hBot: 0.12, cy: 1.18, expTop: 2.4, expBot: 2.0 }, // Lower stealth sill!
-    { z: -6.70, w: 1.56, hTop: 0.84, hBot: 0.16, cy: 1.23, expTop: 2.6, expBot: 2.0 }, // Mid 4-pane windshield!
-    { z: -5.85, w: 1.72, hTop: 1.00, hBot: 0.16, cy: 1.25, expTop: 2.6, expBot: 2.0 }, // Canopy crown peak y=2.25 + strut = 2.29 m exact!
-    { z: -3.80, w: 1.62, hTop: 0.86, hBot: 0.14, cy: 1.18, expTop: 2.4, expBot: 2.0 },
-    { z: -1.60, w: 1.18, hTop: 0.34, hBot: 0.10, cy: 0.96, expTop: 2.1, expBot: 2.0 }
+    { z: -10.35, w: 0.24, hTop: 0.14, hBot: 0.08, cy: 0.42, expTop: 2.00, expBot: 2.0 }, // Hawk-beak nose tip blend
+    { z:  -9.40, w: 1.12, hTop: 0.46, hBot: 0.14, cy: 0.78, expTop: 2.15, expBot: 2.0 }, // Sloped radar nose deck
+    { z:  -8.40, w: 1.76, hTop: 0.74, hBot: 0.20, cy: 1.00, expTop: 2.32, expBot: 2.0 }, // Lower stealth windscreen prow (y=1.74 m)
+    { z:  -7.45, w: 2.16, hTop: 1.00, hBot: 0.26, cy: 1.06, expTop: 2.48, expBot: 2.0 }, // Steep angular 4-pane windscreen mid-plane
+    { z:  -6.45, w: 2.38, hTop: 1.15, hBot: 0.30, cy: 1.12, expTop: 2.42, expBot: 2.0 }, // Upper brow & A-pillar crown (y=2.27 m)
+    { z:  -5.40, w: 2.46, hTop: 1.165, hBot: 0.32, cy: 1.13, expTop: 2.30, expBot: 2.0 }, // Crown peak (y=2.295 m exact!)
+    { z:  -4.00, w: 2.50, hTop: 1.04, hBot: 0.34, cy: 1.06, expTop: 2.12, expBot: 2.0 }, // Dual ACES II ejection hatch deck
+    { z:  -2.20, w: 2.46, hTop: 0.86, hBot: 0.32, cy: 0.96, expTop: 1.94, expBot: 2.0 }, // Blended spine between S-duct inlets
+    { z:  -0.20, w: 2.28, hTop: 0.68, hBot: 0.28, cy: 0.86, expTop: 1.82, expBot: 2.0 }, // UARRSI refueling slipway ridge
+    { z:   2.20, w: 1.98, hTop: 0.48, hBot: 0.22, cy: 0.76, expTop: 1.72, expBot: 2.0 }, // Long tapered dorsal centerbody spine
+    { z:   4.80, w: 1.54, hTop: 0.26, hBot: 0.16, cy: 0.68, expTop: 1.65, expBot: 2.0 },
+    { z:   7.40, w: 0.95, hTop: 0.10, hBot: 0.10, cy: 0.62, expTop: 1.60, expBot: 2.0 }  // Seamless aft centerbody feathering
   ];
-  const b2WindowCutout = (zMid, uMid) => {
-    return zMid > -7.54 && zMid < -5.86 && uMid > 0.34 && uMid < 0.66;
-  };
 
-  // Opaque RAM stealth canopy fairing WITH real 4-pane windshield aperture cut open!
-  const b2Fairing = new THREE.Mesh(buildLoftedFuselage(b2CanopyStations, 32, b2WindowCutout, false, 0), ramMat);
+  const { map: b2CanMap, bumpMap: b2CanBump, roughnessMap: b2CanRough, alphaMap: b2CanAlpha } =
+    createB2CanopyTextures(b2CanopyStations);
+
+  const b2CanopySkinMat = new THREE.MeshStandardMaterial({
+    map: b2CanMap,
+    bumpMap: b2CanBump,
+    bumpScale: 0.016,
+    roughnessMap: b2CanRough,
+    roughness: 1.0,
+    metalness: 0.15,
+    envMapIntensity: 1.0,
+    emissive: new THREE.Color(0x132033),
+    emissiveIntensity: 0.04,
+    alphaMap: b2CanAlpha,
+    alphaTest: 0.5
+  });
+  const b2LinerCutMat = new THREE.MeshStandardMaterial({
+    color: 0x05070b,
+    roughness: 0.96,
+    alphaMap: b2CanAlpha,
+    alphaTest: 0.5,
+    side: THREE.BackSide
+  });
+
+  // High-resolution 64-segment stealth canopy shell WITH razor-crisp angular 4-pane alphaMap cutout!
+  const b2Fairing = new THREE.Mesh(buildLoftedFuselage(b2CanopyStations, 64, null, false, 0), b2CanopySkinMat);
   b2Fairing.castShadow = true;
   b2Fairing.receiveShadow = true;
   body.add(b2Fairing);
 
-  const b2Liner = new THREE.Mesh(buildLoftedFuselage(b2CanopyStations, 32, b2WindowCutout, false, -0.045), b2LinerMat);
+  const b2Liner = new THREE.Mesh(buildLoftedFuselage(b2CanopyStations, 64, null, false, -0.042), b2LinerCutMat);
   body.add(b2Liner);
 
-  // Flush recessed gold-iridium stealth glazing (shows dark stealth flight deck & glowing glass screens inside!)
-  const b2Glass = new THREE.Mesh(buildLoftedFuselage(b2CanopyStations, 32, b2WindowCutout, true, -0.012), goldCanopyMat);
+  // Flush Recessed Smoked Gold-ITO Metallic Stealth Glass Patch directly beneath the 4 angular window apertures!
+  const b2GlassPatch = (zMid, uMid) => zMid > -8.40 && zMid < -4.85 && uMid > 0.24 && uMid < 0.76;
+  const b2Glass = new THREE.Mesh(buildLoftedFuselage(b2CanopyStations, 64, b2GlassPatch, true, -0.016), goldCanopyMat);
   b2Glass.renderOrder = 3;
   body.add(b2Glass);
 
-  // Faceted Radar-Absorbent Titanium Stealth Window Frame & 4-Pane Mullions
+  // Recessed INTERIOR Structural Center V-Post & A-Pillars ONLY (-0.026 m inside glass — outer stealth skin stays 100% flush!)
   const b2FrameGroup = new THREE.Group();
-  const sampleB2Ring = (z, uA, uB, n = 10) => {
+  const sampleB2RecessedMer = (u, zA, zB, n = 8, off = -0.026) => {
     const pts = [];
-    for (let i = 0; i <= n; i++) pts.push(evalFuselagePoint(b2CanopyStations, z, THREE.MathUtils.lerp(uA, uB, i / n), 0.008));
+    for (let i = 0; i <= n; i++) pts.push(evalFuselagePoint(b2CanopyStations, THREE.MathUtils.lerp(zA, zB, i / n), u, off));
     return pts;
   };
-  const sampleB2Mer = (u, zA, zB, n = 5) => {
+  // Steeply raked recessed center V-post
+  b2FrameGroup.add(buildSurfaceStrut(sampleB2RecessedMer(0.500, -8.28, -6.90, 8, -0.026), 0.022, darkRamMat));
+  // Recessed swept A-pillars (Port & Starboard)
+  [1, -1].forEach((sideSign) => {
     const pts = [];
-    for (let i = 0; i <= n; i++) pts.push(evalFuselagePoint(b2CanopyStations, THREE.MathUtils.lerp(zA, zB, i / n), u, 0.008));
-    return pts;
-  };
-  b2FrameGroup.add(buildSurfaceStrut(sampleB2Ring(-7.55, 0.34, 0.66, 12), 0.036, darkRamMat));
-  b2FrameGroup.add(buildSurfaceStrut(sampleB2Ring(-5.85, 0.34, 0.66, 12), 0.036, darkRamMat));
-  [0.34, 0.42, 0.50, 0.58, 0.66].forEach((uP) => {
-    b2FrameGroup.add(buildSurfaceStrut(sampleB2Mer(uP, -7.55, -5.85, 5), uP === 0.50 ? 0.040 : 0.032, darkRamMat));
+    for (let i = 0; i <= 6; i++) {
+      const t = i / 6;
+      const z = THREE.MathUtils.lerp(-7.04, -6.30, t);
+      const y = THREE.MathUtils.lerp(1.52, 2.03, t);
+      const { u } = projectWorldYZToFuselageUV(b2CanopyStations, z, y, sideSign);
+      pts.push(evalFuselagePoint(b2CanopyStations, z, u, -0.026));
+    }
+    b2FrameGroup.add(buildSurfaceStrut(pts, 0.020, darkRamMat));
   });
   body.add(b2FrameGroup);
 
   const cockpit = buildVirtualCockpit3D('b2');
   body.add(cockpit.group);
 
-  // Dorsal Universal Aerial Refueling Receptacle Slipway (UARRSI) flush behind stealth canopy!
+  // Dorsal Universal Aerial Refueling Receptacle Slipway (UARRSI) flush along the blended dorsal spine!
   const uarrsiFrame = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.06, 1.95), heatTileMat);
-  uarrsiFrame.position.set(0, 1.44, -0.75);
-  uarrsiFrame.rotation.x = 0.09;
+  uarrsiFrame.position.set(0, 1.66, -0.95);
+  uarrsiFrame.rotation.x = 0.14;
   const uarrsiTrough = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.07, 1.42), darkRamMat);
-  uarrsiTrough.position.set(0, 1.45, -0.78);
-  uarrsiTrough.rotation.x = 0.09;
+  uarrsiTrough.position.set(0, 1.67, -0.98);
+  uarrsiTrough.rotation.x = 0.14;
   body.add(uarrsiFrame, uarrsiTrough);
 
   // 2C. Blended Dorsal S-Duct Sawtooth Nacelles + Ceramic Exhaust Troughs
@@ -2435,8 +2725,8 @@ function createCadB2Model() {
   navRed.position.set(-26.08, 0.12, 7.6);
   const navGreen = createNavLight(0x22ff66, 0.12);
   navGreen.position.set(26.08, 0.12, 7.6);
-  const beacon = createNavLight(0xf43f5e, 0.14);
-  beacon.position.set(0, 2.16, -2.0);
+  const beacon = createNavLight(0xf43f5e, 0.11);
+  beacon.position.set(0, 1.54, 0.95);
   body.add(navRed, navGreen, beacon);
 
   // Subtle green-cyan USAF low-visibility stealth formation strips on dorsal wingtips (keeps B-2 legible at night!)
@@ -2448,8 +2738,8 @@ function createCadB2Model() {
     body.add(strip);
   });
 
-  const b2BeaconLight = new THREE.PointLight(0xf43f5e, 0, 26, 1.5);
-  b2BeaconLight.position.set(0, 2.45, -2.0);
+  const b2BeaconLight = new THREE.PointLight(0xf43f5e, 0, 16, 1.8);
+  b2BeaconLight.position.set(0, 1.82, 0.95);
   const b2LandingSpot = new THREE.SpotLight(0xfff6e0, 140, 280, Math.PI * 0.24, 0.58, 1.2);
   b2LandingSpot.position.set(0, -1.25, -7.8);
   const b2LandingTarget = new THREE.Object3D();
@@ -2462,7 +2752,7 @@ function createCadB2Model() {
   haloB2R.position.copy(navRed.position);
   const haloB2G = createHaloSprite(0x22ff66, 3.0, 0.9);
   haloB2G.position.copy(navGreen.position);
-  const haloB2Beacon = createHaloSprite(0xf43f5e, 4.5, 0.92);
+  const haloB2Beacon = createHaloSprite(0xf43f5e, 2.4, 0.72);
   haloB2Beacon.position.copy(beacon.position);
   const b2Beam = createVolumetricBeam(44, 6.2, 0xfff3d4);
   b2Beam.position.set(0, -1.55, -7.5);

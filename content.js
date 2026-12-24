@@ -142,9 +142,9 @@ const CAPSTONE_BENCHMARK_CHARTS = `
         <g transform="translate(500, 10)">
           <text x="0" y="12" fill="#64748b" font-size="9" font-family="JetBrains Mono, monospace">MBSE &amp; ARP4761 SAFETY</text>
           <line x1="0" y1="24" x2="210" y2="24" stroke="#1e293b" stroke-width="1"/>
-          <text x="0" y="39" fill="#e2e8f0" font-size="9.5" font-family="JetBrains Mono, monospace">CAPELLA  57 REQS · 42 DIAGRAMS</text>
+          <text x="0" y="39" fill="#e2e8f0" font-size="9.5" font-family="JetBrains Mono, monospace">CAPELLA  END-TO-END · REQS PLUGIN</text>
           <text x="0" y="56" fill="#e2e8f0" font-size="9.5" font-family="JetBrains Mono, monospace">SAFETY   64 HAZARDS · &lt;50 ms</text>
-          <text x="0" y="73" fill="#94a3b8" font-size="9">0 Errors · 0 Catastrophic SPF · &le;5 m Geoloc.</text>
+          <text x="0" y="73" fill="#94a3b8" font-size="9">Validated Model · 0 Catastrophic SPF · &le;5 m Geoloc.</text>
         </g>
       </svg>
     </figure>
@@ -236,7 +236,7 @@ export function buildStandardPortfolioHTML() {
           <ul class="ed-list">
             <li><strong>Sizing, Propulsion &amp; Funding:</strong> Co-engineered a <strong>2.9 kg PAHT-CF quadrotor</strong> backed by <strong>$7,000 CAD sponsorship</strong> (Stanex/Vortex), delivering <strong>89.2 N thrust (&gt;3.1:1 T/W)</strong>, <strong>17.5 m/s cruise</strong>, and <strong>31.7 min mission endurance</strong> (<strong>36.5 min hover</strong> vs. 25 min spec).</li>
             <li><strong>CFD &amp; Structural/Modal FEA:</strong> Ran <strong>1.6M-element Ansys Fluent</strong> cruise CFD (<strong>17.5 m/s, 20&deg; pitch</strong>) and <strong>MSC Apex/Nastran FEA (SOL 103/111)</strong>, validating <strong>&ge;5.3&times; arm safety factor</strong>, <strong>&le;1.50 mm tip deflection</strong> (2.0 mm limit), and <strong>&le;13.9 m/s&sup2; vibration</strong> (30 m/s&sup2; limit).</li>
-            <li><strong>MBSE &amp; ARP4761 Safety:</strong> Built an <strong>Eclipse Capella</strong> model (<strong>57 requirements, 42 diagrams, 0 errors</strong>) and <strong>ARP4761/MIL-STD-882E AFHA/SFHA/PSSA</strong> analyses (<strong>64 hazards</strong>), eliminating Catastrophic single-point failures (<strong>&lt;50 ms override</strong>).</li>
+            <li><strong>MBSE &amp; ARP4761 Safety:</strong> Built an end-to-end validated <strong>Eclipse Capella</strong> model using the <strong>Capella Requirements Management plugin</strong>, alongside <strong>ARP4761/MIL-STD-882E AFHA/SFHA/PSSA</strong> analyses (<strong>64 hazards</strong>) eliminating Catastrophic single-point failures (<strong>&lt;50 ms override</strong>).</li>
             <li><strong>Thermal/RGB Edge-AI &amp; Geolocation:</strong> Developed a <strong>FLIR Lepton 3.5 LWIR + YOLO11n-seg</strong> (<strong>2.85M params, 3,829 frames</strong>) wildfire pipeline achieving <strong>72.2% Mask / 75.0% Box mAP@50</strong>, <strong>100% LWIR accuracy (16.8 ms)</strong>, and <strong>&le;5 m geolocation error</strong>.</li>
           </ul>
           ${CAPSTONE_BENCHMARK_CHARTS}
@@ -420,7 +420,7 @@ export const portfolioContent = {
       <ul class="ed-list">
         <li><strong>Sizing, Propulsion &amp; Funding:</strong> Co-engineered a <strong>2.9 kg PAHT-CF quadrotor</strong> backed by <strong>$7,000 CAD sponsorship</strong> (Stanex/Vortex), delivering <strong>89.2 N thrust (&gt;3.1:1 T/W)</strong>, <strong>17.5 m/s cruise</strong>, and <strong>31.7 min mission endurance</strong> (<strong>36.5 min hover</strong> vs. 25 min spec).</li>
         <li><strong>CFD &amp; Structural/Modal FEA:</strong> Ran <strong>1.6M-element Ansys Fluent</strong> cruise CFD (<strong>17.5 m/s, 20&deg; pitch</strong>) and <strong>MSC Apex/Nastran FEA (SOL 103/111)</strong>, validating <strong>&ge;5.3&times; arm safety factor</strong>, <strong>&le;1.50 mm tip deflection</strong> (2.0 mm limit), and <strong>&le;13.9 m/s&sup2; vibration</strong> (30 m/s&sup2; limit).</li>
-        <li><strong>MBSE &amp; ARP4761 Safety:</strong> Built an <strong>Eclipse Capella</strong> model (<strong>57 requirements, 42 diagrams, 0 errors</strong>) and <strong>ARP4761/MIL-STD-882E AFHA/SFHA/PSSA</strong> analyses (<strong>64 hazards</strong>), eliminating Catastrophic single-point failures (<strong>&lt;50 ms override</strong>).</li>
+        <li><strong>MBSE &amp; ARP4761 Safety:</strong> Built an end-to-end validated <strong>Eclipse Capella</strong> model using the <strong>Capella Requirements Management plugin</strong>, alongside <strong>ARP4761/MIL-STD-882E AFHA/SFHA/PSSA</strong> analyses (<strong>64 hazards</strong>) eliminating Catastrophic single-point failures (<strong>&lt;50 ms override</strong>).</li>
         <li><strong>Thermal/RGB Edge-AI &amp; Geolocation:</strong> Developed a <strong>FLIR Lepton 3.5 LWIR + YOLO11n-seg</strong> (<strong>2.85M params, 3,829 frames</strong>) wildfire pipeline achieving <strong>72.2% Mask / 75.0% Box mAP@50</strong>, <strong>100% LWIR accuracy (16.8 ms)</strong>, and <strong>&le;5 m geolocation error</strong>.</li>
       </ul>
       ${CAPSTONE_BENCHMARK_CHARTS}

@@ -524,7 +524,7 @@ export const AIRCRAFT_SPECS = {
     },
 
     cameras: {
-      cockpitEye: [-0.42, 1.72, -5.52],
+      cockpitEye: [-0.42, 1.78, -5.96],
       cockpitLookOffset: [0, -0.05, -40],
       chaseOffset: [0, 10.5, 50],
       wingViewPos: [-4.8, 1.45, -2.5],
