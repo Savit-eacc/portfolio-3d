@@ -316,6 +316,7 @@ export class SkyAtmosphereSystem {
     if (this.worldRefs) {
       if (this.worldRefs.bldgMat) this.worldRefs.bldgMat.emissiveIntensity = 0.22 + dusk * 1.65;
       if (this.worldRefs.masonryMat) this.worldRefs.masonryMat.emissiveIntensity = 0.16 + dusk * 1.35;
+      if (this.worldRefs.lowRiseMat) this.worldRefs.lowRiseMat.emissiveIntensity = 0.14 + dusk * 1.25;
     }
     if (this.airportRefs && this.airportRefs.beaconMaterials) {
       const bInt = 0.75 + dusk * 1.85;

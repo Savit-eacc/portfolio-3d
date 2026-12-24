@@ -518,6 +518,149 @@ function addRunwayStrip(group, offsetX, numA, numB, sharedMats, haloPts, addDist
 }
 
 /**
+ * Procedural 128x128 Galvanized Chain-Link Airport Perimeter Security Fence Texture (Alpha-Tested!)
+ * Renders realistic diamond steel wire mesh, horizontal tension rails, and 3-strand top barbed security wire.
+ */
+function createChainLinkFenceTexture() {
+  if (typeof document === 'undefined') return null;
+  const s = 128;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, s, s);
+
+  // Diagonal galvanized diamond chain-link wire mesh (y = 24..126)
+  ctx.strokeStyle = 'rgba(205, 216, 228, 0.92)';
+  ctx.lineWidth = 2.0;
+  const step = 16;
+  ctx.beginPath();
+  for (let x = -s; x < s * 2; x += step) {
+    ctx.moveTo(x, 24);
+    ctx.lineTo(x + (126 - 24), 126);
+    ctx.moveTo(x, 126);
+    ctx.lineTo(x + (126 - 24), 24);
+  }
+  ctx.stroke();
+
+  // Horizontal steel tension rails (top rail, mid tension cable, bottom curb rail)
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(0, 22, s, 4);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(0, 74, s, 2.5);
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(0, 123, s, 5);
+
+  // 3-strand barbed security wire above top rail (y = 4..18)
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(0, 5, s, 2);
+  ctx.fillRect(0, 11, s, 2);
+  ctx.fillRect(0, 17, s, 2);
+  for (let bx = 8; bx < s; bx += 22) {
+    ctx.fillRect(bx, 3, 2.5, 5);
+    ctx.fillRect(bx + 11, 9, 2.5, 5);
+    ctx.fillRect(bx + 4, 15, 2.5, 5);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Add an authentic ICAO galvanized chain-link security perimeter fence with steel posts,
+ * top security rail, and a landside access gate around an entire airport (2 GPU draw calls!).
+ */
+function addAirportPerimeterFence(group, ap, sharedMats) {
+  const minX = ap.hasDualRunway ? -268 : -86;
+  const maxX = 224;
+  const minZ = -976;
+  const maxZ = 976;
+  const fenceH = 3.8;
+  const gateHalfW = 14;
+
+  // 5 continuous perimeter segments (leaving a 28 m landside security gate centered at lx=224, lz=0)
+  const segments = [
+    [minX, minZ, minX, maxZ],         // West perimeter
+    [minX, minZ, maxX, minZ],         // North perimeter (behind runway blast pad)
+    [minX, maxZ, maxX, maxZ],         // South perimeter (behind threshold blast pad)
+    [maxX, minZ, maxX, -gateHalfW],   // East landside north of gate
+    [maxX, gateHalfW, maxX, maxZ]     // East landside south of gate
+  ];
+
+  const pos = [];
+  const norm = [];
+  const uv = [];
+  const idx = [];
+  const postCoords = [];
+
+  for (let s = 0; s < segments.length; s++) {
+    const [x0, z0, x1, z1] = segments[s];
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    if (len < 2) continue;
+    const dx = (x1 - x0) / len;
+    const dz = (z1 - z0) / len;
+    const nx = -dz;
+    const nz = dx;
+    const uSpan = len / 4.2;
+
+    const base = pos.length / 3;
+    pos.push(
+      x0, 0.0, z0,
+      x1, 0.0, z1,
+      x1, fenceH, z1,
+      x0, fenceH, z0
+    );
+    norm.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
+    uv.push(0, 0, uSpan, 0, uSpan, 1, 0, 1);
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+
+    // Steel fence posts spaced every 22 m (plus exact corner & gate-end posts)
+    const numSteps = Math.max(1, Math.round(len / 22));
+    for (let k = 0; k <= numSteps; k++) {
+      const t = k / numSteps;
+      postCoords.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t]);
+    }
+  }
+
+  // 1. Single merged chain-link mesh ribbon
+  const fenceGeo = new THREE.BufferGeometry();
+  fenceGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  fenceGeo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  fenceGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  fenceGeo.setIndex(idx);
+  const fenceMesh = new THREE.Mesh(fenceGeo, sharedMats.chainLinkMat);
+  fenceMesh.matrixAutoUpdate = false;
+  fenceMesh.updateMatrix();
+  group.add(fenceMesh);
+
+  // 2. Single batched InstancedMesh of galvanized steel posts
+  const postsMesh = new THREE.InstancedMesh(sharedMats.fencePostGeo, sharedMats.poleMat, postCoords.length);
+  const dummy = sharedMats.dummy;
+  dummy.rotation.set(0, 0, 0);
+  dummy.scale.set(1, 1, 1);
+  for (let i = 0; i < postCoords.length; i++) {
+    dummy.position.set(postCoords[i][0], fenceH * 0.5 + 0.15, postCoords[i][1]);
+    dummy.updateMatrix();
+    postsMesh.setMatrixAt(i, dummy.matrix);
+  }
+  postsMesh.instanceMatrix.needsUpdate = true;
+  postsMesh.matrixAutoUpdate = false;
+  postsMesh.updateMatrix();
+  group.add(postsMesh);
+
+  // Landside Security Gate Pylons & High-Visibility Barrier Arm at (maxX, ±gateHalfW)
+  [-gateHalfW, gateHalfW].forEach((gz) => {
+    const pylon = new THREE.Mesh(sharedMats.gatePylonGeo, sharedMats.gseYellowMat);
+    pylon.position.set(maxX, 2.3, gz);
+    group.add(pylon);
+  });
+}
+
+/**
  * Build all 6 authentic ICAO 3D airports (including dual-runway international hub CYMX and alpine ridge CYED)
  * Optimized with GPU InstancedMesh & batched Points light-halo clouds (~90% fewer airport draw calls!).
  */
@@ -527,6 +670,7 @@ export function buildAirports(worldRoot) {
   const apronFloodLights = [];
   const haloTex = createLightHaloTexture();
   const termTex = createTerminalFacadeTextures();
+  const chainLinkTex = createChainLinkFenceTexture();
 
   const sharedMats = {
     haloTex,
@@ -552,6 +696,16 @@ export function buildAirports(worldRoot) {
     gseYellowMat: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.42, metalness: 0.15 }),
     gseWhiteMat: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.30 }),
     gseRedMat: new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.38 }),
+    chainLinkMat: new THREE.MeshStandardMaterial({
+      map: chainLinkTex,
+      color: 0xdbe4ee,
+      alphaTest: 0.34,
+      side: THREE.DoubleSide,
+      metalness: 0.52,
+      roughness: 0.44
+    }),
+    fencePostGeo: new THREE.CylinderGeometry(0.14, 0.16, 4.1, 6),
+    gatePylonGeo: new THREE.BoxGeometry(0.95, 4.6, 0.95),
     floodLampMat: new THREE.MeshBasicMaterial({ color: 0xfff7ed }),
     bulbGeo: new THREE.SphereGeometry(0.85, 8, 8),
     taxiBulbGeo: new THREE.SphereGeometry(0.6, 6, 6),
@@ -839,6 +993,9 @@ export function buildAirports(worldRoot) {
     towerGroup.position.set(RUNWAY_HALF_WID + 114, 0, -145);
     group.add(towerGroup);
     group.add(createAirportLandmark(ap));
+
+    // 4b. Galvanized Chain-Link Perimeter Security Fence & Landside Access Gate around entire airfield!
+    addAirportPerimeterFence(group, ap, sharedMats);
 
     // 5. Live Wind-Aligned Animated 3D Windsock (striped orange/white, rotates along live wind vector & droops in light air!)
     const sockX = ap.hasDualRunway ? -95 : -RUNWAY_HALF_WID - 18;

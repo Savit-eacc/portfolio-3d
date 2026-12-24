@@ -288,6 +288,73 @@ function createMasonryTextures() {
   return { map, emissiveMap };
 }
 
+/**
+ * Procedural 256x128 Low-Rise Residential / Suburban Commercial Building Facade Texture (Albedo + Warm Window Emissive)
+ * Keeps every street-block infill house, townhouse, and rural building detailed from both 150 ft & 4,000 ft!
+ */
+function createLowRiseTextures() {
+  if (typeof document === 'undefined') return { map: null, emissiveMap: null };
+  const w = 256, h = 128;
+  const cCol = document.createElement('canvas'); cCol.width = w; cCol.height = h;
+  const ctx = cCol.getContext('2d');
+  const cEm = document.createElement('canvas'); cEm.width = w; cEm.height = h;
+  const eCtx = cEm.getContext('2d');
+
+  // Subtle horizontal clapboard / stucco siding base + darker concrete foundation plinth
+  ctx.fillStyle = '#ddd6cc';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#9aa3ad';
+  ctx.fillRect(0, h - 18, w, 18);
+  ctx.fillStyle = 'rgba(0,0,0,0.06)';
+  for (let y = 8; y < h - 18; y += 8) ctx.fillRect(0, y, w, 1);
+
+  eCtx.fillStyle = '#000000';
+  eCtx.fillRect(0, 0, w, h);
+
+  // Two tidy residential/commercial window bands + ground-floor doorways
+  for (let row = 0; row < 2; row++) {
+    const wy = row === 0 ? 18 : 66;
+    const wh = row === 0 ? 30 : 32;
+    for (let col = 0; col < 6; col++) {
+      const wx = 12 + col * 41;
+      const isDoor = row === 1 && col === 2;
+      if (isDoor) {
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(wx + 2, wy + 2, 20, h - wy - 18);
+        continue;
+      }
+      ctx.fillStyle = '#1e2b3c';
+      ctx.fillRect(wx, wy, 24, wh);
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(wx - 2, wy + wh, 28, 3);
+      ctx.fillRect(wx + 11, wy, 2, wh);
+      if (hash2(col * 7.1 + row * 3.3, row * 9.7 + 1.4) > 0.45) {
+        eCtx.fillStyle = hash2(col * 2.3, row * 5.1) > 0.35 ? '#ffd694' : '#ffe8bc';
+        eCtx.fillRect(wx + 2, wy + 2, 20, wh - 4);
+      }
+    }
+  }
+
+  const map = new THREE.CanvasTexture(cCol);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  const emissiveMap = new THREE.CanvasTexture(cEm);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.wrapS = emissiveMap.wrapT = THREE.RepeatWrapping;
+  return { map, emissiveMap };
+}
+
+/**
+ * Lightweight 4-sided pitched hipped roof unit geometry (base 1.06x1.06 at y=0, apex at y=1 -> 12 triangles!)
+ */
+function createPitchedRoofGeo() {
+  const geo = new THREE.ConeGeometry(0.76, 1.0, 4, 1);
+  geo.rotateY(Math.PI / 4);
+  geo.translate(0, 0.5, 0);
+  return geo;
+}
+
 function createRealisticConiferCrownGeo() {
   // Low-poly jagged pine tiers (~58 tris vs 180 tris -> 3x faster GPU forest rendering, identical silhouette!)
   const tiers = [
@@ -1189,6 +1256,311 @@ export function buildTerrainWorld(worldRoot) {
   midriseMesh.updateMatrix();
   worldRoot.add(midriseMesh);
 
+  // =========================================================================
+  // DENSE LOW-RISE URBAN BLOCK INFILL (BETWEEN ALL CITY STREETS) +
+  // ROADSIDE COMMERCIAL PARKS & OPEN-FIELD RURAL HOMESTEADS / BARNS
+  // Batched into ONLY 2 InstancedMesh draw calls (walls + pitched hipped roofs)!
+  // =========================================================================
+  const { map: lowMap, emissiveMap: lowEmMap } = createLowRiseTextures();
+  const lowRiseMat = new THREE.MeshStandardMaterial({
+    map: lowMap,
+    emissive: 0xffd28a,
+    emissiveMap: lowEmMap,
+    emissiveIntensity: 0.78,
+    roughness: 0.78,
+    metalness: 0.05
+  });
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.84,
+    metalness: 0.14
+  });
+
+  const lowWallTints = [0xede6dc, 0xd9cfc2, 0xc9b8a3, 0xdbe3eb, 0xc7a391, 0xe2dcd2, 0xc2ccd6, 0xbfa894];
+  const lowRoofTints = [0x333c48, 0x475569, 0x5c3a2e, 0x3b4856, 0x6b2f28, 0x4b4640, 0x2d3748];
+  const lowInstances = []; // { x, y, z, w, h, d, rotY, pitched, wallHex, roofHex }
+
+  // Helper: check building footprint does not clip any road segment (including curved expressways)
+  const isClearOfAllRoads = (bx, bz, pad = 6) => {
+    for (let i = 0; i < roadSegmentsForTreeClear.length; i++) {
+      const seg = roadSegmentsForTreeClear[i];
+      const hw = seg.halfW - 11 + pad; // seg.halfW has +13 tree buffer; trim to exact road width + pad
+      const minX = Math.min(seg.x0, seg.x1) - hw;
+      const maxX = Math.max(seg.x0, seg.x1) + hw;
+      if (bx < minX || bx > maxX) continue;
+      const minZ = Math.min(seg.z0, seg.z1) - hw;
+      const maxZ = Math.max(seg.z0, seg.z1) + hw;
+      if (bz < minZ || bz > maxZ) continue;
+      const dx = seg.x1 - seg.x0, dz = seg.z1 - seg.z0;
+      const l2 = dx * dx + dz * dz;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((bx - seg.x0) * dx + (bz - seg.z0) * dz) / l2)) : 0;
+      const cx = seg.x0 + t * dx, cz = seg.z0 + t * dz;
+      if (Math.hypot(bx - cx, bz - cz) < hw) return false;
+    }
+    return true;
+  };
+
+  // A. Systematic 2x2 Quadrant Low-Rise Infill Inside EVERY City Street Block (120 m x 120 m grid!)
+  cityDistricts.forEach((dist, dIdx) => {
+    const step = dist.grid; // 120 m
+    const halfSpan = Math.floor((dist.r * 0.94) / step) * step;
+    for (let gx = -halfSpan; gx < halfSpan; gx += step) {
+      for (let gz = -halfSpan; gz < halfSpan; gz += step) {
+        const blkCx = dist.cx + gx + step * 0.5;
+        const blkCz = dist.cz + gz + step * 0.5;
+        const radFrac = Math.hypot(blkCx - dist.cx, blkCz - dist.cz) / dist.r;
+        if (radFrac > 1.02) continue;
+
+        // Place up to 4 low-rise townhouses/shops cleanly inside the 4 quadrants of each street block
+        const quadOffsets = [[-25, -25], [25, -25], [-25, 25], [25, 25]];
+        for (let q = 0; q < quadOffsets.length; q++) {
+          const seed = hash2((blkCx + q * 31) * 0.07, (blkCz - dIdx * 19) * 0.07);
+          if (seed < 0.14) continue; // Keep tiny pocket parks / courtyards naturally interspersed!
+          const jx = (hash2(seed * 17.3, q * 4.1) - 0.5) * 10;
+          const jz = (hash2(q * 6.7, seed * 23.1) - 0.5) * 10;
+          const bx = blkCx + quadOffsets[q][0] + jx;
+          const bz = blkCz + quadOffsets[q][1] + jz;
+
+          if (!isClearOfAirports(bx, bz, 175, true)) continue;
+          const gh = getTerrainHeight(bx, bz);
+          if (gh <= WATER_LEVEL + 4.0 || gh > 145) continue;
+
+          const w = 15 + hash2(bx * 0.11, bz * 0.09) * 16;
+          const d = 14 + hash2(bz * 0.13, bx * 0.07) * 15;
+          if (!isClearOfAllRoads(bx, bz, Math.max(w, d) * 0.52 + 2)) continue;
+
+          const h = 5.2 + hash2(bx * 0.05, bz * 0.17) * 8.2; // Crisp 1-to-3 story low-rise scale!
+          const rotY = Math.floor(hash2(bx * 0.19, bz * 0.23) * 4) * (Math.PI / 2);
+          const idxH = Math.floor(seed * 997);
+          lowInstances.push({
+            x: bx, y: sampleRoadGroundY(bx, bz) - 1.2, z: bz,
+            w, h, d, rotY,
+            pitched: seed > 0.36,
+            wallHex: lowWallTints[idxH % lowWallTints.length],
+            roofHex: lowRoofTints[(idxH + q) % lowRoofTints.length]
+          });
+        }
+      }
+    }
+  });
+
+  // B. Roadside Low-Rise Suburban & Light-Commercial Ribbon Buildings Along Arterial Highways
+  arterialHighways.forEach((hw, hwIdx) => {
+    if (hw.allowOverWater) return;
+    for (let s = 0; s < hw.pts.length - 1; s++) {
+      const [x0, z0] = hw.pts[s];
+      const [x1, z1] = hw.pts[s + 1];
+      const segLen = Math.hypot(x1 - x0, z1 - z0);
+      if (segLen < 120) continue;
+      const dx = (x1 - x0) / segLen, dz = (z1 - z0) / segLen;
+      const nx = -dz, nz = dx;
+      const rotRoad = Math.atan2(dx, dz);
+
+      for (let dist = 70; dist < segLen - 70; dist += 105) {
+        for (const side of [-1, 1]) {
+          for (const rowIdx of [0, 1]) {
+            const rSeed = hash2((hwIdx * 13 + s) * 3.1 + dist * 0.02 + rowIdx * 7.7, side * 19.7 + rowIdx * 11.3);
+            if (rSeed < (rowIdx === 0 ? 0.24 : 0.48)) continue;
+            const off = rowIdx === 0
+              ? (34 + hash2(rSeed * 9.3, dist * 0.05) * 36)
+              : (82 + hash2(dist * 0.04, rSeed * 13.7) * 52);
+            const bx = x0 + dx * dist + nx * side * off;
+            const bz = z0 + dz * dist + nz * side * off;
+            if (!isClearOfAirports(bx, bz, 200, true)) continue;
+            const gh = getTerrainHeight(bx, bz);
+            if (gh <= WATER_LEVEL + 4.5 || gh > 125) continue;
+
+            const isCommercial = rowIdx === 0 && rSeed > 0.72;
+            const w = isCommercial ? (24 + hash2(bx, 1.7) * 20) : (12 + hash2(bx, 3.1) * 11);
+            const d = isCommercial ? (16 + hash2(bz, 2.3) * 14) : (11 + hash2(bz, 4.9) * 9);
+            if (!isClearOfAllRoads(bx, bz, Math.max(w, d) * 0.55 + 4)) continue;
+
+            const h = isCommercial ? (6.5 + hash2(bx, bz) * 4.5) : (4.6 + hash2(bz, bx) * 3.6);
+            const idxH = Math.floor(rSeed * 521);
+            lowInstances.push({
+              x: bx, y: sampleRoadGroundY(bx, bz) - 1.2, z: bz,
+              w, h, d, rotY: rotRoad,
+              pitched: !isCommercial,
+              wallHex: isCommercial ? 0xd8dee6 : lowWallTints[idxH % lowWallTints.length],
+              roofHex: isCommercial ? 0x475569 : lowRoofTints[idxH % lowRoofTints.length]
+            });
+          }
+        }
+      }
+    }
+  });
+
+  // C. Empty-Field Rural Homesteads, Barns & Agricultural Outbuildings + Pasture Fences Across Valley Fields!
+  const fieldFencePos = [];
+  const fieldFenceNorm = [];
+  const fieldFenceIdx = [];
+  const pushFieldFenceSeg = (ax, az, bx, bz) => {
+    const segLen = Math.hypot(bx - ax, bz - az);
+    const steps = Math.max(1, Math.ceil(segLen / 32));
+    const nx = -(bz - az) / segLen;
+    const nz = (bx - ax) / segLen;
+    const fenceH = 2.1;
+    const railW = 0.28;
+    for (let i = 0; i < steps; i++) {
+      const t0 = i / steps, t1 = (i + 1) / steps;
+      const x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0;
+      const x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
+      const y0 = sampleRoadGroundY(x0, z0);
+      const y1 = sampleRoadGroundY(x1, z1);
+      if (Math.min(y0, y1) <= WATER_LEVEL + 2.5) continue;
+      // Top & mid rail double-sided strip ribbon + vertical fence posts every step
+      for (const [hBot, hTop] of [[0.72, 1.15], [1.55, fenceH]]) {
+        const b = fieldFencePos.length / 3;
+        fieldFencePos.push(
+          x0, y0 + hBot, z0,   x1, y1 + hBot, z1,   x1, y1 + hTop, z1,   x0, y0 + hTop, z0,
+          x1, y1 + hBot, z1,   x0, y0 + hBot, z0,   x0, y0 + hTop, z0,   x1, y1 + hTop, z1
+        );
+        fieldFenceNorm.push(
+          nx, 0.15, nz,   nx, 0.15, nz,   nx, 0.15, nz,   nx, 0.15, nz,
+          -nx, 0.15, -nz, -nx, 0.15, -nz, -nx, 0.15, -nz, -nx, 0.15, -nz
+        );
+        fieldFenceIdx.push(b, b + 1, b + 2, b, b + 2, b + 3, b + 4, b + 5, b + 6, b + 4, b + 6, b + 7);
+      }
+      // Vertical timber/steel fence post at (x0, z0)
+      const pb = fieldFencePos.length / 3;
+      const px = railW * 0.5;
+      fieldFencePos.push(
+        x0 - px, y0 - 0.4, z0 - px,  x0 + px, y0 - 0.4, z0 + px,  x0 + px, y0 + fenceH + 0.35, z0 + px,  x0 - px, y0 + fenceH + 0.35, z0 - px,
+        x0 - px, y0 - 0.4, z0 + px,  x0 + px, y0 - 0.4, z0 - px,  x0 + px, y0 + fenceH + 0.35, z0 - px,  x0 - px, y0 + fenceH + 0.35, z0 + px
+      );
+      fieldFenceNorm.push(
+        0.7, 0.1, -0.7,  0.7, 0.1, -0.7,  0.7, 0.1, -0.7,  0.7, 0.1, -0.7,
+        0.7, 0.1, 0.7,   0.7, 0.1, 0.7,   0.7, 0.1, 0.7,   0.7, 0.1, 0.7
+      );
+      fieldFenceIdx.push(pb, pb + 1, pb + 2, pb, pb + 2, pb + 3, pb + 4, pb + 5, pb + 6, pb + 4, pb + 6, pb + 7);
+    }
+  };
+
+  let fieldParcels = 0;
+  for (let pAtt = 0; pAtt < 1250 && fieldParcels < 210; pAtt++) {
+    const cx = (hash2(pAtt * 5.71, 11.3) - 0.5) * (WORLD_HALF_SIZE * 1.48);
+    const cz = (hash2(19.1, pAtt * 3.93) - 0.5) * (WORLD_HALF_SIZE * 1.48);
+    const gh = getTerrainHeight(cx, cz);
+    if (gh <= WATER_LEVEL + 5.0 || gh > 102) continue;
+    if (!isClearOfAirports(cx, cz, 240, true)) continue;
+
+    // Skip dense city cores (already covered by Layer A!)
+    let inCityCore = false;
+    for (const cd of cityDistricts) {
+      if (Math.hypot(cx - cd.cx, cz - cd.cz) < cd.r * 0.92) { inCityCore = true; break; }
+    }
+    if (inCityCore) continue;
+
+    const plotW = 140 + hash2(pAtt * 2.1, 7.7) * 140;
+    const plotD = 120 + hash2(4.3, pAtt * 6.9) * 130;
+    const pAng = Math.floor(hash2(pAtt * 8.3, 2.7) * 4) * (Math.PI / 4);
+    const cos = Math.cos(pAng), sin = Math.sin(pAng);
+    const corners = [
+      [-plotW * 0.5, -plotD * 0.5],
+      [ plotW * 0.5, -plotD * 0.5],
+      [ plotW * 0.5,  plotD * 0.5],
+      [-plotW * 0.5,  plotD * 0.5]
+    ].map(([lx, lz]) => [cx + lx * cos - lz * sin, cz + lx * sin + lz * cos]);
+
+    let plotValid = true;
+    for (const [px, pz] of corners) {
+      if (!isClearOfAirports(px, pz, 165, true) || !isClearOfAllRoads(px, pz, 14) || getTerrainHeight(px, pz) <= WATER_LEVEL + 3.5) {
+        plotValid = false;
+        break;
+      }
+    }
+    if (!plotValid) continue;
+
+    // Fence the rectangular pasture / agricultural field plot cleanly on all 4 sides!
+    for (let e = 0; e < 4; e++) {
+      const [ax, az] = corners[e];
+      const [bx, bz] = corners[(e + 1) % 4];
+      pushFieldFenceSeg(ax, az, bx, bz);
+    }
+
+    // Add a realistic 2-to-4 building farmstead / low-rise rural hamlet inside each fenced field!
+    const numCluster = 2 + Math.floor(hash2(pAtt * 1.9, 9.4) * 3);
+    for (let k = 0; k < numCluster; k++) {
+      const lx = (hash2(pAtt * 4.7, k * 3.1) - 0.5) * (plotW * 0.55);
+      const lz = (hash2(k * 7.3, pAtt * 2.9) - 0.5) * (plotD * 0.55);
+      const bx = cx + lx * cos - lz * sin;
+      const bz = cz + lx * sin + lz * cos;
+      if (!isClearOfAllRoads(bx, bz, 18) || !isClearOfAirports(bx, bz, 190, true)) continue;
+      const isBarn = k === 0;
+      const w = isBarn ? (16 + hash2(bx, 6.1) * 12) : (10 + hash2(bx, 1.3) * 8);
+      const d = isBarn ? (11 + hash2(bz, 4.7) * 8) : (9 + hash2(bz, 2.9) * 7);
+      const h = isBarn ? (5.8 + hash2(bx, bz) * 2.4) : (4.4 + hash2(bz, bx) * 2.6);
+      lowInstances.push({
+        x: bx, y: sampleRoadGroundY(bx, bz) - 1.0, z: bz,
+        w, h, d, rotY: pAng,
+        pitched: true,
+        wallHex: isBarn ? (pAtt % 2 === 0 ? 0x8b3a34 : 0xd8cfc4) : lowWallTints[(pAtt + k) % lowWallTints.length],
+        roofHex: isBarn ? 0x3b444f : lowRoofTints[(pAtt + k) % lowRoofTints.length]
+      });
+    }
+    fieldParcels++;
+  }
+
+  // Commit ALL low-rise buildings + pitched hipped roofs in ONLY 2 GPU draw calls!
+  if (lowInstances.length > 0) {
+    const lowWallsMesh = new THREE.InstancedMesh(boxUnit, lowRiseMat, lowInstances.length);
+    const pitchedCount = lowInstances.reduce((acc, b) => acc + (b.pitched ? 1 : 0), 0);
+    const roofGeo = createPitchedRoofGeo();
+    const lowRoofsMesh = new THREE.InstancedMesh(roofGeo, roofMat, Math.max(1, pitchedCount));
+    let rIdx = 0;
+
+    for (let i = 0; i < lowInstances.length; i++) {
+      const b = lowInstances[i];
+      dummy.position.set(b.x, b.y, b.z);
+      dummy.scale.set(b.w, b.h, b.d);
+      dummy.rotation.set(0, b.rotY, 0);
+      dummy.updateMatrix();
+      lowWallsMesh.setMatrixAt(i, dummy.matrix);
+      col.setHex(b.wallHex);
+      lowWallsMesh.setColorAt(i, col);
+
+      if (b.pitched) {
+        const roofH = Math.min(4.8, Math.min(b.w, b.d) * 0.26);
+        dummy.position.set(b.x, b.y + b.h - 0.1, b.z);
+        dummy.scale.set(b.w * 1.04, roofH, b.d * 1.04);
+        dummy.rotation.set(0, b.rotY, 0);
+        dummy.updateMatrix();
+        lowRoofsMesh.setMatrixAt(rIdx, dummy.matrix);
+        col.setHex(b.roofHex);
+        lowRoofsMesh.setColorAt(rIdx, col);
+        rIdx++;
+      }
+    }
+    lowWallsMesh.count = lowInstances.length;
+    lowRoofsMesh.count = rIdx;
+    lowWallsMesh.instanceMatrix.needsUpdate = true;
+    lowRoofsMesh.instanceMatrix.needsUpdate = true;
+    if (lowWallsMesh.instanceColor) lowWallsMesh.instanceColor.needsUpdate = true;
+    if (lowRoofsMesh.instanceColor) lowRoofsMesh.instanceColor.needsUpdate = true;
+    lowWallsMesh.matrixAutoUpdate = lowRoofsMesh.matrixAutoUpdate = false;
+    lowWallsMesh.updateMatrix();
+    lowRoofsMesh.updateMatrix();
+    worldRoot.add(lowWallsMesh, lowRoofsMesh);
+  }
+
+  // Commit ALL agricultural field pasture fences in 1 single merged BufferGeometry draw call!
+  if (fieldFencePos.length > 0) {
+    const ffGeo = new THREE.BufferGeometry();
+    ffGeo.setAttribute('position', new THREE.Float32BufferAttribute(fieldFencePos, 3));
+    ffGeo.setAttribute('normal', new THREE.Float32BufferAttribute(fieldFenceNorm, 3));
+    ffGeo.setIndex(fieldFenceIdx);
+    const ffMat = new THREE.MeshStandardMaterial({
+      color: 0xa89278,
+      roughness: 0.90,
+      metalness: 0.05,
+      side: THREE.DoubleSide
+    });
+    const fieldFenceMesh = new THREE.Mesh(ffGeo, ffMat);
+    fieldFenceMesh.matrixAutoUpdate = false;
+    fieldFenceMesh.updateMatrix();
+    worldRoot.add(fieldFenceMesh);
+  }
+
   // Botanical Multi-Tier Boreal Conifers & Broadleaf Maple Forests (ultra-light GPU geometry & zero shadow taps!)
   const numConifers = 1300;
   const numBroadleaf = 580;
@@ -1263,6 +1635,7 @@ export function buildTerrainWorld(worldRoot) {
     terrainUniforms,
     bldgMat: skyMat,
     masonryMat: masMat,
+    lowRiseMat,
     buildingColliders
   };
 }
