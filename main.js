@@ -224,7 +224,7 @@ function mountAircraft(id, preserveFlight = false) {
     c.classList.toggle('active', c.dataset.aircraft === id);
   });
   const acBtnVal = document.querySelector('#btn-aircraft-cycle .cmd-val');
-  if (acBtnVal) acBtnVal.textContent = id === 'a220' ? 'A220' : 'B-2';
+  if (acBtnVal) acBtnVal.textContent = id === 'a220' ? 'Airbus A220' : 'B2 Spirit';
 }
 
 function applySpawnPosition(mode = selectedSpawnMode) {
@@ -1396,7 +1396,7 @@ async function bootSimulatorSmooth() {
   skySystem.bindWorld(terrainWorld, airportsSystem);
 
   // Stage 5: Airbus A220-300 CAD Loft + Aero Vapor
-  setSplashProgress(92, 'ASSEMBLING AIRBUS A220-300 & 6-DOF FDM...');
+  setSplashProgress(92, 'ASSEMBLING AIRBUS A220 & 6-DOF FDM...');
   await yieldFrame(32);
   aeroVapor = new AeroVaporSystem(scene);
   mountAircraft('a220', false);

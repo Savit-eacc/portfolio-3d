@@ -210,11 +210,14 @@ button:focus-visible {
 .hangar-card {
   min-width: 0;
   overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: rgba(255, 255, 255, 0.045);
   border: 1px solid var(--hairline);
   border-radius: 12px;
   padding: 15px 18px;
-  text-align: left;
+  text-align: center;
   color: var(--text-primary);
   cursor: pointer;
   transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;

@@ -11,8 +11,8 @@
 export const AIRCRAFT_SPECS = {
   a220: {
     id: 'a220',
-    name: 'Airbus A220-300',
-    shortName: 'A220-300',
+    name: 'Airbus A220',
+    shortName: 'Airbus A220',
     icaoType: 'BCS3',
     category: 'Commercial Narrowbody',
     registration: 'C-SAVT',
@@ -278,8 +278,8 @@ export const AIRCRAFT_SPECS = {
   // =========================================================================
   b2: {
     id: 'b2',
-    name: 'B-2 Spirit',
-    shortName: 'B-2 Spirit',
+    name: 'B2 Spirit',
+    shortName: 'B2 Spirit',
     icaoType: 'B2',
     category: 'Stealth Flying Wing',
     registration: '82-1066',
