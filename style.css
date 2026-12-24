@@ -33,6 +33,7 @@
 html, body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: var(--bg-obsidian);
   color: var(--text-primary);
@@ -56,9 +57,14 @@ button:focus-visible {
 }
 
 #game-container {
-  position: relative;
-  width: 100vw;
-  height: 100vh;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  height: var(--app-h, 100dvh);
   overflow: hidden;
 }
 
@@ -2968,9 +2974,9 @@ kbd {
    ========================================================= */
 #mobile-controls {
   position: absolute;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  left: max(10px, env(safe-area-inset-left));
-  right: max(10px, env(safe-area-inset-right));
+  bottom: max(12px, calc(env(safe-area-inset-bottom) + 6px));
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
@@ -3245,7 +3251,7 @@ kbd {
 @media (max-width: 1520px) {
   #cockpit-panel {
     gap: 8px;
-    padding: 10px 11px;
+    padding: 10px 11px max(10px, env(safe-area-inset-bottom));
   }
   .mini-radar-box {
     width: 132px;
@@ -3483,61 +3489,74 @@ kbd {
   }
 }
 
-@media (max-width: 860px) {
-  /* Dedicated Phone Flight Experience: replace wide desktop panel with tactile Mobile Glass Flight Deck */
+@media (max-width: 860px), (max-height: 520px) {
+  /* Dedicated Phone Flight Experience (portrait & landscape): replace wide desktop panel with tactile Mobile Glass Flight Deck */
   #cockpit-panel {
     display: none !important;
   }
   #intro-screen {
-    padding: max(14px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom));
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(16px, calc(env(safe-area-inset-bottom) + 10px)) max(12px, env(safe-area-inset-left));
+    gap: 8px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
   .intro-masthead h1 {
-    font-size: 1.95rem;
+    font-size: clamp(1.5rem, 6vw, 1.95rem);
   }
   .intro-masthead p {
-    font-size: 0.82rem;
+    font-size: 0.78rem;
+    margin-top: 5px;
+  }
+  .mobile-banner {
+    font-size: 0.72rem;
+    padding: 6px 11px;
+    line-height: 1.3;
   }
   .hangar-dock {
-    padding: 12px 13px;
-    gap: 10px;
+    padding: 10px 12px;
+    gap: 8px;
     border-radius: 14px;
+    flex-shrink: 0;
+  }
+  .dock-section {
+    gap: 6px;
   }
   .dock-label {
-    font-size: 0.62rem;
+    font-size: 0.60rem;
   }
   .hangar-card {
-    padding: 10px 12px;
+    padding: 8px 10px;
   }
   .hc-name {
-    font-size: 0.96rem;
+    font-size: 0.92rem;
   }
   .hc-meta {
-    font-size: 0.72rem;
+    font-size: 0.70rem;
   }
   .atmo-pill, .spawn-pill {
-    padding: 9px 4px;
-    font-size: 0.74rem;
+    padding: 7px 4px;
+    font-size: 0.72rem;
   }
   .btn-solid-light, .btn-ghost-glass {
-    padding: 11px 12px;
-    font-size: 0.84rem;
+    padding: 10px 10px;
+    font-size: 0.80rem;
   }
   #top-bar {
     top: max(8px, env(safe-area-inset-top));
-    left: 8px;
-    right: 8px;
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
     flex-direction: column;
     align-items: stretch;
-    gap: 6px;
+    gap: 5px;
   }
   #atc-box {
     max-width: none;
-    height: 30px;
-    font-size: 0.62rem;
+    height: 28px;
+    font-size: 0.60rem;
     padding: 0 9px;
   }
   .command-strip {
-    height: 32px;
+    height: 30px;
     overflow-x: auto;
     justify-content: flex-start;
     max-width: 100%;
@@ -3554,24 +3573,24 @@ kbd {
   }
   .cmd-btn {
     padding: 0 7px;
-    font-size: 0.63rem;
+    font-size: 0.62rem;
     flex-shrink: 0;
   }
   #taxi-guidance-bar {
-    top: 78px;
-    font-size: 0.63rem;
+    top: max(74px, calc(env(safe-area-inset-top) + 66px));
+    font-size: 0.62rem;
     padding: 5px 10px;
     max-width: 94vw;
   }
   #toast-banner {
-    top: 112px;
-    font-size: 0.64rem;
+    top: max(106px, calc(env(safe-area-inset-top) + 98px));
+    font-size: 0.63rem;
     max-width: 92vw;
     text-align: center;
   }
   #corner-nav {
-    top: 78px;
-    right: 8px;
+    top: max(74px, calc(env(safe-area-inset-top) + 66px));
+    right: max(8px, env(safe-area-inset-right));
     width: 196px;
     z-index: 62;
   }
@@ -3579,46 +3598,121 @@ kbd {
     display: none !important;
   }
   .m-stick-pad {
-    width: 112px;
-    height: 112px;
+    width: 108px;
+    height: 108px;
   }
   .m-rudder-row {
-    width: 112px;
+    width: 108px;
   }
   .m-thr-rail {
-    width: 50px;
-    height: 146px;
+    width: 48px;
+    height: 142px;
   }
 }
 
 @media (max-width: 480px) {
   #mobile-controls {
+    bottom: max(10px, calc(env(safe-area-inset-bottom) + 6px));
+    left: max(6px, env(safe-area-inset-left));
+    right: max(6px, env(safe-area-inset-right));
     gap: 5px;
   }
+  .m-left-cluster,
+  .m-right-cluster {
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .m-pill-btn {
+    padding: 4px 8px;
+    font-size: 0.56rem;
+  }
   .m-stick-pad {
-    width: 102px;
-    height: 102px;
+    width: 94px;
+    height: 94px;
   }
   .m-rudder-row {
-    width: 102px;
+    width: 94px;
+    gap: 4px;
+  }
+  .m-rud-btn {
+    height: 26px;
+    font-size: 0.54rem;
   }
   .m-stick-knob {
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 34px;
+  }
+  .m-thr-header {
+    font-size: 0.52rem;
+  }
+  .m-thr-rail {
+    width: 42px;
+    height: 126px;
+  }
+  .m-center-deck {
+    padding: 5px 5px;
+    gap: 5px;
+  }
+  .m-tele-strip {
+    font-size: 0.52rem;
+    padding-bottom: 4px;
+  }
+  .m-action-grid {
+    gap: 3px;
+  }
+  .m-act-btn {
+    font-size: 0.51rem;
+    padding: 6px 2px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-height: 520px) {
+  /* Phone Landscape Compact Fit: keeps 100% of bottom flight deck & launch dock completely visible! */
+  #mobile-controls {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    gap: 10px;
+  }
+  .m-stick-pad {
+    width: 88px;
+    height: 88px;
+  }
+  .m-rudder-row {
+    width: 88px;
+  }
+  .m-rud-btn {
+    height: 24px;
+    font-size: 0.54rem;
+  }
+  .m-stick-knob {
+    width: 32px;
+    height: 32px;
   }
   .m-thr-rail {
     width: 44px;
-    height: 136px;
+    height: 112px;
   }
-  .m-center-deck {
-    padding: 6px 5px;
+  .hangar-dock {
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    gap: 8px;
   }
-  .m-tele-strip {
-    font-size: 0.54rem;
+  .dock-divider {
+    display: none;
   }
-  .m-act-btn {
-    font-size: 0.53rem;
-    padding: 6px 2px;
+  .dock-aircraft, .dock-spawn, .dock-atmo {
+    flex: 1 1 28%;
+  }
+  .dock-cta {
+    flex: 1 1 100%;
+    flex-direction: row;
+  }
+  .intro-masthead h1 {
+    font-size: 1.45rem;
+  }
+  .intro-masthead p {
+    display: none;
   }
 }
 

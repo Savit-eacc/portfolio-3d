@@ -49,6 +49,7 @@ splashEl?.addEventListener('click', () => {
 });
 
 const els = {
+  gameContainer: document.getElementById('game-container'),
   staticPortfolio: document.getElementById('static-portfolio'),
   staticContent: document.getElementById('static-content'),
   introScreen: document.getElementById('intro-screen'),
@@ -115,7 +116,7 @@ let selectedSpawnMode = 'runway'; // 'runway' | 'gate'
 let activeWeatherId = 'scattered';
 const isMobileGpu = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
 function isPhoneLayout() {
-  return window.innerWidth <= 860 || (isMobileGpu && window.innerWidth < 960);
+  return window.innerWidth <= 860 || window.innerHeight <= 520 || (isMobileGpu && window.innerWidth < 960);
 }
 
 const fdm = new FlightDynamicsModel(activeAircraftId, getTerrainHeight);
@@ -1087,13 +1088,26 @@ function checkMobileLayout() {
     els.mobileControls.classList.toggle('hidden', !phone || minimalHudMode);
   }
 }
+function syncAppViewportHeight() {
+  const vh = Math.round(window.visualViewport?.height || window.innerHeight);
+  if (vh > 100) document.documentElement.style.setProperty('--app-h', `${vh}px`);
+}
+syncAppViewportHeight();
 checkMobileLayout();
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+function handleViewportResize() {
+  syncAppViewportHeight();
+  const w = els.gameContainer?.clientWidth || window.innerWidth;
+  const h = els.gameContainer?.clientHeight || Math.round(window.visualViewport?.height || window.innerHeight);
+  camera.aspect = w / Math.max(1, h);
   camera.updateProjectionMatrix();
-  if (renderer) renderer.setSize(window.innerWidth, window.innerHeight);
+  if (renderer) renderer.setSize(w, h);
   checkMobileLayout();
-});
+}
+window.addEventListener('resize', handleViewportResize);
+window.addEventListener('orientationchange', () => setTimeout(handleViewportResize, 120));
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', handleViewportResize);
+}
 
 // =========================================================================
 // 4. DECOUPLED 120 HZ RK4 PHYSICS + INTERPOLATED ZERO-JERK 60 FPS RENDER LOOP
@@ -1471,7 +1485,11 @@ async function bootSimulatorSmooth() {
   });
   const dprCap = isMobileGpu ? 0.85 : 1.0;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  const initW = els.gameContainer?.clientWidth || window.innerWidth;
+  const initH = els.gameContainer?.clientHeight || window.innerHeight;
+  camera.aspect = initW / Math.max(1, initH);
+  camera.updateProjectionMatrix();
+  renderer.setSize(initW, initH);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
