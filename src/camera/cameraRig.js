@@ -109,6 +109,24 @@ export class CameraRig {
     this.orbitPitch = 0.22;
   }
 
+  /**
+   * Keep local-space camera anchors atomically synchronized when FloatingOrigin rebases (ZERO 4x teleport jolt!)
+   */
+  onOriginRebase(shiftX, shiftY, shiftZ) {
+    this.dronePos.x -= shiftX;
+    this.dronePos.y -= shiftY;
+    this.dronePos.z -= shiftZ;
+    this._smoothLook.x -= shiftX;
+    this._smoothLook.y -= shiftY;
+    this._smoothLook.z -= shiftZ;
+    this._smoothPos.x -= shiftX;
+    this._smoothPos.y -= shiftY;
+    this._smoothPos.z -= shiftZ;
+    this.camera.position.x -= shiftX;
+    this.camera.position.y -= shiftY;
+    this.camera.position.z -= shiftZ;
+  }
+
   _bindMouse() {
     if (!this.domElement || typeof window === 'undefined') return;
     this.domElement.addEventListener('mousedown', (e) => {
@@ -151,7 +169,7 @@ export class CameraRig {
   /**
    * Update camera transform in render-local (FloatingOrigin) coordinates!
    */
-  update(dt, time, aircraftMesh, fdm, floatingOrigin, isIntro = false, autopilotEnabled = false) {
+  update(dt, time, aircraftMesh, fdm, floatingOrigin, isIntro = false, autopilotEnabled = false, simSpeedMult = 1) {
     const spec = fdm.spec;
     const acPos = aircraftMesh.position;
     const acQuat = aircraftMesh.quaternion;
@@ -184,7 +202,9 @@ export class CameraRig {
       const groundRumble = fdm.onGround ? Math.min(1, fdm.speedMps / 50) * (fdm.onRunway ? 0.014 : 0.048) : 0;
       const turbAmp = !fdm.onGround ? fdm.atmosphere.turbulenceIntensity * 0.022 : 0;
       const stallBuffet = fdm.isStalling ? 0.035 : 0;
-      const shakeAmp = groundRumble + turbAmp + stallBuffet + this._touchShake * 0.08;
+      // Attenuate micro-shake smoothly during 2x/4x time compression so cockpit stays rock-steady
+      const timeScaleDamp = simSpeedMult > 1 ? 1 / simSpeedMult : 1;
+      const shakeAmp = (groundRumble + turbAmp + stallBuffet + this._touchShake * 0.08) * timeScaleDamp;
 
       const sx = Math.sin(time * 38.0) * shakeAmp;
       const sy = Math.cos(time * 47.0) * shakeAmp + this._gSagY;
@@ -310,13 +330,15 @@ export class CameraRig {
       this._smoothLook.copy(acPos);
       this._initialized = true;
     } else {
-      // Shortest-angle angular smoothing around constant pursuit radius (ZERO chord-cutting zoom wobble!)
-      const yawRate = autopilotEnabled ? 5.2 : 7.5;
+      // Shortest-angle angular smoothing around constant pursuit radius (scales cleanly at 2x/4x!)
+      const rateScale = Math.min(3.5, 0.55 + 0.45 * Math.max(1, simSpeedMult));
+      const yawRate = (autopilotEnabled ? 5.2 : 7.5) * rateScale;
       const dYaw = Math.atan2(Math.sin(targetYaw - this._smoothChaseYaw), Math.cos(targetYaw - this._smoothChaseYaw));
       this._smoothChaseYaw += dYaw * (1 - Math.exp(-yawRate * dt));
       this._smoothOrbitPitch += (targetPitch - this._smoothOrbitPitch) * (1 - Math.exp(-7.0 * dt));
       this._smoothChaseDist += (baseDist - this._smoothChaseDist) * (1 - Math.exp(-8.5 * dt));
-      this._smoothLook.lerp(acPos, 1 - Math.exp(-22.0 * dt));
+      // Lock chase pivot EXACTLY to interpolated aircraft position (ZERO translational VSync shake at 1x/2x/4x!)
+      this._smoothLook.copy(acPos);
     }
 
     const cosP = Math.cos(this._smoothOrbitPitch);

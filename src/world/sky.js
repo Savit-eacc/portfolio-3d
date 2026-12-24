@@ -15,7 +15,7 @@ export class SkyAtmosphereSystem {
     this.latitudeDeg = 45.5;
     this.dayOfYear = 172; // Mid-June clear long northern sunset
     this.timeOfDayHours = 19.85; // Default Cinematic Golden Sunset (sun +4.4° right over alpine horizon!)
-    this.visibilityM = 26000;
+    this.visibilityM = 30000;
     this.stormDarkness = 0.0;
     this.lightningFlash = 0.0;
 
@@ -202,7 +202,7 @@ export class SkyAtmosphereSystem {
   }
 
   setWeatherAtmosphere({ visibilityM, stormDarkness }) {
-    if (visibilityM !== undefined) this.visibilityM = THREE.MathUtils.clamp(visibilityM, 1200, 40000);
+    if (visibilityM !== undefined) this.visibilityM = THREE.MathUtils.clamp(visibilityM, 1200, 45000);
     if (stormDarkness !== undefined) this.stormDarkness = THREE.MathUtils.clamp(stormDarkness, 0, 1);
     this.setTimeOfDay(this.timeOfDayHours, false);
   }

@@ -1,6 +1,6 @@
 // Shared World, Airports, Weather & Surface Constants (SI Metric: 1 unit = 1 meter)
 
-export const WORLD_HALF_SIZE = 7000;
+export const WORLD_HALF_SIZE = 11200;
 export const WATER_LEVEL = 6.0;
 export const RUNWAY_LENGTH = 1800;
 export const RUNWAY_WIDTH = 52;
@@ -19,7 +19,7 @@ export const WEATHER_PRESETS = {
     label: 'CAVOK Clear',
     cloudCoverage: 0.14,
     cloudBaseM: 1850,
-    visibilityM: 28000,
+    visibilityM: 34000,
     windSpeedKts: 5,
     windDirDeg: 320,
     turbulence: 0.05,
@@ -32,7 +32,7 @@ export const WEATHER_PRESETS = {
     label: 'Scattered Cumulus',
     cloudCoverage: 0.44,
     cloudBaseM: 1150,
-    visibilityM: 22000,
+    visibilityM: 28000,
     windSpeedKts: 11,
     windDirDeg: 290,
     turbulence: 0.18,
@@ -76,7 +76,7 @@ export const AIRPORTS_DATA = [
     shortLabel: 'HOME BASE',
     subtitle: 'International Flight Test Center',
     x: 0,
-    z: 1800,
+    z: 2880,
     elevation: 20,
     angle: 0, // Heading 360° (North)
     rwyNumA: '36',
@@ -93,8 +93,8 @@ export const AIRPORTS_DATA = [
     title: 'ABOUT ME',
     shortLabel: 'ABOUT',
     subtitle: 'Lakefront Aerospace HQ',
-    x: 200,
-    z: -3600,
+    x: 320,
+    z: -5760,
     elevation: 22,
     angle: 0,
     rwyNumA: '36',
@@ -110,8 +110,8 @@ export const AIRPORTS_DATA = [
     title: 'EDUCATION',
     shortLabel: 'EDUCATION',
     subtitle: 'Concordia Alpine Ridge Airfield',
-    x: -3600,
-    z: -2900,
+    x: -5760,
+    z: -4640,
     elevation: 78,
     angle: Math.PI / 4, // Heading 315° -> RWY 32 / 14
     rwyNumA: '32',
@@ -127,8 +127,8 @@ export const AIRPORTS_DATA = [
     title: 'EXPERIENCE',
     shortLabel: 'EXPERIENCE',
     subtitle: 'Airbus Assembly & RM&S Complex',
-    x: -3800,
-    z: 1500,
+    x: -6080,
+    z: 2400,
     elevation: 30,
     angle: Math.PI / 2, // Heading 270° -> RWY 27 / 09
     rwyNumA: '27',
@@ -144,8 +144,8 @@ export const AIRPORTS_DATA = [
     title: 'PROJECTS',
     shortLabel: 'PROJECTS',
     subtitle: 'CFD, Propulsion & Wildfire UAS Lab',
-    x: 3700,
-    z: -2600,
+    x: 5920,
+    z: -4160,
     elevation: 54,
     angle: -Math.PI / 4, // Heading 045° -> RWY 05 / 23
     rwyNumA: '05',
@@ -161,8 +161,8 @@ export const AIRPORTS_DATA = [
     title: 'SKILLS',
     shortLabel: 'SKILLS',
     subtitle: 'Avionics & Systems Innovation Center',
-    x: 3800,
-    z: 1700,
+    x: 6080,
+    z: 2720,
     elevation: 26,
     angle: -Math.PI / 2, // Heading 090° -> RWY 09 / 27
     rwyNumA: '09',

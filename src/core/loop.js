@@ -8,7 +8,7 @@ export class FixedStepLoop {
     this.fixedDt = 1 / fixedHz;
     this.accumulator = 0;
     this.maxFrameDt = 0.05; // Clamp tab-switch pauses
-    this.maxSubstepsPerFrame = 24;
+    this.maxSubstepsPerFrame = 36; // Never drop remainder alpha at 4x time-compression even on 25-50ms frames!
   }
 
   reset() {

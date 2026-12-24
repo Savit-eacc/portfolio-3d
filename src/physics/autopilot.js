@@ -111,8 +111,8 @@ export class AutopilotSystem {
     const rz = -Math.sin(angle);
     const tdzAlong = -RUNWAY_HALF_LEN + 280;
 
-    const fafDist = 3300;
-    const ifDist = 4750;
+    const fafDist = 3500;
+    const ifDist = 6100;
     const fafX = ap.x + (tdzAlong - fafDist) * vx;
     const fafZ = ap.z + (tdzAlong - fafDist) * vz;
     const ifX = ap.x + (tdzAlong - ifDist) * vx;
@@ -131,28 +131,31 @@ export class AutopilotSystem {
     const bearToIf = (THREE.MathUtils.radToDeg(Math.atan2(ifX - acX, -(ifZ - acZ))) + 360) % 360;
     const fafAngleOff = Math.abs(wrapDeg180(bearToFaf - rwyCourseDeg));
     const ifAngleOff = Math.abs(wrapDeg180(bearToIf - rwyCourseDeg));
+    const distToFaf = Math.hypot(fafX - acX, fafZ - acZ);
     const distToIf = Math.hypot(ifX - acX, ifZ - acZ);
+    const hdgTurnToFaf = Math.abs(wrapDeg180(bearToFaf - fdm.headingDeg));
+    const hdgTurnToIf = Math.abs(wrapDeg180(bearToIf - fdm.headingDeg));
 
-    // Case 1: Already lined up in front of FAF on a clean straight-in sector -> go straight to FAF!
-    if (distToTdz > 2900 && Math.abs(cross) < 1250 && fafAngleOff < 44) {
-      this._navQueue.push({ name: 'FAF', x: fafX, z: fafZ, radius: 680 });
+    // Case 1: Already lined up in front of FAF with comfortable turn-radius clearance -> straight-in to FAF!
+    if (distToTdz > 3100 && distToFaf > 2800 && Math.abs(cross) < 1200 && fafAngleOff < 34 && hdgTurnToFaf < 52) {
+      this._navQueue.push({ name: 'FAF', x: fafX, z: fafZ, radius: 900 });
       return;
     }
 
-    // Case 2: Clean forward/base sector to Intermediate Fix (IF) -> IF -> FAF!
-    if (distToIf > 1550 && ifAngleOff < 88) {
-      this._navQueue.push({ name: 'IF', x: ifX, z: ifZ, radius: 950 });
-      this._navQueue.push({ name: 'FAF', x: fafX, z: fafZ, radius: 680 });
+    // Case 2: Clean forward/base sector to Intermediate Fix (IF) outside minimum turn radius -> IF -> FAF!
+    if (distToIf > 2800 && ifAngleOff < 84 && hdgTurnToIf < 85) {
+      this._navQueue.push({ name: 'IF', x: ifX, z: ifZ, radius: 1150 });
+      this._navQueue.push({ name: 'FAF', x: fafX, z: fafZ, radius: 900 });
       return;
     }
 
-    // Case 3: Short-hop / behind-IF / reciprocal arrival -> construct valley-safe IAF -> IF -> FAF base leg!
-    // Pick lateral side that stays in open flat valley (check radial distance & terrain height of both candidates!)
+    // Case 3: Short-hop / behind-IF / reciprocal arrival -> construct wide valley-safe IAF -> IF -> FAF base leg!
+    // Wide 2.4 km lateral offset + 1.2 km behind IF guarantees > 2x jet turn radius into IF -> FAF (zero orbiting!)
     const mkIaf = (s) => {
-      let ix = ifX + rx * s * 1600 - vx * 600;
-      let iz = ifZ + rz * s * 1600 - vz * 600;
+      let ix = ifX + rx * s * 2400 - vx * 1200;
+      let iz = ifZ + rz * s * 2400 - vz * 1200;
       const r = Math.hypot(ix, iz);
-      if (r > 3950) { ix *= 3950 / r; iz *= 3950 / r; }
+      if (r > 7600) { ix *= 7600 / r; iz *= 7600 / r; }
       return { x: ix, z: iz };
     };
     const candP = mkIaf(1);
@@ -166,9 +169,9 @@ export class AutopilotSystem {
     };
     const chosenIaf = scoreCand(candP) <= scoreCand(candM) ? candP : candM;
 
-    this._navQueue.push({ name: 'IAF', x: chosenIaf.x, z: chosenIaf.z, radius: 750 });
-    this._navQueue.push({ name: 'IF', x: ifX, z: ifZ, radius: 950 });
-    this._navQueue.push({ name: 'FAF', x: fafX, z: fafZ, radius: 680 });
+    this._navQueue.push({ name: 'IAF', x: chosenIaf.x, z: chosenIaf.z, radius: 1150 });
+    this._navQueue.push({ name: 'IF', x: ifX, z: ifZ, radius: 1150 });
+    this._navQueue.push({ name: 'FAF', x: fafX, z: fafZ, radius: 900 });
   }
 
   /**
@@ -665,7 +668,8 @@ export class AutopilotSystem {
 
     } else if (this.phase === 'CLIMB') {
       throttleCmd = 0.94;
-      fdm.gearDown = false;
+      // Positive Rate — Gear Up! (Never retract landing gear during a low Go-Around until positive climb > 22 m AGL!)
+      if (fdm.aglM > 22 && fdm.velocity.y > 1.5) fdm.gearDown = false;
       if (fdm.iasKts > spec.vSpeeds.v2 + 12) fdm.setFlaps(0);
       targetPitchDeg = fdm.iasKts < spec.vSpeeds.v2 ? 7.5 : 11.5;
       targetBankDeg = 0;
@@ -722,7 +726,7 @@ export class AutopilotSystem {
         this._buildNavPlan(ap, fdm);
       }
 
-      const fafDist = 3300;
+      const fafDist = 3500;
       const rwyCourseDeg = (THREE.MathUtils.radToDeg(Math.atan2(ils.vx, -ils.vz)) + 360) % 360;
       const hdgToRunway = wrapDeg180(rwyCourseDeg - fdm.headingDeg);
 
@@ -745,25 +749,25 @@ export class AutopilotSystem {
       // Capture ILS ONLY when well-aligned inside the forward localizer cone on the chosen runway end!
       const inApproachCone =
         ils.distToTdz > 1500 &&
-        ils.distToTdz < 4800 &&
-        Math.abs(ils.cross) < 620 &&
-        Math.abs(hdgToRunway) < 48;
+        ils.distToTdz < 5100 &&
+        Math.abs(ils.cross) < 650 &&
+        Math.abs(hdgToRunway) < 46;
 
-      if (inApproachCone || (activeWp.name === 'FAF' && distToWp < 720 && Math.abs(hdgToRunway) < 62)) {
+      if (inApproachCone || (activeWp.name === 'FAF' && distToWp < 920 && Math.abs(hdgToRunway) < 58)) {
         this.phase = 'ILS_APPROACH';
         this._navQueue = [];
       }
 
-      // If we flew past FAF still misaligned (e.g. manual disturbance), rebuild a fresh clean base leg once!
-      if (activeWp.name === 'FAF' && distToWp < 820 && Math.abs(hdgToRunway) >= 62) {
+      // Guard against pure-pursuit orbiting around a close waypoint (if waypoint is inside our turn circle abeam/behind us, rebuild clean entry!)
+      const bearingToWp = (THREE.MathUtils.radToDeg(Math.atan2(dxWp, -dzWp)) + 360) % 360;
+      const errToWp = Math.abs(wrapDeg180(bearingToWp - fdm.headingDeg));
+      if (activeWp.name === 'FAF' && distToWp < 1250 && (Math.abs(hdgToRunway) >= 58 || errToWp > 88)) {
         this._buildNavPlan(ap, fdm);
       }
 
-      // Smooth bank-to-waypoint guidance (38° terminal maneuvering bank at 162 KIAS gives tight ~880 m radius!)
-      const bearingToWp = (THREE.MathUtils.radToDeg(Math.atan2(dxWp, -dzWp)) + 360) % 360;
-      const errToWp = Math.abs(wrapDeg180(bearingToWp - fdm.headingDeg));
-      const inTerminal = this._navQueue.length <= 2 && distToWp < 3200;
-      targetBankDeg = steerToWorldVector(dxWp, dzWp, inTerminal || errToWp > 42 ? 38 : 30);
+      // Comfortable airliner turn bank (28° en-route, 35° terminal base turn at 160 KIAS -> crisp ~1,000 m turn radius!)
+      const inTerminal = this._navQueue.length <= 2 && distToWp < 3800;
+      targetBankDeg = steerToWorldVector(dxWp, dzWp, inTerminal || errToWp > 45 ? 35 : 28);
 
       // Terrain-safe cruise altitude stepping smoothly down to 3.0° glideslope intercept altitude at IF/FAF!
       const fafAltM = ap.elevation + fafDist * 0.05241 + 18;
@@ -775,14 +779,14 @@ export class AutopilotSystem {
         getTerrainHeight(fdm.position.x + Math.sin(hdgR) * 550, fdm.position.z - Math.cos(hdgR) * 550),
         getTerrainHeight(fdm.position.x + Math.sin(hdgR) * 1150, fdm.position.z - Math.cos(hdgR) * 1150)
       );
-      const onFinalLeg = activeWp.name === 'FAF' || (activeWp.name === 'IF' && distToWp < 2200);
+      const onFinalLeg = activeWp.name === 'FAF' || (activeWp.name === 'IF' && distToWp < 2600);
       const cruiseAltM = onFinalLeg
         ? Math.max(fafAltM + (activeWp.name === 'IF' ? 60 : 0), terrAhead + 115)
         : Math.max(safeAlt, fafAltM + 110);
       const desiredVy = THREE.MathUtils.clamp((cruiseAltM - fdm.altM) * 0.20, -8.0, 11.0);
       targetPitchDeg = THREE.MathUtils.clamp(fdm.aoaDeg + (desiredVy - fdm.velocity.y) * 0.65, -7, 15);
 
-      targetSpeedKts = inTerminal || errToWp > 45 ? 162 : 205;
+      targetSpeedKts = inTerminal || errToWp > 45 ? 160 : 225;
       throttleCmd = this._computeAutoThrottle(fdm, targetSpeedKts, dt);
       if (fdm.iasKts > targetSpeedKts + 16) airbrakeCmd = 0.75;
 
@@ -827,15 +831,16 @@ export class AutopilotSystem {
       } else {
         // Track exact 3.0° ILS glideslope (tan 3° = 0.05241) with jet energy management (thrust + pitch coupled!)
         const gsAltM = ap.elevation + refGearH + dTdzClamped * 0.05241;
-        const terrFloor = distToTdz > 1100 ? getTerrainHeight(fdm.position.x, fdm.position.z) + 46 : ap.elevation + refGearH;
+        const terrMargin = THREE.MathUtils.clamp((distToTdz - 1000) / 1400, 0, 1) * 32 + 16;
+        const terrFloor = distToTdz > 1000 ? getTerrainHeight(fdm.position.x, fdm.position.z) + terrMargin : ap.elevation + refGearH;
         const targetAltM = Math.max(gsAltM, terrFloor);
         const gsErrM = targetAltM - fdm.position.y;
         const nominalSink = -(fdm.speedMps * 0.05241);
         const desiredVy = THREE.MathUtils.clamp(nominalSink + gsErrM * 0.42, -8.5, 5.5);
         targetPitchDeg = THREE.MathUtils.clamp(fdm.aoaDeg + (desiredVy - fdm.velocity.y) * 1.05, -8.5, 11.5);
 
-        const approachVref = spec.vSpeeds.vref - 4;
-        targetSpeedKts = distToTdz > 2200 ? approachVref + 16 : approachVref;
+        const approachVref = spec.vSpeeds.vref - 6;
+        targetSpeedKts = distToTdz > 2200 ? approachVref + 14 : approachVref;
         // Real jet energy coupling: if above glideslope (gsErrM < -5 m), pull thrust back toward idle to recapture beam!
         const energyBias = THREE.MathUtils.clamp(gsErrM * 0.014, -0.38, 0.25);
         throttleCmd = THREE.MathUtils.clamp(this._computeAutoThrottle(fdm, targetSpeedKts, dt) + energyBias, 0.02, 0.94);
@@ -852,7 +857,7 @@ export class AutopilotSystem {
       }
 
       // Clean Go-Around ONLY if off-centerline past threshold or far past runway midpoint still airborne!
-      if (!fdm.onGround && (distToTdz < -920 || (distToTdz < 80 && Math.abs(ils.cross) > 48))) {
+      if (!fdm.onGround && (distToTdz < -1020 || (distToTdz < 80 && Math.abs(ils.cross) > 48))) {
         this.phase = 'CLIMB';
         this._climbClearTimer = 0;
       }

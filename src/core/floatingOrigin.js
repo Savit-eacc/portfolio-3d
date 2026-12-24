@@ -13,6 +13,9 @@ export class FloatingOrigin {
     this.originZ = 0.0;
     this.rebaseThresholdM = rebaseThresholdM;
     this.rebaseCount = 0;
+    this.lastShiftX = 0.0;
+    this.lastShiftY = 0.0;
+    this.lastShiftZ = 0.0;
   }
 
   /**
@@ -24,15 +27,24 @@ export class FloatingOrigin {
     const dy = worldPos.y - this.originY;
     const dz = worldPos.z - this.originZ;
     if (Math.hypot(dx, dy, dz) > this.rebaseThresholdM) {
-      this.originX = Math.round(worldPos.x);
-      this.originY = Math.round(Math.max(0, worldPos.y - 100));
-      this.originZ = Math.round(worldPos.z);
+      const nextX = Math.round(worldPos.x);
+      const nextY = Math.round(Math.max(0, worldPos.y - 100));
+      const nextZ = Math.round(worldPos.z);
+      this.lastShiftX = nextX - this.originX;
+      this.lastShiftY = nextY - this.originY;
+      this.lastShiftZ = nextZ - this.originZ;
+      this.originX = nextX;
+      this.originY = nextY;
+      this.originZ = nextZ;
       this.rebaseCount++;
       if (worldRoot) {
         worldRoot.position.set(-this.originX, -this.originY, -this.originZ);
       }
       return true;
     }
+    this.lastShiftX = 0;
+    this.lastShiftY = 0;
+    this.lastShiftZ = 0;
     return false;
   }
 

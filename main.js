@@ -1099,7 +1099,7 @@ window.addEventListener('resize', () => {
 // 4. DECOUPLED 120 HZ RK4 PHYSICS + INTERPOLATED ZERO-JERK 60 FPS RENDER LOOP
 // =========================================================================
 const fixedLoop = new FixedStepLoop(120);
-fixedLoop.maxSubstepsPerFrame = 6;
+fixedLoop.maxSubstepsPerFrame = 32; // Accommodates 4x time acceleration smoothly without wiping interpolation alpha!
 
 const _projVec = new THREE.Vector3();
 const _windTmp = new THREE.Vector3();
@@ -1320,6 +1320,8 @@ function animate(nowMs) {
   }
 
   // Step 120 Hz Fixed-Timestep 6-DoF FDM & capture sub-step interpolation alpha!
+  // Scale substep budget dynamically with simSpeedMult (8 @ 1x, 16 @ 2x, 32 @ 4x) -> zero alpha reset jitter at 4x!
+  fixedLoop.maxSubstepsPerFrame = Math.max(8, Math.ceil(simSpeedMult * 8));
   const alpha = gameStarted ? fixedLoop.advance(frameDt, simSpeedMult, stepPhysics) : 1.0;
 
   // Interpolate aircraft position & orientation smoothly between physics ticks (ZERO VSync micro-jerk!)
@@ -1332,7 +1334,9 @@ function animate(nowMs) {
   }
 
   // Double-precision Floating Origin rebase if aircraft flew > 2.5 km from local render origin
-  floatingOrigin.update(_interpWorldPos, worldRoot);
+  if (floatingOrigin.update(_interpWorldPos, worldRoot)) {
+    cameraRig.onOriginRebase(floatingOrigin.lastShiftX, floatingOrigin.lastShiftY, floatingOrigin.lastShiftZ);
+  }
 
   // Sync 3D Aircraft Transform, Open Wheel Bins, Night Lights & Control-Surface Rig!
   if (activeAircraft) {
@@ -1345,8 +1349,8 @@ function animate(nowMs) {
     activeAircraft.updateVisuals(fdm.getRigState(), simClock, skySystem.state);
   }
 
-  // Update 5-Mode MSFS Camera Suite (passes autopilot state for rock-steady consistent AP chase tracking!)
-  cameraRig.update(frameDt, simClock, activeAircraft.root, fdm, floatingOrigin, !gameStarted, autopilot.enabled);
+  // Update 5-Mode MSFS Camera Suite (passes autopilot & simSpeedMult for zero-shake 1x/2x/4x tracking!)
+  cameraRig.update(frameDt, simClock, activeAircraft.root, fdm, floatingOrigin, !gameStarted, autopilot.enabled, simSpeedMult);
 
   // Track ATC progressive taxiway progression
   if (gameStarted) atc.update(fdm, autopilot);

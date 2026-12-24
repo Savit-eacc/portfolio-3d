@@ -75,7 +75,7 @@ for (const destId of ['about', 'education', 'experience', 'projects', 'skills'])
   fdm.atmosphere.turbulenceIntensity = 0.08;
   fdm.resetToAirport(AIRPORTS_DATA[0], 680);
   const ap = new AutopilotSystem();
-  const r = runEndToEndHop(fdm, ap, dest, 380);
+  const r = runEndToEndHop(fdm, ap, dest, 460);
   assert(
     r.arrived && !r.crashed && r.onRunway,
     `A220 CYMX -> ${dest.icao} (${dest.shortLabel}): arrived=${r.arrived}, onRwy=${r.onRunway}, t=${r.simTime.toFixed(0)}s, tdSink=${r.tdSinkMps.toFixed(2)} m/s, phases=[${r.phases}]${r.crashed ? ` CRASH:${r.crashReason}` : ''}`
@@ -90,14 +90,14 @@ console.log('\n[TEST 2] Chained Multi-Hop Flight (CYMX -> CYPR Projects -> CYED 
   fdm.resetToAirport(AIRPORTS_DATA[0], 680);
   const ap = new AutopilotSystem();
 
-  const hop1 = runEndToEndHop(fdm, ap, AIRPORTS_DATA.find((a) => a.id === 'projects'), 380);
+  const hop1 = runEndToEndHop(fdm, ap, AIRPORTS_DATA.find((a) => a.id === 'projects'), 460);
   assert(
     hop1.arrived && !hop1.crashed && hop1.onRunway,
     `B-2 Hop 1 (CYMX -> CYPR): arrived=${hop1.arrived}, onRwy=${hop1.onRunway}, t=${hop1.simTime.toFixed(0)}s, tdSink=${hop1.tdSinkMps.toFixed(2)} m/s${hop1.crashed ? ` CRASH:${hop1.crashReason}` : ''}`
   );
 
   // Immediately depart from parked state at CYPR -> fly to alpine ridge CYED!
-  const hop2 = runEndToEndHop(fdm, ap, AIRPORTS_DATA.find((a) => a.id === 'education'), 420);
+  const hop2 = runEndToEndHop(fdm, ap, AIRPORTS_DATA.find((a) => a.id === 'education'), 520);
   assert(
     hop2.arrived && !hop2.crashed && hop2.onRunway,
     `B-2 Hop 2 Chained (CYPR -> CYED Alpine): arrived=${hop2.arrived}, onRwy=${hop2.onRunway}, t=${hop2.simTime.toFixed(0)}s, tdSink=${hop2.tdSinkMps.toFixed(2)} m/s${hop2.crashed ? ` CRASH:${hop2.crashReason}` : ''}`

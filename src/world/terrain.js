@@ -49,46 +49,46 @@ function fbm(x, z) {
  */
 export function getTerrainHeight(x, z) {
   const radial = Math.hypot(x, z);
-  if (radial > 14500) return -18;
+  if (radial > 23200) return -18;
 
-  const nLarge = fbm(x * 0.00028 + 11.3, z * 0.00028 - 4.7);
-  const nMed = fbm(x * 0.00095 - 3.1, z * 0.00095 + 8.9);
-  const ridge = 1.0 - Math.abs(noise2D(x * 0.00042 + 2.1, z * 0.00042 - 1.4) * 2.0 - 1.0);
+  const nLarge = fbm(x * 0.00020 + 11.3, z * 0.00020 - 4.7);
+  const nMed = fbm(x * 0.00072 - 3.1, z * 0.00072 + 8.9);
+  const ridge = 1.0 - Math.abs(noise2D(x * 0.00030 + 2.1, z * 0.00030 - 1.4) * 2.0 - 1.0);
 
   let h = 16 + nLarge * 52 + nMed * 18;
 
-  // Central Scenic Lake (Lake St-Laurent)
-  const dLake1 = Math.hypot((x - 1150) * 0.85, (z + 950) * 1.05);
-  if (dLake1 < 1750) {
-    const f = 1.0 - smoothstep(650, 1750, dLake1);
+  // Central Scenic Lake (Lake St-Laurent — scaled 1.6x for generous inter-airport airspace!)
+  const dLake1 = Math.hypot((x - 1840) * 0.85, (z + 1520) * 1.05);
+  if (dLake1 < 2800) {
+    const f = 1.0 - smoothstep(1040, 2800, dLake1);
     h = h * (1 - f) + (-10) * f;
   }
 
   // West Alpine Lake
-  const dLake2 = Math.hypot((x + 1950) * 1.1, (z + 550) * 0.85);
-  if (dLake2 < 1250) {
-    const f = 1.0 - smoothstep(420, 1250, dLake2);
+  const dLake2 = Math.hypot((x + 3120) * 1.1, (z + 880) * 0.85);
+  if (dLake2 < 2000) {
+    const f = 1.0 - smoothstep(672, 2000, dLake2);
     h = h * (1 - f) + (-9) * f;
   }
 
   // East Canyon Lake
-  const dLake3 = Math.hypot((x - 2100) * 1.0, (z + 3750) * 1.1);
-  if (dLake3 < 1150) {
-    const f = 1.0 - smoothstep(380, 1150, dLake3);
+  const dLake3 = Math.hypot((x - 3360) * 1.0, (z + 6000) * 1.1);
+  if (dLake3 < 1840) {
+    const f = 1.0 - smoothstep(608, 1840, dLake3);
     h = h * (1 - f) + (-8) * f;
   }
 
-  // Dramatic alpine mountain ring peaking around 5.8-7.4 km, then coastal shelf sloping into open sea!
-  const rimUp = smoothstep(4400, 6900, radial);
-  const coastDrop = 1.0 - smoothstep(7600, 11800, radial);
+  // Dramatic alpine mountain ring rising beyond 8.6 km (clean climbout clearance off all 6 airfields!), then coastal shelf into open sea!
+  const rimUp = smoothstep(8600, 12800, radial);
+  const coastDrop = 1.0 - smoothstep(13800, 20200, radial);
   h += (240 + ridge * ridge * 520 + nMed * 160) * rimUp * coastDrop;
 
   const peaks = [
-    { x: -5600, z: -5300, r: 2200, h: 640 },
-    { x: 5600, z: -5100, r: 2100, h: 600 },
-    { x: -5700, z: 4600, r: 2100, h: 560 },
-    { x: 5600, z: 4800, r: 2200, h: 580 },
-    { x: -900, z: -5950, r: 1650, h: 460 }
+    { x: -10200, z: -9600, r: 3600, h: 640 },
+    { x:  10200, z: -9200, r: 3400, h: 600 },
+    { x: -10400, z:  8400, r: 3400, h: 560 },
+    { x:  10200, z:  8800, r: 3600, h: 580 },
+    { x:  -1600, z: -10800, r: 2800, h: 460 }
   ];
   for (let i = 0; i < peaks.length; i++) {
     const pk = peaks[i];
@@ -99,9 +99,9 @@ export function getTerrainHeight(x, z) {
     }
   }
 
-  // Taper outer coastline below sea level beyond 9.2 km so global floating-origin flights continue over open sea!
-  if (radial > 8400) {
-    const seaBlend = smoothstep(8400, 12800, radial);
+  // Taper outer coastline below sea level beyond 14.8 km so global floating-origin flights continue over open sea!
+  if (radial > 14800) {
+    const seaBlend = smoothstep(14800, 21200, radial);
     h = h * (1 - seaBlend) + (-18) * seaBlend;
   }
 
@@ -506,8 +506,8 @@ function createLakeBridge3D(roadTex = null) {
   const cableMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.3 });
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
 
-  const bridgeLen = 1620;
-  g.position.set(880, WATER_LEVEL + 16, -950);
+  const bridgeLen = 2592;
+  g.position.set(1408, WATER_LEVEL + 16, -1520);
 
   const deck = new THREE.Mesh(new THREE.BoxGeometry(bridgeLen, 3.0, 24), roadMat);
   deck.castShadow = true; deck.receiveShadow = true; g.add(deck);
@@ -535,26 +535,26 @@ function createLakeBridge3D(roadTex = null) {
     barrier.position.set(0, 2.0, bz); g.add(barrier);
   });
 
-  [-300, 300].forEach((tx) => {
+  [-480, 480].forEach((tx) => {
     [-12, 12].forEach((tz) => {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(5.8, 68, 5.0), concreteMat);
-      leg.position.set(tx, 22, tz); leg.castShadow = true; g.add(leg);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(6.2, 74, 5.4), concreteMat);
+      leg.position.set(tx, 25, tz); leg.castShadow = true; g.add(leg);
     });
-    const crossTop = new THREE.Mesh(new THREE.BoxGeometry(5.8, 5, 28), concreteMat);
-    crossTop.position.set(tx, 52, 0); g.add(crossTop);
+    const crossTop = new THREE.Mesh(new THREE.BoxGeometry(6.2, 5.2, 28), concreteMat);
+    crossTop.position.set(tx, 58, 0); g.add(crossTop);
 
-    for (let c = 1; c <= 6; c++) {
+    for (let c = 1; c <= 8; c++) {
       [-1, 1].forEach((dir) => {
-        const spanX = c * 38, dropY = 44, len = Math.hypot(spanX, dropY);
+        const spanX = c * 42, dropY = 50, len = Math.hypot(spanX, dropY);
         const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, len, 6), cableMat);
-        cable.position.set(tx + dir * spanX * 0.5, 26, 0);
+        cable.position.set(tx + dir * spanX * 0.5, 29, 0);
         cable.rotation.z = dir * Math.atan2(spanX, dropY);
         g.add(cable);
       });
     }
   });
 
-  for (let lx = -780; lx <= 780; lx += 84) {
+  for (let lx = -1248; lx <= 1248; lx += 96) {
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(1.1, 6, 6), lampMat);
     bulb.position.set(lx, 5.5, 0); g.add(bulb);
   }
@@ -566,8 +566,8 @@ function createLakeBridge3D(roadTex = null) {
  * Parented cleanly under `worldRoot` so FloatingOrigin rebasing stays jitter-free at global flight distances!
  */
 export function buildTerrainWorld(worldRoot) {
-  const terrainSpan = 26000; // Covers entire island basin + alpine mountain ring + coastal shelf!
-  const segs = 256;
+  const terrainSpan = 41600; // Expanded 1.6x island basin + alpine mountain ring + coastal shelf for realistic jet turn radii!
+  const segs = 288;
   const terrainGeo = new THREE.PlaneGeometry(terrainSpan, terrainSpan, segs, segs);
   terrainGeo.rotateX(-Math.PI / 2);
 
@@ -747,8 +747,8 @@ export function buildTerrainWorld(worldRoot) {
   const penthouseMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.4 });
   const obsLightMat = new THREE.MeshBasicMaterial({ color: 0xff2233 });
 
-  const numTowers = 260;
-  const numMidrise = 460;
+  const numTowers = 300;
+  const numMidrise = 540;
   const boxUnit = new THREE.BoxGeometry(1, 1, 1);
   boxUnit.translate(0, 0.5, 0);
 
@@ -764,11 +764,11 @@ export function buildTerrainWorld(worldRoot) {
   midriseMesh.castShadow = false; midriseMesh.receiveShadow = false;
 
   const cityDistricts = [
-    { cx: -1150, cz: -3400, r: 950, maxH: 155, density: 0.32, grid: 120 },
-    { cx: 1550,  cz: -2800, r: 850, maxH: 118, density: 0.22, grid: 120 },
-    { cx: -2100, cz:  2100, r: 950, maxH:  84, density: 0.20, grid: 120 },
-    { cx: 2150,  cz:  1950, r: 900, maxH: 105, density: 0.16, grid: 120 },
-    { cx: -1650, cz: -1750, r: 750, maxH:  70, density: 0.10, grid: 120 }
+    { cx: -1840, cz: -5440, r: 1200, maxH: 155, density: 0.32, grid: 120 },
+    { cx:  2480, cz: -4480, r: 1080, maxH: 118, density: 0.22, grid: 120 },
+    { cx: -3360, cz:  3360, r: 1180, maxH:  84, density: 0.20, grid: 120 },
+    { cx:  3440, cz:  3120, r: 1120, maxH: 105, density: 0.16, grid: 120 },
+    { cx: -2640, cz: -2800, r:  960, maxH:  70, density: 0.10, grid: 120 }
   ];
 
   // =========================================================================
@@ -973,39 +973,39 @@ export function buildTerrainWorld(worldRoot) {
 
   const arterialHighways = [
     // West Valley Expressway (NW District -> Mid-West District -> East of West Lake -> SW District)
-    { width: 26, pts: [[-1150, -3400], [-1650, -1750], [-980, -1080], [-920, 260], [-1450, 1280], [-2100, 2100]] },
+    { width: 26, pts: [[-1840, -5440], [-2640, -2800], [-1568, -1728], [-1472, 416], [-2320, 2048], [-3360, 3360]] },
     // Lake St-Laurent West & East Bridge Approaches (smooth viaduct ramp directly onto Bridge Deck y=23.5m!)
-    { width: 24, pts: [[-1650, -1750], [-820, -1120], [-240, -950]] },
-    { width: 23, allowOverWater: true, yEndOverride: WATER_LEVEL + 17.45, pts: [[-240, -950], [76, -950]] },
-    { width: 23, allowOverWater: true, yStartOverride: WATER_LEVEL + 17.45, pts: [[1684, -950], [2020, -950]] },
-    { width: 25, pts: [[2020, -950], [2180, -1720], [1550, -2800]] },
-    { width: 25, pts: [[2020, -950], [2380, -80], [2440, 960], [2150, 1950]] },
+    { width: 24, pts: [[-2640, -2800], [-1312, -1792], [-384, -1520]] },
+    { width: 23, allowOverWater: true, yEndOverride: WATER_LEVEL + 17.45, pts: [[-384, -1520], [120, -1520]] },
+    { width: 23, allowOverWater: true, yStartOverride: WATER_LEVEL + 17.45, pts: [[2696, -1520], [3232, -1520]] },
+    { width: 25, pts: [[3232, -1520], [3488, -2752], [2480, -4480]] },
+    { width: 25, pts: [[3232, -1520], [3808, -128], [3904, 1536], [3440, 3120]] },
     // Central Mirabel Valley Parkway (SW District -> North of CYMX valley -> SE District — visible immediately after takeoff!)
-    { width: 22, pts: [[-920, 260], [-180, 320], [640, 460], [1360, 980], [2150, 1950]] },
+    { width: 22, pts: [[-1472, 416], [-288, 512], [1024, 736], [2176, 1568], [3440, 3120]] },
     // Northern Lakefront Parkway (NW District -> South of CYAB -> NE District)
-    { width: 24, pts: [[-1150, -3400], [-560, -2420], [640, -2420], [1550, -2800]] },
+    { width: 24, pts: [[-1840, -5440], [-896, -3872], [1024, -3872], [2480, -4480]] },
     // Southern Mirabel Ring Expressway (SW District -> South of CYMX -> SE District)
-    { width: 26, pts: [[-2100, 2100], [-1250, 2960], [540, 2960], [1480, 2420], [2150, 1950]] },
+    { width: 26, pts: [[-3360, 3360], [-2000, 4736], [864, 4736], [2368, 3872], [3440, 3120]] },
 
     // Airport Terminal Expressways connecting ALL 6 Airports seamlessly to the City & Ring Road Network!
     // 1. CYMX Mirabel Home Base -> SE District + North Parkway + South Ring
-    { width: 22, allowNearApron: true, pts: [cymxGate, cymxOut, [1180, 1920], [2150, 1950]] },
-    { width: 20, allowNearApron: true, pts: [cymxOut, [560, 1080], [640, 460]] },
-    { width: 20, allowNearApron: true, pts: [cymxOut, [540, 2960]] },
+    { width: 22, allowNearApron: true, pts: [cymxGate, cymxOut, [1888, 3072], [3440, 3120]] },
+    { width: 20, allowNearApron: true, pts: [cymxOut, [896, 1728], [1024, 736]] },
+    { width: 20, allowNearApron: true, pts: [cymxOut, [864, 4736]] },
     // 2. CYAB Lakefront HQ -> NE District & Northern Parkway
-    { width: 22, allowNearApron: true, pts: [cyabGate, cyabOut, [1060, -3180], [1550, -2800]] },
-    { width: 20, allowNearApron: true, pts: [cyabOut, [640, -2420]] },
+    { width: 22, allowNearApron: true, pts: [cyabGate, cyabOut, [1696, -5088], [2480, -4480]] },
+    { width: 20, allowNearApron: true, pts: [cyabOut, [1024, -3872]] },
     // 3. CYED Concordia Alpine Airfield -> NW District & Mid-West Foothills Pass
-    { width: 22, allowNearApron: true, pts: [cyedGate, cyedOut, [-2820, -3380], [-2020, -3480], [-1150, -3400]] },
-    { width: 20, allowNearApron: true, pts: [[-2820, -3380], [-2480, -2420], [-1650, -1750]] },
+    { width: 22, allowNearApron: true, pts: [cyedGate, cyedOut, [-4512, -5408], [-3232, -5568], [-1840, -5440]] },
+    { width: 20, allowNearApron: true, pts: [[-4512, -5408], [-3968, -3872], [-2640, -2800]] },
     // 4. CYEX Airbus Assembly Complex -> SW District & West Foothills Connector
-    { width: 22, allowNearApron: true, pts: [cyexGate, cyexOut, [-2740, 1260], [-2380, 1740], [-2100, 2100]] },
-    { width: 20, allowNearApron: true, pts: [[-2740, 1260], [-3220, 260], [-3240, -960], [-2940, -1920], [-2480, -2420]] },
+    { width: 22, allowNearApron: true, pts: [cyexGate, cyexOut, [-4384, 2016], [-3808, 2784], [-3360, 3360]] },
+    { width: 20, allowNearApron: true, pts: [[-4384, 2016], [-5152, 416], [-5184, -1536], [-4704, -3072], [-3968, -3872]] },
     // 5. CYPR Propulsion & Wildfire UAS Lab -> NE District & East Valley Highway
-    { width: 22, allowNearApron: true, pts: [cyprGate, cyprOut, [3560, -1780], [2820, -1460], [2180, -1720]] },
-    { width: 20, allowNearApron: true, pts: [[3560, -1780], [3360, -640], [3120, 520], [2760, 1380], [2150, 1950]] },
+    { width: 22, allowNearApron: true, pts: [cyprGate, cyprOut, [5696, -2848], [4512, -2336], [3488, -2752]] },
+    { width: 20, allowNearApron: true, pts: [[5696, -2848], [5376, -1024], [4992, 832], [4416, 2208], [3440, 3120]] },
     // 6. CYSK Avionics & Systems Innovation Hub -> SE District
-    { width: 22, allowNearApron: true, pts: [cyskGate, cyskOut, [2940, 1950], [2150, 1950]] }
+    { width: 22, allowNearApron: true, pts: [cyskGate, cyskOut, [4704, 3120], [3440, 3120]] }
   ];
   arterialHighways.forEach((hw) => pushRoadPolyline(hw.pts, {
     width: hw.width,
@@ -1190,8 +1190,8 @@ export function buildTerrainWorld(worldRoot) {
   worldRoot.add(midriseMesh);
 
   // Botanical Multi-Tier Boreal Conifers & Broadleaf Maple Forests (ultra-light GPU geometry & zero shadow taps!)
-  const numConifers = 1000;
-  const numBroadleaf = 450;
+  const numConifers = 1300;
+  const numBroadleaf = 580;
   const trunkGeo = new THREE.CylinderGeometry(0.65, 1.25, 11, 5);
   trunkGeo.translate(0, 5.5, 0);
   const barkMat = new THREE.MeshStandardMaterial({ color: 0x4a3423, roughness: 0.96 });
