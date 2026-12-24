@@ -357,23 +357,58 @@ document.querySelectorAll('.ed-bg-dot').forEach((btn) => {
   });
 });
 
+let navClickLockId = null;
+let navClickLockUntil = 0;
+
+function setActivePortfolioNav(sectionId) {
+  document.querySelectorAll('.ed-nav a').forEach((a) => {
+    a.classList.toggle('active', a.getAttribute('href') === `#${sectionId}`);
+  });
+}
+
+document.querySelectorAll('.ed-nav a').forEach((link) => {
+  link.addEventListener('click', (e) => {
+    const href = link.getAttribute('href') || '';
+    if (!href.startsWith('#')) return;
+    const targetId = href.slice(1);
+    const targetEl = document.getElementById(targetId);
+    if (targetEl) {
+      e.preventDefault();
+      navClickLockId = targetId;
+      navClickLockUntil = performance.now() + 800;
+      setActivePortfolioNav(targetId);
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+});
+
 els.staticPortfolio?.addEventListener('scroll', () => {
   const sp = els.staticPortfolio;
+  const maxScroll = Math.max(1, sp.scrollHeight - sp.clientHeight);
   if (!manualPortfolioSlideLock) {
-    const maxScroll = Math.max(1, sp.scrollHeight - sp.clientHeight);
     const ratio = sp.scrollTop / maxScroll;
     const idx = ratio < 0.30 ? 0 : ratio < 0.70 ? 1 : 2;
     if (idx !== activePortfolioSlide) setPortfolioBgSlide(idx);
   }
+  if (navClickLockId && performance.now() < navClickLockUntil) {
+    setActivePortfolioNav(navClickLockId);
+    return;
+  }
+  navClickLockId = null;
+
   const sections = ['sec-about', 'sec-experience', 'sec-projects', 'sec-education', 'sec-skills'];
   let activeId = 'sec-about';
-  for (const id of sections) {
-    const sec = document.getElementById(id);
-    if (sec && sec.getBoundingClientRect().top <= 140) activeId = id;
+  // If scrolled to the bottom of the portfolio, always highlight the final section (05 Skills)!
+  if (sp.scrollTop + sp.clientHeight >= sp.scrollHeight - 28) {
+    activeId = sections[sections.length - 1];
+  } else {
+    const triggerY = Math.min(220, sp.clientHeight * 0.28);
+    for (const id of sections) {
+      const sec = document.getElementById(id);
+      if (sec && sec.getBoundingClientRect().top <= triggerY) activeId = id;
+    }
   }
-  document.querySelectorAll('.ed-nav a').forEach((a) => {
-    a.classList.toggle('active', a.getAttribute('href') === `#${activeId}`);
-  });
+  setActivePortfolioNav(activeId);
 }, { passive: true });
 
 // Interactive Vector Figure Magnifier Lightbox
