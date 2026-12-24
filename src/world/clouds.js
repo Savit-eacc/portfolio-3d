@@ -74,31 +74,42 @@ export class VolumetricCloudWeatherSystem {
         return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
       }
 
-      // 4-octave billowy FBM for cumulus clouds
+      // Fast 3-octave FBM for cumulus clouds (~2.5x faster than dual 4-octave!)
       float fbm(vec2 p) {
         float v = 0.0;
-        float a = 0.52;
+        float a = 0.56;
         mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 3; i++) {
           v += a * noise2(p);
-          p = rot * p * 2.04 + vec2(17.1, 31.7);
-          a *= 0.49;
+          p = rot * p * 2.08 + vec2(17.1, 31.7);
+          a *= 0.48;
         }
         return v;
+      }
+
+      // Ultra-fast 2-octave FBM for directional sun self-shadowing
+      float fbmFast(vec2 p) {
+        return noise2(p) * 0.65 + noise2(p * 2.13 + vec2(11.3, 27.9)) * 0.35;
       }
 
       // Volumetric cloud density inside [baseY, topY] slab!
       float sampleCumulus(vec3 p, float baseY, float thick) {
         float hNorm = clamp((p.y - baseY) / thick, 0.0, 1.0);
-        // Flat cumulus base, billowing cauliflower dome top!
         float heightProfile = smoothstep(0.0, 0.16, hNorm) * (1.0 - smoothstep(0.55, 1.0, hNorm));
         vec2 uv = (p.xz + uWindOffset) * 0.00024;
-        float baseNoise = fbm(uv);
-        float detail = fbm(uv * 2.8 - vec2(uTime * 0.004, hNorm * 1.4));
-        float shape = baseNoise * 0.72 + detail * 0.28;
-        float thresh = mix(0.76, 0.24, clamp(uCoverage, 0.0, 1.0));
-        float d = smoothstep(thresh, thresh + 0.28, shape * (0.85 + 0.3 * heightProfile));
+        float shape = fbm(uv + vec2(-uTime * 0.0012, hNorm * 0.18));
+        float thresh = mix(0.74, 0.24, clamp(uCoverage, 0.0, 1.0));
+        float d = smoothstep(thresh, thresh + 0.28, shape * (0.86 + 0.28 * heightProfile));
         return d * heightProfile;
+      }
+
+      float sampleCumulusShadow(vec3 p, float baseY, float thick) {
+        float hNorm = clamp((p.y - baseY) / thick, 0.0, 1.0);
+        float heightProfile = smoothstep(0.0, 0.16, hNorm) * (1.0 - smoothstep(0.55, 1.0, hNorm));
+        vec2 uv = (p.xz + uWindOffset) * 0.00024;
+        float shape = fbmFast(uv);
+        float thresh = mix(0.74, 0.24, clamp(uCoverage, 0.0, 1.0));
+        return smoothstep(thresh, thresh + 0.28, shape * (0.86 + 0.28 * heightProfile)) * heightProfile;
       }
 
       // Henyey-Greenstein phase function for crisp silver-lining forward scattering!
@@ -130,20 +141,19 @@ export class VolumetricCloudWeatherSystem {
         float tEnd = min(42000.0, max(t1, t2));
 
         if (tEnd > tStart && uCoverage > 0.02) {
-          const int STEPS = 24;
+          const int STEPS = 12;
           float dt = (tEnd - tStart) / float(STEPS);
-          float jitter = hash21(gl_FragCoord.xy * 0.13 + fract(uTime * 0.37)) * 0.65;
+          float jitter = hash21(gl_FragCoord.xy * 0.17 + fract(uTime * 0.37)) * 0.75;
 
           for (int i = 0; i < STEPS; i++) {
             float t = tStart + (float(i) + jitter) * dt;
             vec3 pos = uCamWorldPos + rd * t;
             float dens = sampleCumulus(pos, baseY, thick);
-            if (dens > 0.004) {
-              // Directional shadow march toward the sun for sculpted 3D golden-hour undersides & bright crests!
-              float sunDens1 = sampleCumulus(pos + uSunDir * 220.0, baseY, thick);
-              float sunDens2 = sampleCumulus(pos + uSunDir * 640.0, baseY, thick);
-              float sunOptical = (sunDens1 * 0.62 + sunDens2 * 0.88) * mix(1.35, 2.75, uStormDarkness);
-              float lightEnergy = exp(-sunOptical * 1.42);
+            if (dens > 0.006) {
+              // Single fast directional sun shadow sample (~8x faster volumetric cloud GPU pass!)
+              float sunDens = sampleCumulusShadow(pos + uSunDir * 380.0, baseY, thick);
+              float sunOptical = sunDens * mix(1.85, 3.4, uStormDarkness);
+              float lightEnergy = exp(-sunOptical * 1.35);
               float hNorm = clamp((pos.y - baseY) / thick, 0.0, 1.0);
               float powder = 1.0 - exp(-dens * 4.2);
 
@@ -151,10 +161,10 @@ export class VolumetricCloudWeatherSystem {
               litCol += uCloudTint * silverLining * lightEnergy * 0.68 * (1.0 - uStormDarkness * 0.62);
               litCol += vec3(0.72, 0.85, 1.0) * uLightning * (0.45 + 0.8 * dens);
 
-              float stepAlpha = 1.0 - exp(-dens * dt * 0.0024 * (0.75 + 0.65 * uCoverage));
+              float stepAlpha = 1.0 - exp(-dens * dt * 0.0026 * (0.75 + 0.65 * uCoverage));
               accumLight += transmittance * litCol * stepAlpha * (0.74 + 0.26 * powder + backScatter * 0.20);
               transmittance *= (1.0 - stepAlpha);
-              if (transmittance < 0.03) break;
+              if (transmittance < 0.04) break;
             }
           }
         }

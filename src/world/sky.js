@@ -59,14 +59,14 @@ export class SkyAtmosphereSystem {
     );
     scene.add(this.moonMesh);
 
-    // 4. Primary Directional Sun / Moon Shadow Light (tight 140m frustum = 5x sharper aircraft shadows!)
+    // 4. Primary Directional Sun / Moon Shadow Light (tight 120m frustum @ 1024px = sharp aircraft shadows at 4x faster GPU!)
     this.sunLight = new THREE.DirectionalLight(0xff9c4a, 3.2);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.width = 2048;
-    this.sunLight.shadow.mapSize.height = 2048;
+    this.sunLight.shadow.mapSize.width = 1024;
+    this.sunLight.shadow.mapSize.height = 1024;
     this.sunLight.shadow.camera.near = 20;
-    this.sunLight.shadow.camera.far = 2400;
-    const d = 140;
+    this.sunLight.shadow.camera.far = 2200;
+    const d = 120;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;

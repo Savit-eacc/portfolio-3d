@@ -473,22 +473,15 @@ export function buildTerrainWorld(worldRoot) {
         }
         float tFbm(vec2 p){
           mat2 m = mat2(0.80, 0.60, -0.60, 0.80);
-          float v = tNoise(p) * 0.52;
-          p = m * p * 2.07 + vec2(11.7, 5.3);
-          v += tNoise(p) * 0.28;
-          p = m * p * 2.11 - vec2(4.1, 9.2);
-          v += tNoise(p) * 0.14;
-          p = m * p * 2.05 + vec2(2.8, 13.4);
-          v += tNoise(p) * 0.06;
-          return v;
+          return tNoise(p) * 0.65 + tNoise(m * p * 2.13 + vec2(11.7, 5.3)) * 0.35;
         }`
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         float macroN = tFbm(vTerrWorld.xz * 0.00075);
-        float mesoN  = tFbm(vTerrWorld.xz * 0.0058);
-        float microN = tNoise(vTerrWorld.xz * 0.048);
+        float mesoN  = tNoise(vTerrWorld.xz * 0.0068);
+        float microN = tNoise(vTerrWorld.xz * 0.045);
         float slope = 1.0 - clamp(vTerrNorm.y, 0.0, 1.0);
 
         // Organic lowland meadow, pine glade & subtle agricultural color variation (ZERO repetitive grid stripes!)
@@ -557,7 +550,7 @@ export function buildTerrainWorld(worldRoot) {
   boxUnit.translate(0, 0.5, 0);
 
   const towersMesh = new THREE.InstancedMesh(boxUnit, skyMat, numTowers);
-  towersMesh.castShadow = true; towersMesh.receiveShadow = true;
+  towersMesh.castShadow = false; towersMesh.receiveShadow = true;
   const penthousesMesh = new THREE.InstancedMesh(boxUnit, penthouseMat, numTowers);
   const spireGeo = new THREE.CylinderGeometry(0.4, 0.8, 22, 6);
   spireGeo.translate(0, 11, 0);
@@ -565,7 +558,7 @@ export function buildTerrainWorld(worldRoot) {
   const obsBeaconMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1.1, 6, 6), obsLightMat, numTowers);
 
   const midriseMesh = new THREE.InstancedMesh(boxUnit, masMat, numMidrise);
-  midriseMesh.castShadow = true; midriseMesh.receiveShadow = true;
+  midriseMesh.castShadow = false; midriseMesh.receiveShadow = true;
 
   const cityDistricts = [
     { cx: -1150, cz: -3400, r: 950, maxH: 155, density: 0.32 },
