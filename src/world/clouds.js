@@ -61,8 +61,9 @@ function createTileableCloudNoiseTexture(size = 256) {
   const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.generateMipmaps = true;
   tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -164,14 +165,14 @@ export class VolumetricCloudWeatherSystem {
         float transmittance = 1.0;
 
         // Ray-slab intersection (works BOTH from below clouds AND above clouds at FL250!)
-        float dy = max(abs(rd.y), 0.055) * sign(rd.y == 0.0 ? 1.0 : rd.y);
+        float dy = max(abs(rd.y), 0.06) * sign(rd.y == 0.0 ? 1.0 : rd.y);
         float t1 = (baseY - uCamWorldPos.y) / dy;
         float t2 = (topY - uCamWorldPos.y) / dy;
         float tStart = max(0.0, min(t1, t2));
-        float tEnd = min(28000.0, max(t1, t2));
+        float tEnd = min(26000.0, max(t1, t2));
 
         if (tEnd > tStart && uCoverage > 0.02) {
-          const int STEPS = 8;
+          const int STEPS = 6;
           float dt = (tEnd - tStart) / float(STEPS);
           // Interleaved Gradient Noise (1 ALU op, eliminates raymarch banding cleanly!)
           float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -180,7 +181,7 @@ export class VolumetricCloudWeatherSystem {
             float t = tStart + (float(i) + jitter) * dt;
             vec3 pos = uCamWorldPos + rd * t;
             float dens = sampleCumulus(pos, baseY, thick);
-            if (dens > 0.006) {
+            if (dens > 0.008) {
               float sunDens = sampleCumulusShadow(pos + uSunDir * 360.0, baseY, thick);
               float sunOptical = sunDens * mix(1.75, 3.2, uStormDarkness);
               float lightEnergy = exp(-sunOptical * 1.30);
@@ -191,16 +192,16 @@ export class VolumetricCloudWeatherSystem {
               litCol += uCloudTint * silverLining * lightEnergy * 0.65 * (1.0 - uStormDarkness * 0.62);
               litCol += vec3(0.72, 0.85, 1.0) * uLightning * (0.45 + 0.8 * dens);
 
-              float stepAlpha = 1.0 - exp(-dens * dt * 0.0024 * (0.75 + 0.65 * uCoverage));
+              float stepAlpha = 1.0 - exp(-dens * dt * 0.0026 * (0.75 + 0.65 * uCoverage));
               accumLight += transmittance * litCol * stepAlpha * (0.74 + 0.26 * powder + backScatter * 0.20);
               transmittance *= (1.0 - stepAlpha);
-              if (transmittance < 0.05) break;
+              if (transmittance < 0.06) break;
             }
           }
         }
 
         // High-Altitude Wispy Cirrus Layer (single hardware texture fetch!)
-        if (rd.y > 0.03) {
+        if (rd.y > 0.05 && transmittance > 0.08) {
           float tCirrus = (8600.0 - uCamWorldPos.y) / rd.y;
           if (tCirrus > 0.0 && tCirrus < 65000.0) {
             vec2 cUv = (uCamWorldPos.xz + rd.xz * tCirrus + uWindOffset * 1.8) * 0.000024;

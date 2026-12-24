@@ -5,6 +5,165 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.0" />
     <title>Savit Sharma — Aerospace Engineering Portfolio &amp; 3D Flight Simulator</title>
+    <!-- Critical Instant-First-Paint Styles for 0ms Haryana Map Intro Splash -->
+    <style id="haryana-critical-css">
+      html, body { margin: 0; padding: 0; background: #06090f; color: #f8fafc; overflow: hidden; }
+      #haryana-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background:
+          radial-gradient(circle at 50% 45%, rgba(245, 158, 11, 0.14) 0%, rgba(14, 165, 233, 0.06) 36%, rgba(6, 9, 15, 0.99) 74%),
+          #06090f;
+        font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+        transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.55s ease;
+        cursor: pointer;
+        user-select: none;
+      }
+      #haryana-splash.splash-exit {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      .hr-stage {
+        position: relative;
+        width: min(74vw, 430px);
+        max-height: 62vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .hr-svg {
+        width: 100%;
+        height: auto;
+        max-height: 60vh;
+        overflow: visible;
+        filter: drop-shadow(0 0 28px rgba(245, 158, 11, 0.24));
+      }
+      .hr-grid-ring {
+        fill: none;
+        stroke: rgba(148, 163, 184, 0.10);
+        stroke-width: 1;
+        stroke-dasharray: 4 6;
+      }
+      .hr-fill-shape {
+        fill: url(#hrFillGrad);
+        opacity: 0;
+        animation: hrFillIn 0.85s ease-out 0.38s forwards;
+      }
+      .hr-sheen-bar {
+        fill: url(#hrSheenGrad);
+        opacity: 0;
+        animation: hrSheenSweep 1.35s ease-in-out 0.65s infinite;
+      }
+      .hr-border-path {
+        fill: none;
+        stroke: url(#hrStrokeGrad);
+        stroke-width: 3.4;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-dasharray: 1920;
+        stroke-dashoffset: 1920;
+        animation: hrDrawBorder 1.15s cubic-bezier(0.35, 0, 0.2, 1) 0.05s forwards;
+      }
+      .hr-border-glow {
+        fill: none;
+        stroke: rgba(251, 191, 36, 0.42);
+        stroke-width: 9;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-dasharray: 1920;
+        stroke-dashoffset: 1920;
+        filter: blur(4px);
+        animation: hrDrawBorder 1.15s cubic-bezier(0.35, 0, 0.2, 1) 0.05s forwards;
+      }
+      .hr-title-group {
+        opacity: 0;
+        transform-origin: 232px 240px;
+        animation: hrTextRise 0.68s cubic-bezier(0.16, 1, 0.3, 1) 0.48s forwards;
+      }
+      .hr-text-jai {
+        fill: #fde68a;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: 0.34em;
+        text-anchor: middle;
+      }
+      .hr-text-haryana {
+        fill: #ffffff;
+        font-size: 19.5px;
+        font-weight: 800;
+        letter-spacing: 0.13em;
+        text-anchor: middle;
+      }
+      .hr-text-rule {
+        stroke: rgba(251, 191, 36, 0.72);
+        stroke-width: 1.6;
+        stroke-linecap: round;
+      }
+      .hr-meta-stack {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 9px;
+        opacity: 0;
+        animation: hrFadeUp 0.55s ease-out 0.3s forwards;
+      }
+      .hr-kicker {
+        font-family: ui-monospace, 'JetBrains Mono', monospace;
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.24em;
+        color: rgba(226, 232, 240, 0.76);
+        text-transform: uppercase;
+      }
+      .hr-progress-wrap {
+        width: min(68vw, 280px);
+        height: 3px;
+        background: rgba(255, 255, 255, 0.10);
+        border-radius: 999px;
+        overflow: hidden;
+      }
+      #haryana-progress-fill {
+        width: 18%;
+        height: 100%;
+        background: linear-gradient(90deg, #f59e0b 0%, #fde68a 52%, #38bdf8 100%);
+        border-radius: 999px;
+        transition: width 0.22s ease-out;
+      }
+      #haryana-status-text {
+        font-family: ui-monospace, 'JetBrains Mono', monospace;
+        font-size: 0.66rem;
+        letter-spacing: 0.14em;
+        color: rgba(148, 163, 184, 0.85);
+      }
+      @keyframes hrDrawBorder {
+        to { stroke-dashoffset: 0; }
+      }
+      @keyframes hrFillIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+      }
+      @keyframes hrTextRise {
+        from { opacity: 0; transform: translateY(10px) scale(0.95); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      @keyframes hrFadeUp {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes hrSheenSweep {
+        0% { transform: translateX(-240px); opacity: 0; }
+        25% { opacity: 0.55; }
+        75% { opacity: 0.55; }
+        100% { transform: translateX(340px); opacity: 0; }
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -14,6 +173,66 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
+    <!-- =====================================================
+         INSTANT 0-MS FIRST-PAINT HARYANA MAP INTRO ANIMATION
+         Real cartographic Haryana boundary SVG with "JAI HARYANA"
+         ===================================================== -->
+    <div id="haryana-splash" role="status" aria-label="Loading Savit Sharma Aerospace Portfolio — Jai Haryana">
+      <div class="hr-stage">
+        <svg class="hr-svg" viewBox="0 0 420 440" xmlns="http://www.w3.org/2000/svg" aria-label="Map of Haryana with Jai Haryana">
+          <defs>
+            <linearGradient id="hrStrokeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#f59e0b" />
+              <stop offset="48%" stop-color="#fde68a" />
+              <stop offset="100%" stop-color="#38bdf8" />
+            </linearGradient>
+            <radialGradient id="hrFillGrad" cx="54%" cy="52%" r="58%">
+              <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.34" />
+              <stop offset="56%" stop-color="#b45309" stop-opacity="0.20" />
+              <stop offset="100%" stop-color="#0f2d6e" stop-opacity="0.36" />
+            </radialGradient>
+            <linearGradient id="hrSheenGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
+              <stop offset="50%" stop-color="#fde68a" stop-opacity="0.28" />
+              <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+            </linearGradient>
+            <clipPath id="hrMapClip">
+              <path d="M287.8 45.7 L294.0 43.6 L299.0 53.1 L303.2 52.8 L304.7 60.7 L310.8 60.4 L318.2 66.6 L318.6 76.4 L314.2 79.9 L322.9 89.5 L336.7 91.5 L342.0 96.3 L346.8 91.1 L345.3 97.9 L352.5 92.9 L360.4 101.5 L349.0 121.6 L343.4 125.1 L343.3 130.5 L329.5 137.0 L314.7 167.5 L317.2 174.6 L311.6 193.6 L316.9 203.6 L315.0 213.8 L318.3 215.3 L315.2 240.6 L324.0 251.5 L321.7 257.1 L324.7 262.8 L317.1 269.6 L310.7 264.9 L306.5 270.2 L297.9 271.9 L297.1 292.1 L291.7 292.1 L287.4 298.1 L291.8 306.2 L304.0 305.6 L304.0 302.5 L310.4 305.0 L319.4 317.3 L326.6 315.0 L326.8 308.9 L335.6 306.0 L349.1 316.7 L351.0 322.8 L348.1 325.0 L351.0 330.0 L348.2 331.7 L355.3 334.2 L353.4 340.0 L350.5 338.9 L355.6 342.2 L351.2 344.6 L348.6 352.7 L355.0 367.7 L326.0 385.7 L322.1 381.8 L315.6 386.8 L307.1 382.0 L305.4 386.6 L311.1 390.9 L302.8 390.6 L300.6 399.9 L294.3 400.0 L292.0 395.2 L295.2 395.1 L292.2 392.5 L296.4 380.4 L295.6 362.4 L299.8 346.3 L290.3 337.5 L284.8 338.4 L283.4 344.9 L269.9 351.5 L270.7 360.1 L259.0 365.4 L259.1 357.9 L250.9 356.7 L255.1 355.1 L250.4 351.9 L255.1 350.5 L252.6 345.2 L243.5 347.0 L235.0 342.1 L241.5 348.1 L235.9 351.1 L241.4 354.0 L239.6 358.9 L235.8 359.3 L232.7 354.6 L224.3 355.7 L227.8 358.7 L222.1 362.3 L223.3 371.5 L228.7 379.7 L223.9 383.3 L215.7 376.6 L203.7 377.0 L205.1 372.2 L199.9 369.5 L203.7 369.1 L206.0 363.9 L203.1 362.1 L206.3 361.1 L204.4 358.8 L210.7 354.0 L205.8 356.6 L201.1 351.9 L209.9 343.2 L216.2 345.1 L199.8 321.6 L185.1 317.4 L185.9 311.9 L171.6 302.2 L170.5 296.0 L164.5 294.6 L156.0 260.3 L160.2 251.0 L152.9 250.4 L152.4 245.1 L147.7 244.5 L149.2 238.1 L145.8 236.6 L149.6 231.5 L149.1 223.4 L141.3 226.3 L141.8 220.0 L132.5 226.4 L128.4 222.7 L118.6 226.7 L114.9 220.7 L106.5 221.2 L104.0 212.1 L95.8 207.8 L87.6 213.1 L77.4 211.3 L76.6 215.8 L72.2 216.1 L65.7 202.8 L70.5 201.8 L73.9 194.3 L69.3 190.3 L73.1 169.5 L60.3 170.4 L59.6 165.6 L68.1 157.1 L63.4 152.4 L65.3 147.6 L77.1 152.8 L81.3 145.7 L91.9 143.1 L102.9 147.9 L110.1 158.1 L119.2 151.6 L119.7 163.5 L125.9 166.4 L128.6 160.0 L133.3 169.5 L126.2 179.4 L132.3 185.5 L132.5 192.2 L139.5 189.8 L138.0 185.2 L141.6 178.5 L144.8 179.7 L143.3 175.9 L153.8 163.4 L165.8 170.6 L171.2 167.2 L178.1 169.2 L179.0 163.3 L185.3 161.5 L190.8 162.9 L195.6 170.1 L211.2 169.9 L214.7 163.6 L218.4 164.7 L230.5 156.7 L223.2 150.1 L226.9 148.4 L225.6 140.5 L231.8 130.8 L225.6 127.5 L226.9 124.8 L238.3 130.4 L240.8 128.3 L238.6 125.9 L244.8 128.3 L243.9 122.1 L246.7 120.0 L250.7 131.2 L265.1 133.5 L268.7 119.6 L263.4 114.1 L258.5 117.3 L259.9 113.2 L276.0 105.7 L278.3 102.7 L274.6 99.0 L280.2 94.0 L285.0 97.0 L287.3 94.6 L291.9 102.7 L296.7 99.1 L292.8 93.8 L295.1 76.4 L289.8 71.9 L290.2 67.6 L286.0 69.7 L288.7 55.2 L280.6 44.1 L285.2 40.0 L287.8 45.7 Z" />
+            </clipPath>
+          </defs>
+
+          <!-- Subtle Aviation Cartographic Range Rings & Crosshair -->
+          <circle class="hr-grid-ring" cx="232" cy="236" r="112" />
+          <circle class="hr-grid-ring" cx="232" cy="236" r="188" />
+          <line x1="28" y1="236" x2="396" y2="236" stroke="rgba(148,163,184,0.08)" stroke-width="1" />
+          <line x1="232" y1="20" x2="232" y2="424" stroke="rgba(148,163,184,0.08)" stroke-width="1" />
+
+          <!-- Haryana State Interior Fill + Sweeping Golden Sheen -->
+          <path class="hr-fill-shape" d="M287.8 45.7 L294.0 43.6 L299.0 53.1 L303.2 52.8 L304.7 60.7 L310.8 60.4 L318.2 66.6 L318.6 76.4 L314.2 79.9 L322.9 89.5 L336.7 91.5 L342.0 96.3 L346.8 91.1 L345.3 97.9 L352.5 92.9 L360.4 101.5 L349.0 121.6 L343.4 125.1 L343.3 130.5 L329.5 137.0 L314.7 167.5 L317.2 174.6 L311.6 193.6 L316.9 203.6 L315.0 213.8 L318.3 215.3 L315.2 240.6 L324.0 251.5 L321.7 257.1 L324.7 262.8 L317.1 269.6 L310.7 264.9 L306.5 270.2 L297.9 271.9 L297.1 292.1 L291.7 292.1 L287.4 298.1 L291.8 306.2 L304.0 305.6 L304.0 302.5 L310.4 305.0 L319.4 317.3 L326.6 315.0 L326.8 308.9 L335.6 306.0 L349.1 316.7 L351.0 322.8 L348.1 325.0 L351.0 330.0 L348.2 331.7 L355.3 334.2 L353.4 340.0 L350.5 338.9 L355.6 342.2 L351.2 344.6 L348.6 352.7 L355.0 367.7 L326.0 385.7 L322.1 381.8 L315.6 386.8 L307.1 382.0 L305.4 386.6 L311.1 390.9 L302.8 390.6 L300.6 399.9 L294.3 400.0 L292.0 395.2 L295.2 395.1 L292.2 392.5 L296.4 380.4 L295.6 362.4 L299.8 346.3 L290.3 337.5 L284.8 338.4 L283.4 344.9 L269.9 351.5 L270.7 360.1 L259.0 365.4 L259.1 357.9 L250.9 356.7 L255.1 355.1 L250.4 351.9 L255.1 350.5 L252.6 345.2 L243.5 347.0 L235.0 342.1 L241.5 348.1 L235.9 351.1 L241.4 354.0 L239.6 358.9 L235.8 359.3 L232.7 354.6 L224.3 355.7 L227.8 358.7 L222.1 362.3 L223.3 371.5 L228.7 379.7 L223.9 383.3 L215.7 376.6 L203.7 377.0 L205.1 372.2 L199.9 369.5 L203.7 369.1 L206.0 363.9 L203.1 362.1 L206.3 361.1 L204.4 358.8 L210.7 354.0 L205.8 356.6 L201.1 351.9 L209.9 343.2 L216.2 345.1 L199.8 321.6 L185.1 317.4 L185.9 311.9 L171.6 302.2 L170.5 296.0 L164.5 294.6 L156.0 260.3 L160.2 251.0 L152.9 250.4 L152.4 245.1 L147.7 244.5 L149.2 238.1 L145.8 236.6 L149.6 231.5 L149.1 223.4 L141.3 226.3 L141.8 220.0 L132.5 226.4 L128.4 222.7 L118.6 226.7 L114.9 220.7 L106.5 221.2 L104.0 212.1 L95.8 207.8 L87.6 213.1 L77.4 211.3 L76.6 215.8 L72.2 216.1 L65.7 202.8 L70.5 201.8 L73.9 194.3 L69.3 190.3 L73.1 169.5 L60.3 170.4 L59.6 165.6 L68.1 157.1 L63.4 152.4 L65.3 147.6 L77.1 152.8 L81.3 145.7 L91.9 143.1 L102.9 147.9 L110.1 158.1 L119.2 151.6 L119.7 163.5 L125.9 166.4 L128.6 160.0 L133.3 169.5 L126.2 179.4 L132.3 185.5 L132.5 192.2 L139.5 189.8 L138.0 185.2 L141.6 178.5 L144.8 179.7 L143.3 175.9 L153.8 163.4 L165.8 170.6 L171.2 167.2 L178.1 169.2 L179.0 163.3 L185.3 161.5 L190.8 162.9 L195.6 170.1 L211.2 169.9 L214.7 163.6 L218.4 164.7 L230.5 156.7 L223.2 150.1 L226.9 148.4 L225.6 140.5 L231.8 130.8 L225.6 127.5 L226.9 124.8 L238.3 130.4 L240.8 128.3 L238.6 125.9 L244.8 128.3 L243.9 122.1 L246.7 120.0 L250.7 131.2 L265.1 133.5 L268.7 119.6 L263.4 114.1 L258.5 117.3 L259.9 113.2 L276.0 105.7 L278.3 102.7 L274.6 99.0 L280.2 94.0 L285.0 97.0 L287.3 94.6 L291.9 102.7 L296.7 99.1 L292.8 93.8 L295.1 76.4 L289.8 71.9 L290.2 67.6 L286.0 69.7 L288.7 55.2 L280.6 44.1 L285.2 40.0 L287.8 45.7 Z" />
+          <g clip-path="url(#hrMapClip)">
+            <rect class="hr-sheen-bar" x="60" y="20" width="120" height="400" transform="skewX(-18)" />
+          </g>
+
+          <!-- Animated Cartographic Glow & Crisp State Border Outline -->
+          <path class="hr-border-glow" d="M287.8 45.7 L294.0 43.6 L299.0 53.1 L303.2 52.8 L304.7 60.7 L310.8 60.4 L318.2 66.6 L318.6 76.4 L314.2 79.9 L322.9 89.5 L336.7 91.5 L342.0 96.3 L346.8 91.1 L345.3 97.9 L352.5 92.9 L360.4 101.5 L349.0 121.6 L343.4 125.1 L343.3 130.5 L329.5 137.0 L314.7 167.5 L317.2 174.6 L311.6 193.6 L316.9 203.6 L315.0 213.8 L318.3 215.3 L315.2 240.6 L324.0 251.5 L321.7 257.1 L324.7 262.8 L317.1 269.6 L310.7 264.9 L306.5 270.2 L297.9 271.9 L297.1 292.1 L291.7 292.1 L287.4 298.1 L291.8 306.2 L304.0 305.6 L304.0 302.5 L310.4 305.0 L319.4 317.3 L326.6 315.0 L326.8 308.9 L335.6 306.0 L349.1 316.7 L351.0 322.8 L348.1 325.0 L351.0 330.0 L348.2 331.7 L355.3 334.2 L353.4 340.0 L350.5 338.9 L355.6 342.2 L351.2 344.6 L348.6 352.7 L355.0 367.7 L326.0 385.7 L322.1 381.8 L315.6 386.8 L307.1 382.0 L305.4 386.6 L311.1 390.9 L302.8 390.6 L300.6 399.9 L294.3 400.0 L292.0 395.2 L295.2 395.1 L292.2 392.5 L296.4 380.4 L295.6 362.4 L299.8 346.3 L290.3 337.5 L284.8 338.4 L283.4 344.9 L269.9 351.5 L270.7 360.1 L259.0 365.4 L259.1 357.9 L250.9 356.7 L255.1 355.1 L250.4 351.9 L255.1 350.5 L252.6 345.2 L243.5 347.0 L235.0 342.1 L241.5 348.1 L235.9 351.1 L241.4 354.0 L239.6 358.9 L235.8 359.3 L232.7 354.6 L224.3 355.7 L227.8 358.7 L222.1 362.3 L223.3 371.5 L228.7 379.7 L223.9 383.3 L215.7 376.6 L203.7 377.0 L205.1 372.2 L199.9 369.5 L203.7 369.1 L206.0 363.9 L203.1 362.1 L206.3 361.1 L204.4 358.8 L210.7 354.0 L205.8 356.6 L201.1 351.9 L209.9 343.2 L216.2 345.1 L199.8 321.6 L185.1 317.4 L185.9 311.9 L171.6 302.2 L170.5 296.0 L164.5 294.6 L156.0 260.3 L160.2 251.0 L152.9 250.4 L152.4 245.1 L147.7 244.5 L149.2 238.1 L145.8 236.6 L149.6 231.5 L149.1 223.4 L141.3 226.3 L141.8 220.0 L132.5 226.4 L128.4 222.7 L118.6 226.7 L114.9 220.7 L106.5 221.2 L104.0 212.1 L95.8 207.8 L87.6 213.1 L77.4 211.3 L76.6 215.8 L72.2 216.1 L65.7 202.8 L70.5 201.8 L73.9 194.3 L69.3 190.3 L73.1 169.5 L60.3 170.4 L59.6 165.6 L68.1 157.1 L63.4 152.4 L65.3 147.6 L77.1 152.8 L81.3 145.7 L91.9 143.1 L102.9 147.9 L110.1 158.1 L119.2 151.6 L119.7 163.5 L125.9 166.4 L128.6 160.0 L133.3 169.5 L126.2 179.4 L132.3 185.5 L132.5 192.2 L139.5 189.8 L138.0 185.2 L141.6 178.5 L144.8 179.7 L143.3 175.9 L153.8 163.4 L165.8 170.6 L171.2 167.2 L178.1 169.2 L179.0 163.3 L185.3 161.5 L190.8 162.9 L195.6 170.1 L211.2 169.9 L214.7 163.6 L218.4 164.7 L230.5 156.7 L223.2 150.1 L226.9 148.4 L225.6 140.5 L231.8 130.8 L225.6 127.5 L226.9 124.8 L238.3 130.4 L240.8 128.3 L238.6 125.9 L244.8 128.3 L243.9 122.1 L246.7 120.0 L250.7 131.2 L265.1 133.5 L268.7 119.6 L263.4 114.1 L258.5 117.3 L259.9 113.2 L276.0 105.7 L278.3 102.7 L274.6 99.0 L280.2 94.0 L285.0 97.0 L287.3 94.6 L291.9 102.7 L296.7 99.1 L292.8 93.8 L295.1 76.4 L289.8 71.9 L290.2 67.6 L286.0 69.7 L288.7 55.2 L280.6 44.1 L285.2 40.0 L287.8 45.7 Z" />
+          <path class="hr-border-path" d="M287.8 45.7 L294.0 43.6 L299.0 53.1 L303.2 52.8 L304.7 60.7 L310.8 60.4 L318.2 66.6 L318.6 76.4 L314.2 79.9 L322.9 89.5 L336.7 91.5 L342.0 96.3 L346.8 91.1 L345.3 97.9 L352.5 92.9 L360.4 101.5 L349.0 121.6 L343.4 125.1 L343.3 130.5 L329.5 137.0 L314.7 167.5 L317.2 174.6 L311.6 193.6 L316.9 203.6 L315.0 213.8 L318.3 215.3 L315.2 240.6 L324.0 251.5 L321.7 257.1 L324.7 262.8 L317.1 269.6 L310.7 264.9 L306.5 270.2 L297.9 271.9 L297.1 292.1 L291.7 292.1 L287.4 298.1 L291.8 306.2 L304.0 305.6 L304.0 302.5 L310.4 305.0 L319.4 317.3 L326.6 315.0 L326.8 308.9 L335.6 306.0 L349.1 316.7 L351.0 322.8 L348.1 325.0 L351.0 330.0 L348.2 331.7 L355.3 334.2 L353.4 340.0 L350.5 338.9 L355.6 342.2 L351.2 344.6 L348.6 352.7 L355.0 367.7 L326.0 385.7 L322.1 381.8 L315.6 386.8 L307.1 382.0 L305.4 386.6 L311.1 390.9 L302.8 390.6 L300.6 399.9 L294.3 400.0 L292.0 395.2 L295.2 395.1 L292.2 392.5 L296.4 380.4 L295.6 362.4 L299.8 346.3 L290.3 337.5 L284.8 338.4 L283.4 344.9 L269.9 351.5 L270.7 360.1 L259.0 365.4 L259.1 357.9 L250.9 356.7 L255.1 355.1 L250.4 351.9 L255.1 350.5 L252.6 345.2 L243.5 347.0 L235.0 342.1 L241.5 348.1 L235.9 351.1 L241.4 354.0 L239.6 358.9 L235.8 359.3 L232.7 354.6 L224.3 355.7 L227.8 358.7 L222.1 362.3 L223.3 371.5 L228.7 379.7 L223.9 383.3 L215.7 376.6 L203.7 377.0 L205.1 372.2 L199.9 369.5 L203.7 369.1 L206.0 363.9 L203.1 362.1 L206.3 361.1 L204.4 358.8 L210.7 354.0 L205.8 356.6 L201.1 351.9 L209.9 343.2 L216.2 345.1 L199.8 321.6 L185.1 317.4 L185.9 311.9 L171.6 302.2 L170.5 296.0 L164.5 294.6 L156.0 260.3 L160.2 251.0 L152.9 250.4 L152.4 245.1 L147.7 244.5 L149.2 238.1 L145.8 236.6 L149.6 231.5 L149.1 223.4 L141.3 226.3 L141.8 220.0 L132.5 226.4 L128.4 222.7 L118.6 226.7 L114.9 220.7 L106.5 221.2 L104.0 212.1 L95.8 207.8 L87.6 213.1 L77.4 211.3 L76.6 215.8 L72.2 216.1 L65.7 202.8 L70.5 201.8 L73.9 194.3 L69.3 190.3 L73.1 169.5 L60.3 170.4 L59.6 165.6 L68.1 157.1 L63.4 152.4 L65.3 147.6 L77.1 152.8 L81.3 145.7 L91.9 143.1 L102.9 147.9 L110.1 158.1 L119.2 151.6 L119.7 163.5 L125.9 166.4 L128.6 160.0 L133.3 169.5 L126.2 179.4 L132.3 185.5 L132.5 192.2 L139.5 189.8 L138.0 185.2 L141.6 178.5 L144.8 179.7 L143.3 175.9 L153.8 163.4 L165.8 170.6 L171.2 167.2 L178.1 169.2 L179.0 163.3 L185.3 161.5 L190.8 162.9 L195.6 170.1 L211.2 169.9 L214.7 163.6 L218.4 164.7 L230.5 156.7 L223.2 150.1 L226.9 148.4 L225.6 140.5 L231.8 130.8 L225.6 127.5 L226.9 124.8 L238.3 130.4 L240.8 128.3 L238.6 125.9 L244.8 128.3 L243.9 122.1 L246.7 120.0 L250.7 131.2 L265.1 133.5 L268.7 119.6 L263.4 114.1 L258.5 117.3 L259.9 113.2 L276.0 105.7 L278.3 102.7 L274.6 99.0 L280.2 94.0 L285.0 97.0 L287.3 94.6 L291.9 102.7 L296.7 99.1 L292.8 93.8 L295.1 76.4 L289.8 71.9 L290.2 67.6 L286.0 69.7 L288.7 55.2 L280.6 44.1 L285.2 40.0 L287.8 45.7 Z" />
+
+          <!-- JAI HARYANA centered cleanly inside the geographic heartland of Haryana -->
+          <g class="hr-title-group">
+            <text class="hr-text-jai" x="238" y="228">JAI</text>
+            <line class="hr-text-rule" x1="192" y1="238" x2="284" y2="238" />
+            <text class="hr-text-haryana" x="238" y="263">HARYANA</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="hr-meta-stack">
+        <div class="hr-kicker">SAVIT SHARMA · AEROSPACE ENGINEERING</div>
+        <div class="hr-progress-wrap"><div id="haryana-progress-fill"></div></div>
+        <div id="haryana-status-text">INITIALIZING 6-DOF FLIGHT SIMULATOR...</div>
+      </div>
+    </div>
+
     <!-- =====================================================
          EXECUTIVE SWISS-EDITORIAL STANDARD PORTFOLIO
          ===================================================== -->
@@ -172,7 +391,7 @@
                     <span class="hc-name">Airbus A220-300</span>
                     <span class="hc-code">NORMAL LAW FBW</span>
                   </div>
-                  <div class="hc-meta">35.1 m span · PW1524G GTF · 3D Glass Cockpit · Fowler Flaps</div>
+                  <div class="hc-meta">35.1 m span · PW1500G GTF · Open Wheel Bins · 3D Glass Cockpit</div>
                 </button>
                 <button class="hangar-card" data-aircraft="b2">
                   <div class="hc-head">
@@ -181,6 +400,16 @@
                   </div>
                   <div class="hc-meta">52.4 m span · Reflexed NACA · Split Drag-Rudders · GLAS FBW</div>
                 </button>
+              </div>
+            </div>
+
+            <div class="dock-divider"></div>
+
+            <div class="dock-section dock-spawn">
+              <div class="dock-label">DEPARTURE POSITION · CYMX</div>
+              <div class="segmented-control segmented-2">
+                <button class="spawn-pill active" data-spawn="runway">Runway 36R</button>
+                <button class="spawn-pill" data-spawn="gate">Gate A1 · Taxi</button>
               </div>
             </div>
 
@@ -201,7 +430,7 @@
             <div class="dock-section dock-cta">
               <button id="btn-fly" class="btn-solid-light">
                 <span>Enter Flight Deck</span>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
               </button>
               <button id="btn-static" class="btn-ghost-glass">
                 <span>Standard Portfolio</span>
@@ -227,6 +456,10 @@
             <button id="btn-cam-cycle" class="cmd-btn" title="Cycle 5-Mode Camera [C]">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
               <span class="cmd-val">CHASE</span>
+            </button>
+            <span class="cmd-sep"></span>
+            <button id="btn-atc-toggle" class="cmd-btn" title="Open VHF ATC Radio &amp; Clearances [X]">
+              <span class="cmd-val">ATC</span>
             </button>
             <span class="cmd-sep"></span>
             <button id="btn-weather-toggle" class="cmd-btn" title="Weather, Clouds &amp; Time of Day">
@@ -320,6 +553,25 @@
           <span>N1 <strong id="mh-n1">22%</strong></span>
         </div>
 
+        <!-- LIVE PROGRESSIVE TAXI DIRECTION & CLEARANCE BANNER -->
+        <div id="taxi-guidance-bar" class="hidden">
+          <span class="taxi-tag" id="taxi-guidance-tag">TAXIWAY ALPHA</span>
+          <strong id="taxi-guidance-text">FOLLOW CYAN CHEVRONS ALONG TAXIWAY ALPHA</strong>
+        </div>
+
+        <!-- EXPANDED VHF ATC RADIO LOG DRAWER (TOGGLED VIA ATC BUTTON OR [X]) -->
+        <aside id="atc-panel" class="hidden">
+          <div class="popover-head">
+            <span>VHF ATC RADIO · <strong id="atc-panel-freq">121.90 GND</strong></span>
+            <button id="btn-close-atc" class="icon-close">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+          </div>
+          <div class="atc-log-list" id="atc-log">
+            <div class="atc-log-entry"><span>121.90 GND</span> Ready for taxi or takeoff clearance.</div>
+          </div>
+        </aside>
+
         <!-- SUBTLE NAV-LOCK & CALLOUT TOAST -->
         <div id="nav-lock-indicator" class="hidden">
           <span class="lock-dot"></span>
@@ -378,73 +630,6 @@
           </div>
         </nav>
 
-        <!-- LEFT FLIGHT-DECK TELEMETRY & AIRBUS FCU MODULE -->
-        <aside id="hud" class="hidden">
-          <div class="panel-header">
-            <span id="fbw-status-text">NORMAL LAW</span>
-            <span class="panel-sub" id="surface-text">RUNWAY</span>
-          </div>
-
-          <div class="telemetry-grid">
-            <div class="tele-cell"><span>AoA &alpha;</span><strong id="aoa-text">0.0°</strong></div>
-            <div class="tele-cell"><span>G-LOAD</span><strong id="gforce-text">1.0 G</strong></div>
-            <div class="tele-cell"><span>L/D</span><strong id="ld-text">—</strong></div>
-            <div class="tele-cell"><span>RAD ALT</span><strong id="agl-text">0 FT</strong></div>
-          </div>
-
-          <div class="throttle-block">
-            <div class="throttle-head">
-              <span>N1 / EGT</span>
-              <strong id="throttle-text">22% · 410°C</strong>
-            </div>
-            <div class="throttle-track">
-              <div id="throttle-fill"></div>
-            </div>
-          </div>
-
-          <!-- FCU AUTOPILOT & SYSTEMS SWITCHBOARD -->
-          <div class="fcu-grid fcu-grid-3">
-            <button class="fcu-key" id="ap-indicator" title="Autopilot Master [F]">
-              <span class="fcu-led"></span><span class="fcu-k-label">AP</span><strong class="fcu-k-val">OFF</strong>
-            </button>
-            <button class="fcu-key active-led" id="fd-indicator" title="Flight Director">
-              <span class="fcu-led"></span><span class="fcu-k-label">FD</span><strong class="fcu-k-val">ON</strong>
-            </button>
-            <button class="fcu-key active-led" id="athr-indicator" title="Autothrottle">
-              <span class="fcu-led"></span><span class="fcu-k-label">A/THR</span><strong class="fcu-k-val">ON</strong>
-            </button>
-            <button class="fcu-key" id="hdg-indicator" title="Heading Hold Mode">
-              <span class="fcu-led"></span><span class="fcu-k-label">HDG</span><strong class="fcu-k-val">NAV</strong>
-            </button>
-            <button class="fcu-key" id="alt-indicator" title="Altitude Hold Mode">
-              <span class="fcu-led"></span><span class="fcu-k-label">ALT</span><strong class="fcu-k-val">HOLD</strong>
-            </button>
-            <button class="fcu-key" id="loc-indicator" title="ILS Approach Mode [L]">
-              <span class="fcu-led"></span><span class="fcu-k-label">APR</span><strong class="fcu-k-val">ARM</strong>
-            </button>
-            <button class="fcu-key" id="gear-indicator" title="Landing Gear [G]">
-              <span class="fcu-led led-green"></span><span class="fcu-k-label">GEAR</span><strong class="fcu-k-val" id="gear-text">DOWN</strong>
-            </button>
-            <button class="fcu-key" id="flaps-indicator" title="Cycle Flaps [V]">
-              <span class="fcu-led"></span><span class="fcu-k-label">FLAPS</span><strong class="fcu-k-val" id="flaps-text">0°</strong>
-            </button>
-            <button class="fcu-key" id="brk-indicator" title="Parking Brake [P]">
-              <span class="fcu-led"></span><span class="fcu-k-label">PRK</span><strong class="fcu-k-val" id="brk-text">OFF</strong>
-            </button>
-          </div>
-
-          <div class="fcu-mini-row">
-            <button id="btn-eng-toggle" class="btn-mini-sys" title="Engine Start / Shutdown [I]">ENG RUN</button>
-            <button id="btn-trim-dn" class="btn-mini-sys" title="Trim Nose Down [[]">TRIM -</button>
-            <button id="btn-trim-up" class="btn-mini-sys" title="Trim Nose Up []]">TRIM +</button>
-          </div>
-
-          <button id="btn-seq" class="btn-fcu-primary">
-            <span class="fcu-bar"></span>
-            <span id="btn-seq-label">INITIATE TAKEOFF</span>
-          </button>
-        </aside>
-
         <!-- MASTER CAUTION / WARNING ANNUNCIATORS -->
         <div id="stall-warning" class="annunciator ann-red hidden">STALL · PITCH DOWN</div>
         <div id="gpws-alert" class="annunciator ann-red ann-lg hidden">TERRAIN · PULL UP</div>
@@ -464,7 +649,7 @@
             <div><span>Rudder / Nosewheel</span><span><kbd>Q</kbd> <kbd>E</kbd></span></div>
             <div><span>Throttle / Wheel Brake</span><span><kbd>Space</kbd> <kbd>Shift</kbd></span></div>
             <div><span>Spoilers / Elevator Trim</span><span><kbd>B</kbd> <kbd>[</kbd> <kbd>]</kbd></span></div>
-            <div><span>Autopilot / ILS APR</span><span><kbd>F</kbd> <kbd>L</kbd></span></div>
+            <div><span>Autopilot / ILS APR / ATC Log</span><span><kbd>F</kbd> <kbd>L</kbd> <kbd>X</kbd></span></div>
             <div><span>Gear / Flaps / Park Brk / Eng</span><span><kbd>G</kbd> <kbd>V</kbd> <kbd>P</kbd> <kbd>I</kbd></span></div>
             <div><span>5-Mode Camera / HUD / Yoke</span><span><kbd>C</kbd> <kbd>U</kbd> <kbd>Y</kbd></span></div>
             <div><span>Free Drone Move (in Drone Cam)</span><span><kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> <kbd>O</kbd></span></div>
@@ -472,15 +657,99 @@
           </div>
         </div>
 
-        <!-- GARMIN G3000 / AIRBUS BOTTOM GLASS COCKPIT BEZEL -->
+        <!-- UNIFIED REAL COCKPIT BOTTOM FLIGHT CONTROL & GLAZESHIELD DECK -->
         <section id="cockpit-panel" class="hidden">
+          <!-- 1. NAVIGATION DISPLAY (ND) -->
           <div class="mini-radar-box" id="mini-radar-box" title="Expand Tactical Map [R]">
             <canvas id="mini-radar-canvas"></canvas>
             <span class="bezel-tag">ND · MAP</span>
           </div>
+
+          <!-- 2. PRIMARY FLIGHT DISPLAY (PFD) -->
           <div class="pfd-shell">
             <canvas id="pfd-canvas"></canvas>
           </div>
+
+          <!-- 3. CENTRAL AIRBUS FCU, TELEMETRY & FLIGHT SYSTEMS CONSOLE (#hud) -->
+          <div id="hud" class="cockpit-fcu-console">
+            <div class="cockpit-tele-strip">
+              <div class="cts-law">
+                <span id="fbw-status-text">NORMAL LAW</span>
+                <span class="panel-sub" id="surface-text">RUNWAY</span>
+              </div>
+              <div class="cts-readouts">
+                <span>AoA <strong id="aoa-text">0.0°</strong></span>
+                <span>G <strong id="gforce-text">1.0 G</strong></span>
+                <span>L/D <strong id="ld-text">—</strong></span>
+                <span>RAD <strong id="agl-text">0 FT</strong></span>
+              </div>
+              <div class="cts-n1">
+                <span>N1/EGT <strong id="throttle-text">22% · 410°C</strong></span>
+                <div class="throttle-track"><div id="throttle-fill"></div></div>
+              </div>
+            </div>
+
+            <div class="cockpit-switches-row">
+              <!-- FCU Autopilot Modes -->
+              <button class="fcu-key" id="ap-indicator" title="Autopilot Master [F]">
+                <span class="fcu-led"></span><span class="fcu-k-label">AP</span><strong class="fcu-k-val">OFF</strong>
+              </button>
+              <button class="fcu-key active-led" id="fd-indicator" title="Flight Director">
+                <span class="fcu-led"></span><span class="fcu-k-label">FD</span><strong class="fcu-k-val">ON</strong>
+              </button>
+              <button class="fcu-key active-led" id="athr-indicator" title="Autothrottle">
+                <span class="fcu-led"></span><span class="fcu-k-label">A/THR</span><strong class="fcu-k-val">ON</strong>
+              </button>
+              <button class="fcu-key" id="hdg-indicator" title="Heading / NAV Mode">
+                <span class="fcu-led"></span><span class="fcu-k-label">HDG</span><strong class="fcu-k-val">NAV</strong>
+              </button>
+              <button class="fcu-key" id="alt-indicator" title="Altitude / VS / FLC Mode">
+                <span class="fcu-led"></span><span class="fcu-k-label">ALT</span><strong class="fcu-k-val">HOLD</strong>
+              </button>
+              <button class="fcu-key" id="loc-indicator" title="ILS Approach Mode [L]">
+                <span class="fcu-led"></span><span class="fcu-k-label">APR</span><strong class="fcu-k-val">ARM</strong>
+              </button>
+              <span class="cockpit-vsep"></span>
+              <!-- Primary Aircraft Mechanical Systems -->
+              <button class="fcu-key" id="gear-indicator" title="Landing Gear [G]">
+                <span class="fcu-led led-green"></span><span class="fcu-k-label">GEAR</span><strong class="fcu-k-val" id="gear-text">DOWN</strong>
+              </button>
+              <button class="fcu-key" id="flaps-indicator" title="Cycle Flaps [V]">
+                <span class="fcu-led"></span><span class="fcu-k-label">FLAPS</span><strong class="fcu-k-val" id="flaps-text">0°</strong>
+              </button>
+              <button class="fcu-key" id="brk-indicator" title="Parking Brake [P]">
+                <span class="fcu-led"></span><span class="fcu-k-label">PRK</span><strong class="fcu-k-val" id="brk-text">OFF</strong>
+              </button>
+            </div>
+
+            <div class="cockpit-bottom-strip">
+              <button id="btn-eng-toggle" class="btn-mini-sys" title="Engine Start / Shutdown [I]">ENG RUN</button>
+              <button id="btn-trim-dn" class="btn-mini-sys" title="Trim Nose Down [[]">TRIM -</button>
+              <button id="btn-trim-up" class="btn-mini-sys" title="Trim Nose Up []]">TRIM +</button>
+              <button id="btn-seq" class="btn-fcu-primary">
+                <span class="fcu-bar"></span>
+                <span id="btn-seq-label">INITIATE AUTO TAKEOFF</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 4. INTEGRATED VHF ATC RADIO & TAXIWAY CLEARANCE PEDESTAL -->
+          <div class="cockpit-atc-deck">
+            <div class="cad-head">
+              <span class="cad-dot"></span>
+              <span class="cad-label">VHF ATC</span>
+              <strong id="atc-freq-badge">121.90 GND</strong>
+            </div>
+            <div class="cad-grid">
+              <button id="btn-atc-taxi" class="atc-cmd-btn" title="Request Taxi to Active Runway via Taxiway Alpha">REQ TAXI</button>
+              <button id="btn-atc-autotaxi" class="atc-cmd-btn atc-accent" title="Engage Autonomous Taxi along ATC Route">AUTO-TAXI</button>
+              <button id="btn-atc-takeoff" class="atc-cmd-btn atc-go" title="Request Tower Cleared for Takeoff">CLR TAKEOFF</button>
+              <button id="btn-atc-approach" class="atc-cmd-btn" title="Request ILS Approach or Landing Clearance">CLR LAND</button>
+              <button id="btn-atc-gate" class="atc-cmd-btn cad-wide" title="Request Ground Taxi to Terminal Gate A1">TAXI TO GATE A1</button>
+            </div>
+          </div>
+
+          <!-- 5. MASTER AP SWITCH -->
           <div class="fcu-master-block">
             <div class="fcu-master-title">MASTER AP</div>
             <button id="btn-ap-toggle" class="fcu-master-btn">
@@ -488,9 +757,8 @@
               <span class="master-text">OFF</span>
             </button>
             <div class="fcu-quick-hint">
-              <span><kbd>F</kbd> AP</span>
-              <span><kbd>C</kbd> Cam</span>
-              <span><kbd>U</kbd> HUD</span>
+              <span><kbd>F</kbd> AP · <kbd>C</kbd> Cam</span>
+              <span><kbd>X</kbd> ATC · <kbd>U</kbd> HUD</span>
             </div>
           </div>
         </section>

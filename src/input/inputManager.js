@@ -117,6 +117,7 @@ export class InputManager {
     else if (k === 'y' && cb.onToggleMouseYoke) cb.onToggleMouseYoke();
     else if (k === 'p' && cb.onToggleParkingBrake) cb.onToggleParkingBrake();
     else if (k === 'i' && cb.onToggleEngines) cb.onToggleEngines();
+    else if (k === 'x' && cb.onToggleAtc) cb.onToggleAtc();
     else if (k === 'escape' && cb.onEscape) cb.onEscape();
   }
 

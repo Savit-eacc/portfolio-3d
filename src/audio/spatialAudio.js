@@ -205,6 +205,38 @@ export class SpatialAudioEngine {
   }
 
   /**
+   * Play VHF Aviation Radio Squelch Chirp + Optional Spoken ATC Clearance!
+   */
+  playAtcTransmission(spokenText = '') {
+    if (this.isSilenced) return;
+    if (this.initialized && this.ctx) {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1180, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.055);
+      g.gain.setValueAtTime(0.08, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+      osc.connect(g).connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.075);
+    }
+    if (spokenText && this._speechAvailable) {
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(spokenText);
+        utter.rate = 1.12;
+        utter.pitch = 0.94;
+        utter.volume = 0.62;
+        window.speechSynthesis.speak(utter);
+      } catch {
+        // Ignore browser autoplay speech blocks silently
+      }
+    }
+  }
+
+  /**
    * Speak authentic cockpit GPWS / V-Speed callouts (500, 400, 300, 200, 100, 50, 40, 30, 20, 10, RETARD, V1, ROTATE)
    */
   triggerCallout(text) {

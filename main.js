@@ -6,11 +6,13 @@ import { AIRCRAFT_SPECS } from './src/aircraft/specs.js';
 import { createAircraftModel, loadHybridAircraftModel } from './src/aircraft/builder.js';
 import { FlightDynamicsModel } from './src/physics/fdm.js';
 import { AutopilotSystem } from './src/physics/autopilot.js';
+import { AtcController } from './src/physics/atc.js';
 import { getTerrainHeight, buildTerrainWorld } from './src/world/terrain.js';
 import { buildWaterSurface } from './src/world/water.js';
 import { SkyAtmosphereSystem } from './src/world/sky.js';
 import { VolumetricCloudWeatherSystem } from './src/world/clouds.js';
 import { buildAirports } from './src/world/airports.js';
+import { AeroVaporSystem } from './src/world/aeroVapor.js';
 import { InputManager } from './src/input/inputManager.js';
 import { CameraRig } from './src/camera/cameraRig.js';
 import { SpatialAudioEngine } from './src/audio/spatialAudio.js';
@@ -18,129 +20,46 @@ import { AvionicsRenderer } from './src/ui/avionicsRenderer.js';
 import { buildStandardPortfolioHTML, portfolioContent } from './content.js';
 
 // =========================================================================
-// 1. RENDERER, SCENE, FLOATING ORIGIN & SUBSYSTEM INITIALIZATION
+// 1. DOM REFERENCES & INSTANT HARYANA SPLASH CONTROLLER
 // =========================================================================
-const canvas = document.getElementById('gameCanvas');
-const renderer = new THREE.WebGLRenderer({
-  canvas,
-  antialias: true,
-  powerPreference: 'high-performance',
-  stencil: false
+const splashStartMs = performance.now();
+const splashEl = document.getElementById('haryana-splash');
+const splashProgressEl = document.getElementById('haryana-progress-fill');
+const splashStatusEl = document.getElementById('haryana-status-text');
+
+function setSplashProgress(pct, label) {
+  if (splashProgressEl) splashProgressEl.style.width = `${pct}%`;
+  if (splashStatusEl && label) splashStatusEl.textContent = label;
+}
+
+let splashDismissed = false;
+let simReady = false;
+function dismissHaryanaSplash() {
+  if (splashDismissed) return;
+  splashDismissed = true;
+  if (splashEl) {
+    splashEl.classList.add('splash-exit');
+    setTimeout(() => splashEl.classList.add('hidden'), 600);
+  }
+}
+splashEl?.addEventListener('click', () => {
+  if (simReady) dismissHaryanaSplash();
 });
-// Smart Retina DPR cap (1.25 max -> razor sharp on 4K/Retina while cutting pixel fill-rate 61% vs 2x!)
-let activeDpr = Math.min(window.devicePixelRatio || 1, 1.25);
-renderer.setPixelRatio(activeDpr);
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
 
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.12, 120000);
-
-// Double-precision Floating Origin Manager (eliminates 32-bit float jitter at FL410 & global range!)
-const floatingOrigin = new FloatingOrigin(2500);
-const worldRoot = new THREE.Group();
-scene.add(worldRoot);
-
-// Phase 3: Photorealistic World, Fresnel Water, Ephemeris Sky, Raymarched Volumetric Clouds & Airports
-const terrainWorld = buildTerrainWorld(worldRoot);
-const waterSystem = buildWaterSurface(worldRoot);
-const skySystem = new SkyAtmosphereSystem(renderer, scene);
-const cloudWeather = new VolumetricCloudWeatherSystem(scene);
-const airportsSystem = buildAirports(worldRoot);
-skySystem.bindWorld(terrainWorld, airportsSystem);
-
-// Phase 1 & 2: CAD/glTF Aircraft Pipeline + 120 Hz RK4 6-DoF FDM + Autopilot
-let activeAircraftId = 'a220';
-const fdm = new FlightDynamicsModel(activeAircraftId, getTerrainHeight);
-const autopilot = new AutopilotSystem();
-let activeAircraft = null;
-
-function mountAircraft(id, preserveFlight = false) {
-  activeAircraftId = id;
-  if (activeAircraft) {
-    scene.remove(activeAircraft.root);
-    if (activeAircraft.effectsRoot) scene.remove(activeAircraft.effectsRoot);
-  }
-  fdm.setAircraft(id, preserveFlight);
-  activeAircraft = createAircraftModel(id);
-  scene.add(activeAircraft.root);
-  if (activeAircraft.effectsRoot) scene.add(activeAircraft.effectsRoot);
-
-  // Attempt optional external glTF 2.0 / GLB model upgrade (falls back seamlessly to CAD loft!)
-  loadHybridAircraftModel(id, (glbLoaded) => {
-    if (glbLoaded && activeAircraftId === id) {
-      scene.remove(activeAircraft.root);
-      if (activeAircraft.effectsRoot) scene.remove(activeAircraft.effectsRoot);
-      activeAircraft = glbLoaded;
-      scene.add(activeAircraft.root);
-      if (activeAircraft.effectsRoot) scene.add(activeAircraft.effectsRoot);
-    }
-  });
-
-  // Update intro cards & topbar label
-  document.querySelectorAll('.hangar-card').forEach((c) => {
-    c.classList.toggle('active', c.dataset.aircraft === id);
-  });
-  const acBtnVal = document.querySelector('#btn-aircraft-cycle .cmd-val');
-  if (acBtnVal) acBtnVal.textContent = id === 'a220' ? 'A220' : 'B-2';
-}
-
-mountAircraft('a220', false);
-fdm.resetToAirport(AIRPORTS_DATA[0], 680);
-
-// Apply initial default weather (Scattered Cumulus + Golden Hour 17:36!)
-let activeWeatherId = 'scattered';
-function applyWeatherPreset(presetId) {
-  const preset = WEATHER_PRESETS[presetId] || WEATHER_PRESETS.scattered;
-  activeWeatherId = preset.id;
-  fdm.atmosphere.applyWeather(preset);
-  cloudWeather.applyWeather(preset);
-  skySystem.setWeatherAtmosphere({
-    visibilityM: preset.visibilityM,
-    stormDarkness: preset.lightning ? 0.85 : preset.cloudCoverage > 0.72 ? 0.55 : 0.0
-  });
-  syncWeatherUI();
-}
-applyWeatherPreset('scattered');
-
-// Phase 4: Camera Suite, Spatial Audio, Avionics Renderer & Input Manager
-const cameraRig = new CameraRig(camera, canvas);
-const spatialAudio = new SpatialAudioEngine();
-const avionics = new AvionicsRenderer();
-
-// Dynamic 3D Tire Touchdown Smoke & Wingtip Contrails Pool
-const smokeGroup = new THREE.Group();
-scene.add(smokeGroup);
-const smokeGeo = new THREE.SphereGeometry(1.1, 7, 7);
-const smokeParticles = [];
-function spawnTouchdownSmoke(worldPos, count = 6, colorHex = 0xe2e8f0) {
-  const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.55, depthWrite: false });
-  for (let i = 0; i < count; i++) {
-    const m = new THREE.Mesh(smokeGeo, mat.clone());
-    floatingOrigin.worldToLocal(
-      worldPos.x + (Math.random() - 0.5) * 4.0,
-      worldPos.y - fdm.spec.dimensions.gearHeight + 0.6,
-      worldPos.z + (Math.random() - 0.5) * 4.0,
-      m.position
-    );
-    smokeGroup.add(m);
-    smokeParticles.push({ mesh: m, vy: 1.5 + Math.random() * 2.2, life: 0, maxLife: 1.4 + Math.random() * 0.8 });
-  }
-}
-
-// =========================================================================
-// 2. DOM REFERENCES, STANDARD PORTFOLIO MOUNT & UI STATE
-// =========================================================================
 const els = {
   staticPortfolio: document.getElementById('static-portfolio'),
   staticContent: document.getElementById('static-content'),
   introScreen: document.getElementById('intro-screen'),
   topBar: document.getElementById('top-bar'),
+  atcBox: document.getElementById('atc-box'),
   atcText: document.getElementById('atc-text'),
+  atcPanel: document.getElementById('atc-panel'),
+  atcPanelFreq: document.getElementById('atc-panel-freq'),
+  atcFreqBadge: document.getElementById('atc-freq-badge'),
+  atcLog: document.getElementById('atc-log'),
+  taxiGuidanceBar: document.getElementById('taxi-guidance-bar'),
+  taxiGuidanceTag: document.getElementById('taxi-guidance-tag'),
+  taxiGuidanceText: document.getElementById('taxi-guidance-text'),
   cornerNav: document.getElementById('corner-nav'),
   hud: document.getElementById('hud'),
   cockpitPanel: document.getElementById('cockpit-panel'),
@@ -168,21 +87,64 @@ const els = {
   overspeedAlert: document.getElementById('overspeed-alert')
 };
 
-// Mount Executive Swiss-Editorial Standard Portfolio immediately!
-if (els.staticContent) {
-  els.staticContent.innerHTML = buildStandardPortfolioHTML();
+// Lightweight core state objects (zero GPU cost at parse time!)
+const canvas = document.getElementById('gameCanvas');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.5, 65000);
+const floatingOrigin = new FloatingOrigin(2500);
+const worldRoot = new THREE.Group();
+scene.add(worldRoot);
+
+let renderer = null;
+let terrainWorld = null;
+let waterSystem = null;
+let skySystem = null;
+let cloudWeather = null;
+let airportsSystem = null;
+let aeroVapor = null;
+let activeAircraft = null;
+
+let activeAircraftId = 'a220';
+let selectedSpawnMode = 'runway'; // 'runway' | 'gate'
+let activeWeatherId = 'scattered';
+
+const fdm = new FlightDynamicsModel(activeAircraftId, getTerrainHeight);
+const autopilot = new AutopilotSystem();
+const atc = new AtcController();
+const cameraRig = new CameraRig(camera, canvas);
+const spatialAudio = new SpatialAudioEngine();
+const avionics = new AvionicsRenderer();
+
+// Dynamic 3D Tire Touchdown Smoke Pool (touchdown puffs ONLY — wingtip vortices now use AeroVaporSystem!)
+const smokeGroup = new THREE.Group();
+scene.add(smokeGroup);
+const smokeGeo = new THREE.SphereGeometry(1.1, 7, 7);
+const smokeParticles = [];
+function spawnTouchdownSmoke(worldPos, count = 6, colorHex = 0xe2e8f0) {
+  const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.48, depthWrite: false });
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.Mesh(smokeGeo, mat.clone());
+    floatingOrigin.worldToLocal(
+      worldPos.x + (Math.random() - 0.5) * 4.0,
+      worldPos.y - fdm.spec.dimensions.gearHeight + 0.6,
+      worldPos.z + (Math.random() - 0.5) * 4.0,
+      m.position
+    );
+    smokeGroup.add(m);
+    smokeParticles.push({ mesh: m, vy: 1.4 + Math.random() * 2.0, life: 0, maxLife: 1.3 + Math.random() * 0.7 });
+  }
 }
 
-// Configure crisp 2x HiDPI backing resolutions for PFD, Mini-Radar & Tactical Map
-function configureHiDpiCanvas(el, cssW, cssH) {
+// Configure native-1x crisp backing resolutions for bottom cockpit PFD & Mini-ND (4x fewer CPU pixels, zero redraw hitch!)
+function configureCanvasSize(el, cssW, cssH, dprCap = 1) {
   if (!el) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
   el.width = Math.round(cssW * dpr);
   el.height = Math.round(cssH * dpr);
 }
-configureHiDpiCanvas(els.pfdCanvas, 320, 184);
-configureHiDpiCanvas(els.miniRadarCanvas, 152, 152);
-configureHiDpiCanvas(els.radarCanvas, 780, 660);
+configureCanvasSize(els.pfdCanvas, 286, 146, 1);
+configureCanvasSize(els.miniRadarCanvas, 138, 146, 1);
+configureCanvasSize(els.radarCanvas, 780, 660, 1.5);
 
 // Floating 3D Airport Waypoint Markers
 const waypointEls = AIRPORTS_DATA.map((ap) => {
@@ -203,11 +165,91 @@ let modalOpen = false;
 let radarOpen = false;
 
 function showToast(msg, dur = 3.0) {
+  if (!els.toastBanner) return;
   els.toastBanner.textContent = msg;
   els.toastBanner.classList.remove('hidden');
   toastTimer = dur;
 }
 
+function renderAtcLog(latestMsg, radioLog = []) {
+  if (els.atcText && latestMsg) {
+    els.atcText.textContent = latestMsg;
+    els.atcText._prev = latestMsg;
+  }
+  if (els.atcFreqBadge) els.atcFreqBadge.textContent = atc.frequency;
+  if (els.atcPanelFreq) els.atcPanelFreq.textContent = atc.frequency;
+  if (els.atcLog && radioLog.length > 0) {
+    els.atcLog.innerHTML = radioLog
+      .map((entry) => `<div class="atc-log-entry"><span>${entry.freq}</span>${entry.sender}: ${entry.text}</div>`)
+      .join('');
+  }
+}
+atc.bind(spatialAudio, renderAtcLog);
+
+function mountAircraft(id, preserveFlight = false) {
+  activeAircraftId = id;
+  if (activeAircraft) {
+    scene.remove(activeAircraft.root);
+    if (activeAircraft.effectsRoot) scene.remove(activeAircraft.effectsRoot);
+  }
+  fdm.setAircraft(id, preserveFlight);
+  activeAircraft = createAircraftModel(id);
+  scene.add(activeAircraft.root);
+  if (activeAircraft.effectsRoot) scene.add(activeAircraft.effectsRoot);
+  if (aeroVapor) aeroVapor.reset();
+
+  // Attempt optional external glTF 2.0 / GLB model upgrade (falls back seamlessly to CAD loft!)
+  loadHybridAircraftModel(id, (glbLoaded) => {
+    if (glbLoaded && activeAircraftId === id) {
+      scene.remove(activeAircraft.root);
+      if (activeAircraft.effectsRoot) scene.remove(activeAircraft.effectsRoot);
+      activeAircraft = glbLoaded;
+      scene.add(activeAircraft.root);
+      if (activeAircraft.effectsRoot) scene.add(activeAircraft.effectsRoot);
+    }
+  });
+
+  document.querySelectorAll('.hangar-card').forEach((c) => {
+    c.classList.toggle('active', c.dataset.aircraft === id);
+  });
+  const acBtnVal = document.querySelector('#btn-aircraft-cycle .cmd-val');
+  if (acBtnVal) acBtnVal.textContent = id === 'a220' ? 'A220' : 'B-2';
+}
+
+function applySpawnPosition(mode = selectedSpawnMode) {
+  selectedSpawnMode = mode;
+  document.querySelectorAll('.spawn-pill').forEach((p) => {
+    p.classList.toggle('active', p.dataset.spawn === mode);
+  });
+  autopilot.disengage();
+  floatingOrigin.reset(worldRoot);
+  if (mode === 'gate') {
+    fdm.resetToGate(AIRPORTS_DATA[0]);
+  } else {
+    fdm.resetToAirport(AIRPORTS_DATA[0], 680);
+  }
+  atc.syncSpawnState(fdm, mode);
+  if (aeroVapor) aeroVapor.reset();
+  syncFcuButtons(true);
+}
+
+function applyWeatherPreset(presetId) {
+  const preset = WEATHER_PRESETS[presetId] || WEATHER_PRESETS.scattered;
+  activeWeatherId = preset.id;
+  fdm.atmosphere.applyWeather(preset);
+  if (cloudWeather) cloudWeather.applyWeather(preset);
+  if (skySystem) {
+    skySystem.setWeatherAtmosphere({
+      visibilityM: preset.visibilityM,
+      stormDarkness: preset.lightning ? 0.85 : preset.cloudCoverage > 0.72 ? 0.55 : 0.0
+    });
+  }
+  syncWeatherUI();
+}
+
+// =========================================================================
+// 2. STANDARD PORTFOLIO, FIGURE LIGHTBOX & FLIGHT MODE NAVIGATION
+// =========================================================================
 function openDossierModal(zoneId) {
   const html = portfolioContent[zoneId];
   if (!html) return;
@@ -227,7 +269,6 @@ function closeDossierModal() {
 
 let activePortfolioSlide = 0;
 let manualPortfolioSlideLock = false;
-
 function setPortfolioBgSlide(idx) {
   activePortfolioSlide = idx;
   document.querySelectorAll('.ed-bg-slide').forEach((s) => {
@@ -245,7 +286,6 @@ document.querySelectorAll('.ed-bg-dot').forEach((btn) => {
   });
 });
 
-// Smoothly crossfade across all 3 Starship photographs + highlight active left-aligned resume nav link on scroll!
 els.staticPortfolio?.addEventListener('scroll', () => {
   const sp = els.staticPortfolio;
   if (!manualPortfolioSlideLock) {
@@ -254,7 +294,6 @@ els.staticPortfolio?.addEventListener('scroll', () => {
     const idx = ratio < 0.30 ? 0 : ratio < 0.70 ? 1 : 2;
     if (idx !== activePortfolioSlide) setPortfolioBgSlide(idx);
   }
-  // Highlight current section in the top left resume ribbon
   const sections = ['sec-about', 'sec-experience', 'sec-projects', 'sec-education', 'sec-skills'];
   let activeId = 'sec-about';
   for (const id of sections) {
@@ -266,9 +305,7 @@ els.staticPortfolio?.addEventListener('scroll', () => {
   });
 }, { passive: true });
 
-// =========================================================================
-// INTERACTIVE VECTOR FIGURE MAGNIFIER LIGHTBOX (CLICK ANY FIG. 01–03 TO ZOOM!)
-// =========================================================================
+// Interactive Vector Figure Magnifier Lightbox
 const figLightbox = document.getElementById('figure-lightbox');
 const figLbNum = document.getElementById('fig-lb-num');
 const figLbTitle = document.getElementById('fig-lb-title');
@@ -309,12 +346,9 @@ function closeFigureLightbox() {
   figLightbox?.classList.add('hidden');
 }
 
-// Event delegation handles magnifiable figures in BOTH Standard Portfolio AND In-Flight Dossier Modal!
 document.addEventListener('click', (e) => {
   const fig = e.target.closest('.ed-figure-zoomable');
-  if (fig) {
-    openFigureLightbox(fig);
-  }
+  if (fig) openFigureLightbox(fig);
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && figLightbox && !figLightbox.classList.contains('hidden')) {
@@ -323,25 +357,11 @@ document.addEventListener('keydown', (e) => {
     openFigureLightbox(document.activeElement);
   }
 });
-
 document.getElementById('fig-lb-close')?.addEventListener('click', closeFigureLightbox);
-figLightbox?.addEventListener('click', (e) => {
-  if (e.target === figLightbox) closeFigureLightbox();
-});
-document.getElementById('fig-zoom-in')?.addEventListener('click', () => {
-  figScale = Math.min(3.5, figScale + 0.25);
-  applyFigTransform();
-});
-document.getElementById('fig-zoom-out')?.addEventListener('click', () => {
-  figScale = Math.max(0.75, figScale - 0.25);
-  applyFigTransform();
-});
-document.getElementById('fig-zoom-reset')?.addEventListener('click', () => {
-  figScale = 1.35;
-  figPanX = 0;
-  figPanY = 0;
-  applyFigTransform();
-});
+figLightbox?.addEventListener('click', (e) => { if (e.target === figLightbox) closeFigureLightbox(); });
+document.getElementById('fig-zoom-in')?.addEventListener('click', () => { figScale = Math.min(3.5, figScale + 0.25); applyFigTransform(); });
+document.getElementById('fig-zoom-out')?.addEventListener('click', () => { figScale = Math.max(0.75, figScale - 0.25); applyFigTransform(); });
+document.getElementById('fig-zoom-reset')?.addEventListener('click', () => { figScale = 1.35; figPanX = 0; figPanY = 0; applyFigTransform(); });
 figLbStage?.addEventListener('wheel', (e) => {
   e.preventDefault();
   figScale = THREE.MathUtils.clamp(figScale - e.deltaY * 0.0015, 0.75, 3.5);
@@ -361,12 +381,14 @@ window.addEventListener('mousemove', (e) => {
 window.addEventListener('mouseup', () => { figDragging = false; });
 
 function openStandardPortfolio() {
+  if (els.staticContent && !els.staticContent.innerHTML) {
+    els.staticContent.innerHTML = buildStandardPortfolioHTML();
+  }
   els.staticPortfolio.classList.remove('hidden');
   els.staticPortfolio.scrollTop = 0;
   manualPortfolioSlideLock = false;
   setPortfolioBgSlide(0);
   inputManager.setEnabled(false);
-  // Immediately silence all 3D simulator audio & GPWS speech when entering Standard Portfolio!
   spatialAudio.setExternalMute(true);
 }
 
@@ -393,7 +415,8 @@ function toggleAutopilot() {
   spatialAudio.init();
   const on = autopilot.toggle(fdm, (arrivedAp) => {
     spatialAudio.playChime(660, 0.25);
-    showToast(`ARRIVED AT ${arrivedAp.icao} · OPENING ${arrivedAp.title}`, 4.0);
+    atc.activeAirport = arrivedAp;
+    showToast(`ARRIVED AT ${arrivedAp.icao} · CLICK "TAXI TO GATE A1" OR READ DOSSIER`, 4.5);
     setTimeout(() => openDossierModal(arrivedAp.id), 900);
   });
   spatialAudio.playChime(on ? 880 : 520, 0.14);
@@ -411,7 +434,6 @@ function toggleMinimalHud() {
   minimalHudMode = !minimalHudMode;
   document.getElementById('btn-minhud-toggle')?.classList.toggle('active', minimalHudMode);
   if (gameStarted) {
-    els.hud.classList.toggle('hidden', minimalHudMode);
     els.cornerNav.classList.toggle('hidden', minimalHudMode);
     els.cockpitPanel.classList.toggle('hidden', minimalHudMode);
     els.minimalHud.classList.toggle('hidden', !minimalHudMode);
@@ -437,8 +459,15 @@ function toggleRadar(forceState = null) {
   els.radarOverlay.classList.toggle('hidden', !radarOpen);
 }
 
+function toggleAtcPanel(forceState = null) {
+  if (!els.atcPanel) return;
+  const open = forceState !== null ? forceState : els.atcPanel.classList.contains('hidden');
+  els.atcPanel.classList.toggle('hidden', !open);
+  document.getElementById('btn-atc-toggle')?.classList.toggle('active', open);
+}
+
 // =========================================================================
-// 3. INPUT MANAGER & FULL UI EVENT WIRING
+// 3. INPUT MANAGER & FULL FLIGHT-DECK + ATC EVENT WIRING
 // =========================================================================
 const inputManager = new InputManager({
   onToggleAP: () => toggleAutopilot(),
@@ -459,6 +488,7 @@ const inputManager = new InputManager({
   },
   onCycleCamera: () => cycleCamera(),
   onCycleSky: () => {
+    if (!skySystem) return;
     const hr = skySystem.togglePreset();
     syncWeatherUI();
     showToast(`LOCAL TIME: ${String(Math.floor(hr)).padStart(2, '0')}:${String(Math.round((hr % 1) * 60)).padStart(2, '0')}`);
@@ -483,9 +513,11 @@ const inputManager = new InputManager({
     showToast(`ENGINES ${state}`);
     syncFcuButtons();
   },
+  onToggleAtc: () => toggleAtcPanel(),
   onEscape: () => {
     if (modalOpen) closeDossierModal();
     else if (radarOpen) toggleRadar(false);
+    else if (!els.atcPanel.classList.contains('hidden')) toggleAtcPanel(false);
     else if (!els.weatherDrawer.classList.contains('hidden')) els.weatherDrawer.classList.add('hidden');
     else if (!els.controlsPopover.classList.contains('hidden')) els.controlsPopover.classList.add('hidden');
   },
@@ -493,14 +525,22 @@ const inputManager = new InputManager({
     showToast(connected ? `HOTAS / GAMEPAD CONNECTED: ${name.slice(0, 28)}` : 'GAMEPAD DISCONNECTED');
   }
 });
-
 inputManager.bindTouchControls(els.mobileControls);
 
-// Intro Hangar Cards & Environment Pills
+// Intro Hangar Cards, Spawn Position & Atmosphere Pills
 document.querySelectorAll('.hangar-card').forEach((btn) => {
   btn.addEventListener('click', () => {
+    if (!simReady) return;
     mountAircraft(btn.dataset.aircraft, false);
-    fdm.resetToAirport(AIRPORTS_DATA[0], 680);
+    applySpawnPosition(selectedSpawnMode);
+  });
+});
+
+document.querySelectorAll('.spawn-pill').forEach((pill) => {
+  pill.addEventListener('click', () => {
+    selectedSpawnMode = pill.dataset.spawn || 'runway';
+    document.querySelectorAll('.spawn-pill').forEach((p) => p.classList.toggle('active', p === pill));
+    if (simReady) applySpawnPosition(selectedSpawnMode);
   });
 });
 
@@ -508,6 +548,7 @@ document.querySelectorAll('.atmo-pill').forEach((pill) => {
   pill.addEventListener('click', () => {
     document.querySelectorAll('.atmo-pill').forEach((p) => p.classList.remove('active'));
     pill.classList.add('active');
+    if (!skySystem) return;
     const mode = pill.dataset.atmo;
     if (mode === 'sunset') {
       skySystem.setTimeOfDay(19.85, true);
@@ -531,7 +572,6 @@ function enterFlightDeck() {
   gameStarted = true;
   els.introScreen.classList.add('hidden');
   els.topBar.classList.remove('hidden');
-  els.hud.classList.toggle('hidden', minimalHudMode);
   els.cornerNav.classList.toggle('hidden', minimalHudMode);
   els.cockpitPanel.classList.toggle('hidden', minimalHudMode);
   els.minimalHud.classList.toggle('hidden', !minimalHudMode);
@@ -539,6 +579,10 @@ function enterFlightDeck() {
     els.mobileControls.classList.remove('hidden');
   }
   inputManager.setEnabled(true);
+  if (selectedSpawnMode === 'gate') {
+    atc.requestTaxiToRunway(fdm);
+    showToast('AT GATE A1 · FOLLOW CYAN TAXIWAY ALPHA CHEVRONS OR CLICK AUTO-TAXI', 4.5);
+  }
 }
 
 document.getElementById('btn-fly')?.addEventListener('click', enterFlightDeck);
@@ -553,19 +597,56 @@ document.getElementById('btn-hero-fly')?.addEventListener('click', () => {
   enterFlightDeck();
 });
 
-// Top Command Bar Controls
+// Top Command Bar & ATC Radio Controls
 document.getElementById('btn-aircraft-cycle')?.addEventListener('click', () => {
   const next = activeAircraftId === 'a220' ? 'b2' : 'a220';
   mountAircraft(next, true);
   showToast(`ACTIVE AIRCRAFT: ${AIRCRAFT_SPECS[next].name}`);
 });
 document.getElementById('btn-cam-cycle')?.addEventListener('click', cycleCamera);
-document.getElementById('btn-weather-toggle')?.addEventListener('click', () => {
-  els.weatherDrawer.classList.toggle('hidden');
+document.getElementById('btn-atc-toggle')?.addEventListener('click', () => toggleAtcPanel());
+els.atcBox?.addEventListener('click', () => toggleAtcPanel());
+document.getElementById('btn-close-atc')?.addEventListener('click', () => toggleAtcPanel(false));
+
+document.getElementById('btn-atc-taxi')?.addEventListener('click', () => {
+  spatialAudio.init();
+  atc.requestTaxiToRunway(fdm);
+  showToast(`ATC: TAXI TO RWY ${atc.activeRunwayLabel} VIA TAXIWAY ALPHA`);
 });
-document.getElementById('btn-close-wx')?.addEventListener('click', () => {
-  els.weatherDrawer.classList.add('hidden');
+document.getElementById('btn-atc-autotaxi')?.addEventListener('click', () => {
+  spatialAudio.init();
+  if (!fdm.onGround) {
+    showToast('AUTO-TAXI AVAILABLE ON GROUND ONLY');
+    return;
+  }
+  if (atc.taxiRoute.length === 0) {
+    atc.requestTaxiToRunway(fdm);
+  }
+  const ok = autopilot.startAutoTaxi(fdm, atc);
+  if (ok) {
+    showToast('AUTO-TAXI ENGAGED · FOLLOWING ATC TAXIWAY ALPHA DIRECTIONS');
+    syncFcuButtons();
+  }
 });
+document.getElementById('btn-atc-takeoff')?.addEventListener('click', () => {
+  spatialAudio.init();
+  atc.requestTakeoffClearance(fdm);
+  showToast(`TOWER: RUNWAY ${atc.activeRunwayLabel}, CLEARED FOR TAKEOFF`, 3.6);
+});
+document.getElementById('btn-atc-approach')?.addEventListener('click', () => {
+  spatialAudio.init();
+  atc.requestApproachOrLanding(fdm, autopilot);
+  showToast(fdm.onGround ? `TOWER: CLEARED FOR TAKEOFF` : `ATC: CLEARED APPROACH / LANDING`, 3.4);
+});
+document.getElementById('btn-atc-gate')?.addEventListener('click', () => {
+  spatialAudio.init();
+  if (atc.requestTaxiToGate(fdm)) {
+    showToast('GROUND: VACATE RUNWAY & FOLLOW CHEVRONS TO GATE A1', 3.8);
+  }
+});
+
+document.getElementById('btn-weather-toggle')?.addEventListener('click', () => els.weatherDrawer.classList.toggle('hidden'));
+document.getElementById('btn-close-wx')?.addEventListener('click', () => els.weatherDrawer.classList.add('hidden'));
 document.getElementById('btn-yoke-toggle')?.addEventListener('click', toggleMouseYoke);
 document.getElementById('btn-minhud-toggle')?.addEventListener('click', toggleMinimalHud);
 document.getElementById('fast-forward-btn')?.addEventListener('click', () => {
@@ -584,18 +665,11 @@ document.getElementById('radar-nav-btn')?.addEventListener('click', () => toggle
 document.getElementById('mini-radar-box')?.addEventListener('click', () => toggleRadar(true));
 document.getElementById('close-radar-btn')?.addEventListener('click', () => toggleRadar(false));
 document.getElementById('btn-reset-rwy')?.addEventListener('click', () => {
-  autopilot.disengage();
-  floatingOrigin.reset(worldRoot);
-  fdm.resetToAirport(AIRPORTS_DATA[0], 680);
-  syncFcuButtons();
+  applySpawnPosition('runway');
   showToast('RESET TO MIRABEL CYMX RUNWAY 36R');
 });
-document.getElementById('btn-help-toggle')?.addEventListener('click', () => {
-  els.controlsPopover.classList.toggle('hidden');
-});
-document.getElementById('btn-close-help')?.addEventListener('click', () => {
-  els.controlsPopover.classList.add('hidden');
-});
+document.getElementById('btn-help-toggle')?.addEventListener('click', () => els.controlsPopover.classList.toggle('hidden'));
+document.getElementById('btn-close-help')?.addEventListener('click', () => els.controlsPopover.classList.add('hidden'));
 document.getElementById('close-btn')?.addEventListener('click', closeDossierModal);
 
 // Flight Plan Destination List
@@ -624,7 +698,7 @@ els.radarCanvas?.addEventListener('click', (e) => {
   }
 });
 
-// FCU & Systems Buttons (Left HUD + Synced Bottom Master AP!)
+// FCU & Systems Buttons (Bottom Cockpit Console + Synced Master AP!)
 document.getElementById('ap-indicator')?.addEventListener('click', toggleAutopilot);
 document.getElementById('btn-ap-toggle')?.addEventListener('click', toggleAutopilot);
 document.getElementById('fd-indicator')?.addEventListener('click', () => { autopilot.setMode('FD', fdm); syncFcuButtons(); });
@@ -638,22 +712,10 @@ document.getElementById('alt-indicator')?.addEventListener('click', () => {
   autopilot.setMode(next, fdm);
   syncFcuButtons();
 });
-document.getElementById('loc-indicator')?.addEventListener('click', () => {
-  autopilot.setMode('APR', fdm);
-  syncFcuButtons();
-});
-document.getElementById('gear-indicator')?.addEventListener('click', () => {
-  fdm.toggleGear();
-  syncFcuButtons();
-});
-document.getElementById('flaps-indicator')?.addEventListener('click', () => {
-  fdm.cycleFlaps();
-  syncFcuButtons();
-});
-document.getElementById('brk-indicator')?.addEventListener('click', () => {
-  fdm.toggleParkingBrake();
-  syncFcuButtons();
-});
+document.getElementById('loc-indicator')?.addEventListener('click', () => { autopilot.setMode('APR', fdm); syncFcuButtons(); });
+document.getElementById('gear-indicator')?.addEventListener('click', () => { fdm.toggleGear(); syncFcuButtons(); });
+document.getElementById('flaps-indicator')?.addEventListener('click', () => { fdm.cycleFlaps(); syncFcuButtons(); });
+document.getElementById('brk-indicator')?.addEventListener('click', () => { fdm.toggleParkingBrake(); syncFcuButtons(); });
 document.getElementById('btn-eng-toggle')?.addEventListener('click', () => {
   const st = fdm.toggleEngines();
   showToast(`ENGINES ${st}`);
@@ -667,8 +729,7 @@ document.getElementById('btn-trim-up')?.addEventListener('click', () => {
 });
 document.getElementById('btn-seq')?.addEventListener('click', () => {
   if (!autopilot.destination) selectDestination('projects');
-  if (!autopilot.enabled) toggleAutopilot();
-  else toggleAutopilot();
+  toggleAutopilot();
 });
 
 // Weather Drawer Controls
@@ -682,9 +743,8 @@ document.querySelectorAll('.wx-rwy-chip').forEach((chip) => {
     showToast(`RUNWAY SURFACE: ${chip.dataset.cond.toUpperCase()}`);
   });
 });
-
 document.getElementById('wx-time')?.addEventListener('input', (e) => {
-  skySystem.setTimeOfDay(parseFloat(e.target.value), false);
+  if (skySystem) skySystem.setTimeOfDay(parseFloat(e.target.value), false);
   syncWeatherUI();
 });
 document.getElementById('wx-wind')?.addEventListener('input', (e) => {
@@ -692,15 +752,16 @@ document.getElementById('wx-wind')?.addEventListener('input', (e) => {
   syncWeatherUI();
 });
 document.getElementById('wx-vis')?.addEventListener('input', (e) => {
-  skySystem.setWeatherAtmosphere({ visibilityM: parseFloat(e.target.value) });
+  if (skySystem) skySystem.setWeatherAtmosphere({ visibilityM: parseFloat(e.target.value) });
   syncWeatherUI();
 });
 document.getElementById('wx-base')?.addEventListener('input', (e) => {
-  cloudWeather.setCloudBase(parseFloat(e.target.value));
+  if (cloudWeather) cloudWeather.setCloudBase(parseFloat(e.target.value));
   syncWeatherUI();
 });
 
 function syncWeatherUI() {
+  if (!skySystem || !cloudWeather) return;
   document.querySelectorAll('.wx-chip').forEach((c) => c.classList.toggle('active', c.dataset.wx === activeWeatherId));
   document.querySelectorAll('.wx-rwy-chip').forEach((c) => c.classList.toggle('active', c.dataset.cond === fdm.atmosphere.runwayCondition));
   const hr = skySystem.timeOfDayHours;
@@ -721,7 +782,7 @@ function syncWeatherUI() {
 let _lastFcuKey = '';
 function syncFcuButtons(force = false) {
   const running = fdm.propulsion.running || fdm.propulsion.starting;
-  const fcuKey = `${autopilot.enabled}|${autopilot.flightDirector}|${autopilot.autoThrottle}|${autopilot.latMode}|${autopilot.vertMode}|${autopilot.ilsArmed}|${fdm.gearDown}|${fdm.flapsIndex}|${fdm.parkingBrake}|${fdm.propulsion.starting}|${running}|${fdm.onGround}`;
+  const fcuKey = `${autopilot.enabled}|${autopilot.phase}|${autopilot.flightDirector}|${autopilot.autoThrottle}|${autopilot.latMode}|${autopilot.vertMode}|${autopilot.ilsArmed}|${fdm.gearDown}|${fdm.flapsIndex}|${fdm.parkingBrake}|${fdm.propulsion.starting}|${running}|${fdm.onGround}`;
   if (!force && fcuKey === _lastFcuKey) return;
   _lastFcuKey = fcuKey;
 
@@ -780,9 +841,6 @@ function syncFcuButtons(force = false) {
   }
 }
 
-syncFcuButtons(true);
-
-// Check mobile portrait hint
 function checkMobileLayout() {
   if (els.mobileWarning) {
     els.mobileWarning.classList.toggle('hidden', window.innerWidth >= 720);
@@ -792,25 +850,29 @@ checkMobileLayout();
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  if (renderer) renderer.setSize(window.innerWidth, window.innerHeight);
   checkMobileLayout();
 });
 
 // =========================================================================
-// 4. DECOUPLED 120 HZ FIXED-TIMESTEP PHYSICS & 60 FPS RENDER LOOP
+// 4. DECOUPLED 120 HZ RK4 PHYSICS + INTERPOLATED ZERO-JERK 60 FPS RENDER LOOP
 // =========================================================================
-const fixedLoop = new FixedStepLoop(120, 12);
+const fixedLoop = new FixedStepLoop(120);
+fixedLoop.maxSubstepsPerFrame = 6;
+
 const _projVec = new THREE.Vector3();
 const _windTmp = new THREE.Vector3();
 const _camWorldPos = new THREE.Vector3();
+const _interpWorldPos = new THREE.Vector3();
+const _interpQuat = new THREE.Quaternion();
 let simClock = 0;
 let lastFrameMs = performance.now();
+let _shadowAccum = 0;
 
 function stepPhysics(dt) {
   if (!gameStarted || modalOpen || crashTimer > 0 || !els.staticPortfolio.classList.contains('hidden')) return;
 
   const pilotInput = inputManager.sample(fdm.throttle, dt);
-  // If user applies strong manual stick input while AP is active, smoothly disengage AP like a real airliner!
   if (autopilot.enabled && pilotInput.manualFlightInput && (Math.abs(pilotInput.pitch) > 0.35 || Math.abs(pilotInput.roll) > 0.35)) {
     autopilot.disengage();
     spatialAudio.playChime(440, 0.18);
@@ -822,20 +884,17 @@ function stepPhysics(dt) {
   const activeInputs = apCmd || pilotInput;
   const res = fdm.stepFixed(dt, activeInputs);
 
-  // Touchdown effects (tire smoke puff, camera oleo jolt, tire chirp audio!)
   if (fdm.justTouchedDown) {
     cameraRig.triggerTouchdownImpact(fdm.touchdownSinkMps);
     spatialAudio.playTouchdown(fdm.touchdownSinkMps);
-    spawnTouchdownSmoke(fdm.position, 8, fdm.onRunway ? 0xe2e8f0 : 0xb49a74);
+    spawnTouchdownSmoke(fdm.position, 7, fdm.onRunway ? 0xe2e8f0 : 0xb49a74);
   }
 
-  // GPWS & V-Speed Callouts
   if (fdm.pendingCallout) {
     spatialAudio.triggerCallout(fdm.pendingCallout);
     showToast(`CALLOUT: ${fdm.pendingCallout}`, 1.8);
   }
 
-  // Crash Recovery Safety Interlock
   if (res.crashed) {
     crashTimer = 3.2;
     autopilot.disengage();
@@ -844,7 +903,6 @@ function stepPhysics(dt) {
   }
 }
 
-// Cached DOM nodes & dirty-checked setters (eliminates 20+ getElementById + DOM thrashing per frame!)
 const _domCache = new Map();
 function setTextCached(id, txt) {
   let el = _domCache.get(id);
@@ -863,20 +921,40 @@ let _hudAccum = 0;
 function updateHudReadouts(dt) {
   if (!gameStarted) return;
 
-  // Toast timer stays per-frame smooth
   if (toastTimer > 0) {
     toastTimer -= dt;
     if (toastTimer <= 0) els.toastBanner.classList.add('hidden');
   }
 
-  // Throttle DOM telemetry mutations cleanly to 15 Hz (zero visual lag, 4x less main-thread DOM churn!)
   _hudAccum += dt;
-  if (_hudAccum < 0.066) return;
+  if (_hudAccum < 0.08) return;
   _hudAccum = 0;
 
   if (autopilot.enabled && els.atcText._prev !== autopilot.statusText) {
     els.atcText.textContent = autopilot.statusText;
     els.atcText._prev = autopilot.statusText;
+  }
+
+  // Live Progressive Taxiway / Clearance Guidance Banner
+  const showTaxiBar = Boolean(atc.taxiGuidanceText) && !minimalHudMode;
+  if (els.taxiGuidanceBar) {
+    els.taxiGuidanceBar.classList.toggle('hidden', !showTaxiBar);
+    if (showTaxiBar) {
+      const tagLabel =
+        atc.clearanceState === 'CLEARED_TAKEOFF' || atc.clearanceState === 'CLEARED_LAND'
+          ? 'TOWER CLEARANCE'
+          : atc.clearanceState === 'CLEARED_ILS'
+          ? 'APPROACH CLEARANCE'
+          : 'TAXIWAY ALPHA';
+      if (els.taxiGuidanceTag && els.taxiGuidanceTag._prev !== tagLabel) {
+        els.taxiGuidanceTag.textContent = tagLabel;
+        els.taxiGuidanceTag._prev = tagLabel;
+      }
+      if (els.taxiGuidanceText && els.taxiGuidanceText._prev !== atc.taxiGuidanceText) {
+        els.taxiGuidanceText.textContent = atc.taxiGuidanceText;
+        els.taxiGuidanceText._prev = atc.taxiGuidanceText;
+      }
+    }
   }
 
   setTextCached('fbw-status-text', fdm.envelopeStatus);
@@ -908,8 +986,10 @@ function updateHudReadouts(dt) {
     els.mouseYokePip.style.top = `${50 + inputManager.mouseNormY * 22}%`;
   }
 
+  // Inhibit GPWS nuisance pull-up during active ILS approach / flare!
+  const apOnApproach = autopilot.enabled && (autopilot.phase === 'APPROACH' || autopilot.phase === 'FINAL' || autopilot.phase === 'FLARE');
   els.stallWarn.classList.toggle('hidden', !fdm.isStalling);
-  els.gpwsAlert.classList.toggle('hidden', !fdm.gpwsActive);
+  els.gpwsAlert.classList.toggle('hidden', !fdm.gpwsActive || apOnApproach);
   els.overspeedAlert.classList.toggle('hidden', !fdm.isOverspeed);
 
   syncFcuButtons();
@@ -929,7 +1009,7 @@ function updateWaypoints(dt) {
     els.waypointsContainer._vis = true;
   }
   _wpAccum += dt;
-  const updateText = _wpAccum >= 0.25;
+  const updateText = _wpAccum >= 0.28;
   if (updateText) _wpAccum = 0;
 
   const w = window.innerWidth;
@@ -944,12 +1024,11 @@ function updateWaypoints(dt) {
     }
     const sx = (_projVec.x * 0.5 + 0.5) * w;
     const sy = (-_projVec.y * 0.5 + 0.5) * h;
-    if (sx < -60 || sx > w + 60 || sy < 48 || sy > h - 180) {
+    if (sx < -60 || sx > w + 60 || sy < 48 || sy > h - 185) {
       if (el._vis !== false) { el.style.display = 'none'; el._vis = false; }
       continue;
     }
     if (el._vis !== true) { el.style.display = 'block'; el._vis = true; }
-    // GPU-composited translate3d eliminates per-frame CSS layout reflow!
     el.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`;
     el.classList.toggle('locked', autopilot.destination?.id === ap.id);
     if (updateText || !el._init) {
@@ -964,58 +1043,42 @@ function updateWaypoints(dt) {
   }
 }
 
-// Dynamic Adaptive Performance Governor (fast drop to 1.0 DPR if FPS < 50; zero GC vortex material!)
-let _fpsEma = 60;
-let _lowFpsSeconds = 0;
-const _vortexTmp = new THREE.Vector3();
-const _vortexMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.20, depthWrite: false });
-let _vortexTimer = 0;
-
 function animate(nowMs) {
   requestAnimationFrame(animate);
   const frameDt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
   lastFrameMs = nowMs;
 
-  // Pause 3D WebGL rendering completely while viewing Standard Portfolio (0% GPU burn & silky resume scrolling!)
-  if (!els.staticPortfolio.classList.contains('hidden')) return;
+  if (!simReady || !els.staticPortfolio.classList.contains('hidden')) return;
 
   simClock += frameDt;
 
-  // Responsive Adaptive DPR Governor: steps down cleanly to 1.0 if sustained FPS < 50
-  const instFps = 1 / frameDt;
-  _fpsEma = _fpsEma * 0.92 + instFps * 0.08;
-  if (_fpsEma < 50 && activeDpr > 0.85) {
-    _lowFpsSeconds += frameDt;
-    if (_lowFpsSeconds > 1.2) {
-      activeDpr = Math.max(0.85, Math.round((activeDpr - 0.25) * 20) / 20);
-      renderer.setPixelRatio(activeDpr);
-      _lowFpsSeconds = 0;
-    }
-  } else {
-    _lowFpsSeconds = Math.max(0, _lowFpsSeconds - frameDt * 0.5);
-  }
-
-  // Handle crash recovery countdown
   if (crashTimer > 0) {
     crashTimer -= frameDt;
     if (crashTimer <= 0) {
       els.crashScreen.classList.add('hidden');
-      floatingOrigin.reset(worldRoot);
-      fdm.resetToAirport(AIRPORTS_DATA[0], 680);
-      syncFcuButtons();
+      applySpawnPosition('runway');
     }
   }
 
-  // Step 120 Hz Fixed-Timestep 6-DoF FDM!
-  fixedLoop.advance(frameDt, simSpeedMult, stepPhysics);
+  // Step 120 Hz Fixed-Timestep 6-DoF FDM & capture sub-step interpolation alpha!
+  const alpha = gameStarted ? fixedLoop.advance(frameDt, simSpeedMult, stepPhysics) : 1.0;
+
+  // Interpolate aircraft position & orientation smoothly between physics ticks (ZERO VSync micro-jerk!)
+  if (gameStarted && !modalOpen && crashTimer <= 0) {
+    _interpWorldPos.lerpVectors(fdm.prevPosition, fdm.position, alpha);
+    _interpQuat.slerpQuaternions(fdm.prevQuaternion, fdm.quaternion, alpha);
+  } else {
+    _interpWorldPos.copy(fdm.position);
+    _interpQuat.copy(fdm.quaternion);
+  }
 
   // Double-precision Floating Origin rebase if aircraft flew > 2.5 km from local render origin
-  floatingOrigin.update(fdm.position, worldRoot);
+  floatingOrigin.update(_interpWorldPos, worldRoot);
 
-  // Sync 3D Aircraft Transform, Night Lighting Rig & Control-Surface/Gear/Fan Rig!
+  // Sync 3D Aircraft Transform, Open Wheel Bins, Night Lights & Control-Surface Rig!
   if (activeAircraft) {
-    floatingOrigin.worldToLocal(fdm.position.x, fdm.position.y, fdm.position.z, activeAircraft.root.position);
-    activeAircraft.root.quaternion.copy(fdm.quaternion);
+    floatingOrigin.worldToLocal(_interpWorldPos.x, _interpWorldPos.y, _interpWorldPos.z, activeAircraft.root.position);
+    activeAircraft.root.quaternion.copy(_interpQuat);
     if (activeAircraft.effectsRoot) {
       activeAircraft.effectsRoot.position.copy(activeAircraft.root.position);
       activeAircraft.effectsRoot.quaternion.copy(activeAircraft.root.quaternion);
@@ -1026,7 +1089,10 @@ function animate(nowMs) {
   // Update 5-Mode MSFS Camera Suite
   cameraRig.update(frameDt, simClock, activeAircraft.root, fdm, floatingOrigin, !gameStarted);
 
-  // Update World: Fresnel Water, Raymarched Volumetric Clouds + Rain/Lightning, Ephemeris Sky, Terrain Cloud Shadows, Airports!
+  // Track ATC progressive taxiway progression
+  if (gameStarted) atc.update(fdm, autopilot);
+
+  // Update World: Volumetric Clouds, Ephemeris Sky, Fresnel Water, Airports + Progressive Taxi Chevrons!
   _camWorldPos.set(
     camera.position.x + floatingOrigin.originX,
     camera.position.y + floatingOrigin.originY,
@@ -1040,64 +1106,135 @@ function animate(nowMs) {
     terrainWorld.terrainUniforms.uCloudCoverage.value = cloudWeather.cloudCoverage;
   }
   waterSystem.update(frameDt, skySystem.state, fdm.atmosphere.surfaceWindSpeedKts, skySystem.fog, floatingOrigin);
-  airportsSystem.update(simClock, fdm.position, autopilot.destination, _windTmp, autopilot.approachSign);
+  airportsSystem.update(
+    simClock,
+    fdm.position,
+    autopilot.destination,
+    _windTmp,
+    autopilot.approachSign,
+    gameStarted ? atc.getActiveRibbonPoints(fdm) : null
+  );
 
-  // Update Touchdown Tire Smoke & Pooled Wingtip Vortices (zero GC material churn!)
+  // Photorealistic Continuous Wingtip Vortex Ribbons & Over-Wing Condensation Vapor Sheets!
+  if (aeroVapor && gameStarted) {
+    aeroVapor.update(
+      frameDt,
+      simClock,
+      fdm,
+      activeAircraft.root.position,
+      activeAircraft.root.quaternion,
+      camera,
+      floatingOrigin,
+      skySystem.state
+    );
+  }
+
+  // Update Touchdown Tire Smoke puffs
   for (let i = smokeParticles.length - 1; i >= 0; i--) {
     const sp = smokeParticles[i];
     sp.life += frameDt;
     sp.mesh.position.y += sp.vy * frameDt;
-    sp.mesh.scale.setScalar(1 + sp.life * 3.8);
-    if (!sp.sharedMat) {
-      sp.mesh.material.opacity = Math.max(0, 0.55 * (1 - sp.life / sp.maxLife));
-    }
+    sp.mesh.scale.setScalar(1 + sp.life * 3.2);
+    sp.mesh.material.opacity = Math.max(0, 0.48 * (1 - sp.life / sp.maxLife));
     if (sp.life >= sp.maxLife) {
       smokeGroup.remove(sp.mesh);
-      if (!sp.sharedMat) sp.mesh.material.dispose();
+      sp.mesh.material.dispose();
       smokeParticles.splice(i, 1);
     }
   }
 
-  // Aerodynamic Wingtip Condensation Vortices (high AoA / G-load) & High-Altitude Jet Contrails!
-  if (!fdm.onGround && fdm.iasKts > 110 && (Math.abs(fdm.aoaDeg) > 7.5 || fdm.gLoad > 1.45 || fdm.position.y > 1600)) {
-    _vortexTimer += frameDt;
-    if (_vortexTimer > 0.08 && smokeParticles.length < 32) {
-      _vortexTimer = 0;
-      const tips = fdm.spec.wingtipOffsets || [[-17.5, 2.5, 4.9], [17.5, 2.5, 4.9]];
-      for (let t = 0; t < tips.length; t++) {
-        _vortexTmp.set(tips[t][0], tips[t][1], tips[t][2]).applyQuaternion(fdm.quaternion).add(activeAircraft.root.position);
-        const m = new THREE.Mesh(smokeGeo, _vortexMat);
-        m.position.copy(_vortexTmp);
-        m.scale.setScalar(0.32);
-        smokeGroup.add(m);
-        smokeParticles.push({ mesh: m, vy: 0.04, life: 0, maxLife: 1.0, sharedMat: true });
-      }
-    }
+  // Ground-Only 30 Hz Shadow Map Updates (0 GPU shadow passes above 180 m AGL!)
+  _shadowAccum += frameDt;
+  if ((fdm.aglM < 180 || !gameStarted) && _shadowAccum >= 0.033) {
+    _shadowAccum = 0;
+    renderer.shadowMap.needsUpdate = true;
   }
 
-  // Update Spatial Audio Engine (auto-switches interior muffled cockpit vs exterior 3D sound!)
-  const camDist = camera.position.distanceTo(activeAircraft.root.position);
-  spatialAudio.update(frameDt, fdm, cameraRig.isInterior, camDist);
+  // Only run spatial audio & avionics redraws once the pilot enters the flight deck!
+  if (gameStarted) {
+    const camDist = camera.position.distanceTo(activeAircraft.root.position);
+    spatialAudio.update(frameDt, fdm, cameraRig.isInterior, camDist);
 
-  // Update 3D Virtual Cockpit Live CanvasTextures (throttled when external!) & 2D Glass HUD Canvases!
-  avionics.updateAll(
-    frameDt,
-    fdm,
-    autopilot,
-    activeAircraft,
-    !minimalHudMode && gameStarted ? els.pfdCanvas : null,
-    !minimalHudMode && gameStarted ? els.miniRadarCanvas : null,
-    els.radarCanvas,
-    radarOpen,
-    cameraRig.isInterior
-  );
+    avionics.updateAll(
+      frameDt,
+      fdm,
+      autopilot,
+      activeAircraft,
+      !minimalHudMode ? els.pfdCanvas : null,
+      !minimalHudMode ? els.miniRadarCanvas : null,
+      els.radarCanvas,
+      radarOpen,
+      cameraRig.isInterior
+    );
 
-  updateHudReadouts(frameDt);
-  updateWaypoints(frameDt);
+    updateHudReadouts(frameDt);
+    updateWaypoints(frameDt);
+  }
 
-  // Direct Single-Pass Hardware MSAA + ACES Filmic Render (eliminates 14 full-screen post-processing GPU passes!)
+  // Direct Single-Pass Native Hardware MSAA Render
   renderer.render(scene, camera);
 }
 
+// =========================================================================
+// 5. CHUNKED INSTANT-FIRST-PAINT ASYNC BOOT SEQUENCE
+//    Keeps the Haryana Map ("Jai Haryana") intro animating at silky 60 FPS!
+// =========================================================================
+function bootSimulatorChunked() {
+  setSplashProgress(26, 'INITIALIZING WEBGL2 ENGINE & TERRAIN...');
+  requestAnimationFrame(() => {
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+      stencil: false
+    });
+    // Stable native 1.0 DPR with hardware MSAA -> silky locked 60 FPS, zero mid-flight resolution stutter!
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
 
-requestAnimationFrame(animate);
+    terrainWorld = buildTerrainWorld(worldRoot);
+    waterSystem = buildWaterSurface(worldRoot);
+
+    setSplashProgress(56, 'BUILDING ATMOSPHERE, RUNWAYS & TAXIWAY ALPHA...');
+    requestAnimationFrame(() => {
+      skySystem = new SkyAtmosphereSystem(renderer, scene);
+      cloudWeather = new VolumetricCloudWeatherSystem(scene);
+      airportsSystem = buildAirports(worldRoot);
+      skySystem.bindWorld(terrainWorld, airportsSystem);
+
+      setSplashProgress(84, 'ASSEMBLING AIRBUS A220-300 & 6-DOF FLIGHT DYNAMICS...');
+      requestAnimationFrame(() => {
+        aeroVapor = new AeroVaporSystem(scene);
+        mountAircraft('a220', false);
+        applySpawnPosition(selectedSpawnMode);
+        applyWeatherPreset('scattered');
+        if (els.staticContent && !els.staticContent.innerHTML) {
+          els.staticContent.innerHTML = buildStandardPortfolioHTML();
+        }
+        syncFcuButtons(true);
+        simReady = true;
+        lastFrameMs = performance.now();
+        requestAnimationFrame(animate);
+
+        // Pre-warm first WebGL frame smoothly underneath splash!
+        renderer.shadowMap.needsUpdate = true;
+        setSplashProgress(100, 'JAI HARYANA · READY FOR FLIGHT');
+
+        // Hold tasteful minimum ~1.65 s so the Haryana map draw & "JAI HARYANA" reveal complete gracefully
+        const elapsed = performance.now() - splashStartMs;
+        const waitMs = Math.max(220, 1650 - elapsed);
+        setTimeout(dismissHaryanaSplash, waitMs);
+      });
+    });
+  });
+}
+
+// Kick off chunked initialization on the very next paint frame after instant Haryana splash!
+requestAnimationFrame(bootSimulatorChunked);

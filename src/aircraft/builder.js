@@ -585,6 +585,58 @@ function createA220SkinTextures(fuselageStations) {
   drawFlankDetails(1);
   drawFlankDetails(-1);
 
+  // =========================================================================
+  // AUTHENTIC AIRBUS A220-300 OPEN UN-DOORED BELLY WHEEL BINS (NO MAIN DOORS!)
+  // Real A220 main landing gear wheels retract inward into open circular belly
+  // wheel wells framed by dark rubber brush seals — the outer tire & metallic
+  // hubcap remain flush and visibly seated in the belly during flight!
+  // =========================================================================
+  const drawOpenWheelBinCutout = (sideSign) => {
+    const cx = sideSign * 0.92;
+    const cz = 1.00;
+    const rOuter = 0.62;
+    const rSeal = 0.69;
+    const projectBellyXZ = (wx, wz) => {
+      // Exact superellipse belly inverse at z around +1.0 m (w=1.89, expBot=2.63)
+      const wLoc = 1.89;
+      const expB = 2.63;
+      const ratio = Math.min(0.98, Math.abs(wx) / wLoc);
+      const sinT = Math.pow(ratio, expB * 0.5);
+      const uOffset = Math.asin(Math.min(0.999, sinT)) / (Math.PI * 2);
+      const u = wx >= 0 ? uOffset : 1.0 - uOffset;
+      const v = (wz - zMin) / (zMax - zMin);
+      return uvToPx(u, v);
+    };
+    const traceCircle = (targetCtx, radius) => {
+      targetCtx.beginPath();
+      for (let i = 0; i <= 36; i++) {
+        const a = (i / 36) * Math.PI * 2;
+        const [px, py] = projectBellyXZ(cx + Math.cos(a) * radius, cz + Math.sin(a) * radius);
+        if (i === 0) targetCtx.moveTo(px, py);
+        else targetCtx.lineTo(px, py);
+      }
+      targetCtx.closePath();
+    };
+    // Matte-black aerodynamic rubber brush-seal collar surrounding the open circular bin
+    traceCircle(ctx, rSeal);
+    ctx.fillStyle = '#181e28';
+    ctx.fill();
+    traceCircle(rCtx, rSeal);
+    rCtx.fillStyle = '#d4d4d4';
+    rCtx.fill();
+    traceCircle(bCtx, rSeal);
+    bCtx.strokeStyle = '#383838';
+    bCtx.lineWidth = 4;
+    bCtx.stroke();
+
+    // Physical circular aperture cutout in alphaMap (#000000 = open un-doored wheel bin!)
+    traceCircle(aCtx, rOuter);
+    aCtx.fillStyle = '#000000';
+    aCtx.fill();
+  };
+  drawOpenWheelBinCutout(-1);
+  drawOpenWheelBinCutout(1);
+
   const map = new THREE.CanvasTexture(cCol);
   map.flipY = false;
   map.colorSpace = THREE.SRGBColorSpace;
@@ -1010,6 +1062,8 @@ function createGearAssembly(restLength, numWheels = 2, wheelRadius = 0.54, isSte
   });
 
   const tireMeshes = [];
+  const brakeHubMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.44 });
+  const lugMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.90, roughness: 0.18 });
   wheelCoords.forEach(([wx, wz]) => {
     const tire = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius, wheelRadius, 0.30, 22), tireMat);
     tire.rotation.z = Math.PI / 2;
@@ -1018,10 +1072,21 @@ function createGearAssembly(restLength, numWheels = 2, wheelRadius = 0.54, isSte
     bogie.add(tire);
     tireMeshes.push(tire);
 
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius * 0.52, wheelRadius * 0.52, 0.32, 14), hubMat);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius * 0.54, wheelRadius * 0.54, 0.315, 16), hubMat);
     rim.rotation.z = Math.PI / 2;
     rim.position.set(wx, wheelY, wz);
     bogie.add(rim);
+
+    // Recessed brake-cooling wheel dish & central axle cap (clearly visible inside A220 open wheel bins!)
+    const dish = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius * 0.38, wheelRadius * 0.38, 0.328, 12), brakeHubMat);
+    dish.rotation.z = Math.PI / 2;
+    dish.position.set(wx, wheelY, wz);
+    bogie.add(dish);
+
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius * 0.17, wheelRadius * 0.17, 0.342, 10), lugMat);
+    cap.rotation.z = Math.PI / 2;
+    cap.position.set(wx, wheelY, wz);
+    bogie.add(cap);
   });
 
   if (isSteerable) {
@@ -1194,67 +1259,53 @@ function createCadA220Model() {
     alphaTest: 0.5,
     side: THREE.BackSide
   });
-  const wingMat = new THREE.MeshPhysicalMaterial({
+  const wingMat = new THREE.MeshStandardMaterial({
     map: wingMap,
     bumpMap: wingBump,
     bumpScale: 0.011,
-    roughness: 0.34,
-    metalness: 0.16,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.12,
-    envMapIntensity: 0.72
+    roughness: 0.28,
+    metalness: 0.18,
+    envMapIntensity: 0.78
   });
-  const flapMat = new THREE.MeshPhysicalMaterial({
+  const flapMat = new THREE.MeshStandardMaterial({
     color: 0xcbd5e1,
-    roughness: 0.36,
+    roughness: 0.30,
     metalness: 0.22,
-    clearcoat: 0.60,
-    clearcoatRoughness: 0.12,
-    envMapIntensity: 0.72
+    envMapIntensity: 0.76
   });
-  const spoilerMat = new THREE.MeshPhysicalMaterial({
+  const spoilerMat = new THREE.MeshStandardMaterial({
     color: 0x7e8da0,
-    roughness: 0.38,
+    roughness: 0.32,
     metalness: 0.38,
-    clearcoat: 0.55,
-    clearcoatRoughness: 0.14,
-    envMapIntensity: 0.75
+    envMapIntensity: 0.78
   });
-  const tailMat = new THREE.MeshPhysicalMaterial({
+  const tailMat = new THREE.MeshStandardMaterial({
     map: tailMap,
     bumpMap: tailBump,
     bumpScale: 0.009,
-    roughness: 0.24,
-    metalness: 0.20,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.075,
-    envMapIntensity: 0.85,
+    roughness: 0.20,
+    metalness: 0.22,
+    envMapIntensity: 0.88,
     emissive: new THREE.Color(0x1e40af),
     emissiveMap: tailMap,
     emissiveIntensity: 0.06
   });
-  const whiteMat = new THREE.MeshPhysicalMaterial({
+  const whiteMat = new THREE.MeshStandardMaterial({
     color: 0xe6ebf2,
-    roughness: 0.26,
-    metalness: 0.08,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.085,
-    envMapIntensity: 0.75
-  });
-  const cobaltMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0f2d6e,
     roughness: 0.22,
-    metalness: 0.24,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.065,
-    envMapIntensity: 0.88
+    metalness: 0.10,
+    envMapIntensity: 0.78
   });
-  const chromeMat = new THREE.MeshPhysicalMaterial({
+  const cobaltMat = new THREE.MeshStandardMaterial({
+    color: 0x0f2d6e,
+    roughness: 0.19,
+    metalness: 0.25,
+    envMapIntensity: 0.90
+  });
+  const chromeMat = new THREE.MeshStandardMaterial({
     color: 0xdce4ee,
     roughness: 0.14,
-    metalness: 0.94,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.06,
+    metalness: 0.92,
     envMapIntensity: 0.95
   });
   const titaniumMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.28, metalness: 0.86 });
@@ -1464,30 +1515,24 @@ function createCadA220Model() {
     metalness: 0.40
   });
   const { map: cowlMap, bumpMap: cowlBump } = createPW1500GCowlTextures();
-  const cowlMat = new THREE.MeshPhysicalMaterial({
+  const cowlMat = new THREE.MeshStandardMaterial({
     map: cowlMap,
     bumpMap: cowlBump,
     bumpScale: 0.008,
-    roughness: 0.23,
-    metalness: 0.08,
-    clearcoat: 0.90,
-    clearcoatRoughness: 0.075,
+    roughness: 0.20,
+    metalness: 0.10,
+    envMapIntensity: 0.82
+  });
+  const revCowlMat = new THREE.MeshStandardMaterial({
+    color: 0xeef2f7,
+    roughness: 0.22,
+    metalness: 0.10,
     envMapIntensity: 0.80
   });
-  const revCowlMat = new THREE.MeshPhysicalMaterial({
-    color: 0xeef2f7,
-    roughness: 0.25,
-    metalness: 0.09,
-    clearcoat: 0.88,
-    clearcoatRoughness: 0.08,
-    envMapIntensity: 0.78
-  });
-  const lipAlumMat = new THREE.MeshPhysicalMaterial({
+  const lipAlumMat = new THREE.MeshStandardMaterial({
     color: 0xe6edf5,
     roughness: 0.18,
     metalness: 0.78,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.06,
     envMapIntensity: 0.95
   });
   const intakeLinerMat = new THREE.MeshStandardMaterial({
@@ -1501,11 +1546,10 @@ function createCadA220Model() {
     roughness: 0.26,
     metalness: 0.78
   });
-  const inconelMat = new THREE.MeshPhysicalMaterial({
+  const inconelMat = new THREE.MeshStandardMaterial({
     color: 0x8a909b,
-    roughness: 0.34,
+    roughness: 0.32,
     metalness: 0.72,
-    clearcoat: 0.22,
     envMapIntensity: 0.88
   });
 
@@ -1776,7 +1820,40 @@ function createCadA220Model() {
   const elevatorR = createConformingWingControlSurface(a220HStabStations,  1, 0.85, 6.22, 0.66, 1.00, 'trailing', wingMat);
   body.add(elevatorL.holder, elevatorR.holder);
 
-  // 1G. Retractable Tricycle Gear matching exact specs (bottomY = -3.45 m exact!) + Sculpted Strut Doors
+  // 1G. Retractable Tricycle Gear matching exact specs (bottomY = -3.45 m exact!) + Open Un-Doored Belly Wheel Bins!
+  // Real Airbus A220-300 belly has two open circular wheel wells (no closing main wheel doors) with dark interior
+  // structural cavities and rubber aerodynamic brush-seal lips — the main tires & metallic hubs sit visibly flush inside!
+  const wheelBinLinerMat = new THREE.MeshStandardMaterial({
+    color: 0x0e141e,
+    roughness: 0.88,
+    metalness: 0.25,
+    side: THREE.DoubleSide
+  });
+  const wheelBinSealMat = new THREE.MeshStandardMaterial({
+    color: 0x161c26,
+    roughness: 0.90,
+    metalness: 0.08
+  });
+  [-0.92, 0.92].forEach((bx) => {
+    const binGroup = new THREE.Group();
+    binGroup.position.set(bx, -1.16, 1.00);
+    // Open-bottom recessed cylindrical wheel well bay extending upward inside lower wing-body fairing
+    const wellWall = new THREE.Mesh(new THREE.CylinderGeometry(0.625, 0.625, 1.04, 24, 1, true), wheelBinLinerMat);
+    binGroup.add(wellWall);
+    // Upper structural wheel-bay ceiling bulkhead
+    const wellCeiling = new THREE.Mesh(new THREE.CircleGeometry(0.625, 24), wheelBinLinerMat);
+    wellCeiling.rotation.x = Math.PI / 2;
+    wellCeiling.position.y = 0.51;
+    binGroup.add(wellCeiling);
+    // Flush black aerodynamic rubber brush-seal lip hugging the belly contour
+    const sealLip = new THREE.Mesh(new THREE.TorusGeometry(0.625, 0.036, 8, 28), wheelBinSealMat);
+    sealLip.rotation.x = Math.PI / 2;
+    sealLip.rotation.y = bx < 0 ? -0.22 : 0.22;
+    sealLip.position.y = -0.49;
+    binGroup.add(sealLip);
+    body.add(binGroup);
+  });
+
   const gearSpec = AIRCRAFT_SPECS.a220.gear.wheels;
   const gearGroup = new THREE.Group();
   const noseGear = createGearAssembly(gearSpec[0].restLength, 2, gearSpec[0].wheelRadius, true, { type: 'nose', color: 0xe6ebf2 });
@@ -1930,16 +2007,32 @@ function createCadA220Model() {
       spoilers.forEach((s) => { s.pivot.rotation.x = -sp * 0.82; });
 
       // Gear Retraction, Oleo Strut Compression & Nosewheel Steering!
-      // Real Airbus A220-300 kinematics:
-      //   - Nose gear retracts FORWARD & UPWARD (+rx swings -Y wheel toward -Z nose bay)
-      //   - Left main gear (-X) retracts INWARD (+rz swings -Y wheel toward +X center belly bay!)
-      //   - Right main gear (+X) retracts INWARD (-rz swings -Y wheel toward -X center belly bay!)
+      // Authentic Airbus A220-300 kinematics:
+      //   - Nose gear retracts FORWARD & UPWARD into closed nosewheel bay (hidden once doors close)
+      //   - Left & Right main gear fold INWARD directly into the open, un-doored circular belly wheel bins
+      //     (x = ±0.92 m, z = +1.00 m) — the main wheels NEVER disappear; their outer tires & metallic hubcaps
+      //     remain visibly recessed flush inside the exposed circular belly wheel bins in flight!
       const gd = state.gearDeploy !== undefined ? state.gearDeploy : 1;
       const retract = 1 - gd;
-      gearGroup.visible = gd > 0.04;
+      gearGroup.visible = true;
+      noseGear.unit.visible = gd > 0.04;
       noseGear.unit.rotation.x = retract * 1.52;
-      leftGear.unit.rotation.z = retract * 1.52;
-      rightGear.unit.rotation.z = -retract * 1.52;
+
+      leftGear.unit.visible = true;
+      leftGear.unit.position.set(
+        gearSpec[1].attachPos[0] + retract * 0.41,
+        gearSpec[1].attachPos[1] - retract * 0.14,
+        gearSpec[1].attachPos[2]
+      );
+      leftGear.unit.rotation.z = retract * 1.545;
+
+      rightGear.unit.visible = true;
+      rightGear.unit.position.set(
+        gearSpec[2].attachPos[0] - retract * 0.41,
+        gearSpec[2].attachPos[1] - retract * 0.14,
+        gearSpec[2].attachPos[2]
+      );
+      rightGear.unit.rotation.z = -retract * 1.545;
 
       const comp = state.wheelCompressions || [0.18, 0.22, 0.22];
       noseGear.bogie.position.y = comp[0] * 0.42;

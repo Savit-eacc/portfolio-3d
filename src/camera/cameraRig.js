@@ -162,15 +162,18 @@ export class CameraRig {
       clampAboveGround(this.camera.position, floatingOrigin, 2.2);
       this.camera.up.set(0, 1, 0);
       this.camera.lookAt(acPos.x, acPos.y + 1.3, acPos.z - 2.5);
-      this.camera.fov = 44;
-      this.camera.updateProjectionMatrix();
+      if (Math.abs(this.camera.fov - 44) > 0.01 || Math.abs(this.camera.near - 0.5) > 0.01) {
+        this.camera.fov = 44;
+        this.camera.near = 0.5;
+        this.camera.updateProjectionMatrix();
+      }
       return;
     }
 
     if (this.mode === 'COCKPIT') {
       // Dynamic G-force head sag + runway rumble + touchdown impact jolt + turbulence buffet!
       const targetGSag = THREE.MathUtils.clamp((1.0 - fdm.gLoad) * 0.045, -0.09, 0.06);
-      this._gSagY += (targetGSag - this._gSagY) * Math.min(1, dt * 8);
+      this._gSagY += (targetGSag - this._gSagY) * (1 - Math.exp(-8 * dt));
 
       const groundRumble = fdm.onGround ? Math.min(1, fdm.speedMps / 50) * (fdm.onRunway ? 0.014 : 0.048) : 0;
       const turbAmp = !fdm.onGround ? fdm.atmosphere.turbulenceIntensity * 0.022 : 0;
@@ -189,8 +192,9 @@ export class CameraRig {
         new THREE.Euler(this.cockpitLookPitch - 0.055, this.cockpitLookYaw, 0, 'YXZ')
       );
       this.camera.quaternion.copy(acQuat).multiply(lookQuat);
-      if (this.camera.fov !== 64) {
+      if (Math.abs(this.camera.fov - 64) > 0.01 || Math.abs(this.camera.near - 0.12) > 0.01) {
         this.camera.fov = 64;
+        this.camera.near = 0.12;
         this.camera.updateProjectionMatrix();
       }
       return;
@@ -205,8 +209,9 @@ export class CameraRig {
       this.camera.position.copy(_tmpVec);
       this.camera.up.copy(_tmpUp);
       this.camera.lookAt(_tmpLook);
-      if (this.camera.fov !== 54) {
+      if (Math.abs(this.camera.fov - 54) > 0.01 || Math.abs(this.camera.near - 0.45) > 0.01) {
         this.camera.fov = 54;
+        this.camera.near = 0.45;
         this.camera.updateProjectionMatrix();
       }
       return;
@@ -223,9 +228,9 @@ export class CameraRig {
       if (bestD < 3200) {
         const sin = Math.sin(nearestAp.angle);
         const cos = Math.cos(nearestAp.angle);
-        // Tower local offset is (+114, +48, -145)
-        const twX = nearestAp.x + 114 * cos - 145 * sin;
-        const twZ = nearestAp.z - 114 * sin - 145 * cos;
+        // Tower local offset is (+142, +48, -145)
+        const twX = nearestAp.x + 142 * cos - 145 * sin;
+        const twZ = nearestAp.z - 142 * sin - 145 * cos;
         const twY = nearestAp.elevation + 50;
         floatingOrigin.worldToLocal(twX, twY, twZ, _tmpVec);
         this.camera.position.copy(_tmpVec);
@@ -278,24 +283,27 @@ export class CameraRig {
     _tmpVec.set(desiredX, desiredY, desiredZ);
     clampAboveGround(_tmpVec, floatingOrigin, 1.8);
 
-    if (!this._initialized) {
+      if (!this._initialized) {
       this._smoothPos.copy(_tmpVec);
       this._smoothLook.copy(acPos);
       this._initialized = true;
     } else {
-      const k = Math.min(1, dt * 9.5);
-      this._smoothPos.x += (_tmpVec.x - this._smoothPos.x) * k;
-      this._smoothPos.y += (_tmpVec.y - this._smoothPos.y) * k;
-      this._smoothPos.z += (_tmpVec.z - this._smoothPos.z) * k;
+      // Exact frame-rate-independent exponential smoothing (eliminates chase camera micro-jitter!)
+      const kPos = 1 - Math.exp(-10.5 * dt);
+      const kLook = 1 - Math.exp(-16.0 * dt);
+      this._smoothPos.x += (_tmpVec.x - this._smoothPos.x) * kPos;
+      this._smoothPos.y += (_tmpVec.y - this._smoothPos.y) * kPos;
+      this._smoothPos.z += (_tmpVec.z - this._smoothPos.z) * kPos;
       clampAboveGround(this._smoothPos, floatingOrigin, 1.8);
-      this._smoothLook.lerp(acPos, Math.min(1, dt * 14));
+      this._smoothLook.lerp(acPos, kLook);
     }
 
     this.camera.position.copy(this._smoothPos);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this._smoothLook.x, this._smoothLook.y + 1.5, this._smoothLook.z);
-    if (this.camera.fov !== 52) {
+    if (Math.abs(this.camera.fov - 52) > 0.01 || Math.abs(this.camera.near - 0.5) > 0.01) {
       this.camera.fov = 52;
+      this.camera.near = 0.5;
       this.camera.updateProjectionMatrix();
     }
   }

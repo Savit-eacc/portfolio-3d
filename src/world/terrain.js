@@ -382,8 +382,10 @@ function createTerrainNoiseDataTexture(size = 256) {
   const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.generateMipmaps = true;
   tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = 4;
   tex.needsUpdate = true;
   return tex;
 }
@@ -535,8 +537,10 @@ export function buildTerrainWorld(worldRoot) {
         vec3 graniteCol = vec3(0.29, 0.31, 0.34) * crag;
         diffuseColor.rgb = mix(diffuseColor.rgb, graniteCol, rockMask * 0.72);
 
-        // Fine organic grass/gravel/rock grain across every scale
-        diffuseColor.rgb *= (0.86 + 0.22 * mesoN + 0.08 * microN);
+        // Fine organic grass/gravel/rock grain smoothly faded with distance (eliminates sparkling pixel crawl!)
+        float camDist = length(vViewPosition);
+        float microFade = 1.0 - smoothstep(160.0, 1200.0, camDist);
+        diffuseColor.rgb *= (0.87 + 0.20 * mesoN + 0.065 * microN * microFade);
 
         // Drifting volumetric cloud shadows projected naturally onto the terrain!
         float cShadowN = texture2D(uTerrNoiseTex, (vTerrWorld.xz + uCloudShadowOffset) * 0.000058).b;
@@ -554,6 +558,8 @@ export function buildTerrainWorld(worldRoot) {
   };
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
   terrainMesh.receiveShadow = true;
+  terrainMesh.matrixAutoUpdate = false;
+  terrainMesh.updateMatrix();
   worldRoot.add(terrainMesh);
 
   // Scenic Lake St-Laurent Cable-Stayed Bridge
@@ -584,8 +590,8 @@ export function buildTerrainWorld(worldRoot) {
   const penthouseMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.4 });
   const obsLightMat = new THREE.MeshBasicMaterial({ color: 0xff2233 });
 
-  const numTowers = 420;
-  const numMidrise = 820;
+  const numTowers = 260;
+  const numMidrise = 460;
   const boxUnit = new THREE.BoxGeometry(1, 1, 1);
   boxUnit.translate(0, 0.5, 0);
 
@@ -670,6 +676,8 @@ export function buildTerrainWorld(worldRoot) {
   towersMesh.instanceMatrix.needsUpdate = penthousesMesh.instanceMatrix.needsUpdate = true;
   spiresMesh.instanceMatrix.needsUpdate = obsBeaconMesh.instanceMatrix.needsUpdate = true;
   if (towersMesh.instanceColor) towersMesh.instanceColor.needsUpdate = true;
+  towersMesh.matrixAutoUpdate = penthousesMesh.matrixAutoUpdate = spiresMesh.matrixAutoUpdate = obsBeaconMesh.matrixAutoUpdate = false;
+  towersMesh.updateMatrix(); penthousesMesh.updateMatrix(); spiresMesh.updateMatrix(); obsBeaconMesh.updateMatrix();
   worldRoot.add(towersMesh, penthousesMesh, spiresMesh, obsBeaconMesh);
 
   let mCount = 0, mAtt = 0;
@@ -701,11 +709,13 @@ export function buildTerrainWorld(worldRoot) {
   midriseMesh.count = mCount;
   midriseMesh.instanceMatrix.needsUpdate = true;
   if (midriseMesh.instanceColor) midriseMesh.instanceColor.needsUpdate = true;
+  midriseMesh.matrixAutoUpdate = false;
+  midriseMesh.updateMatrix();
   worldRoot.add(midriseMesh);
 
-  // Botanical Multi-Tier Boreal Conifers & Broadleaf Maple Forests (5.6x fewer tris & zero wasted shadow-map taps!)
-  const numConifers = 1500;
-  const numBroadleaf = 700;
+  // Botanical Multi-Tier Boreal Conifers & Broadleaf Maple Forests (ultra-light GPU geometry & zero shadow taps!)
+  const numConifers = 1000;
+  const numBroadleaf = 450;
   const trunkGeo = new THREE.CylinderGeometry(0.65, 1.25, 11, 5);
   trunkGeo.translate(0, 5.5, 0);
   const barkMat = new THREE.MeshStandardMaterial({ color: 0x4a3423, roughness: 0.96 });
@@ -767,6 +777,8 @@ export function buildTerrainWorld(worldRoot) {
   decTrunks.instanceMatrix.needsUpdate = decCrowns.instanceMatrix.needsUpdate = true;
   if (conCrowns.instanceColor) conCrowns.instanceColor.needsUpdate = true;
   if (decCrowns.instanceColor) decCrowns.instanceColor.needsUpdate = true;
+  conTrunks.matrixAutoUpdate = conCrowns.matrixAutoUpdate = decTrunks.matrixAutoUpdate = decCrowns.matrixAutoUpdate = false;
+  conTrunks.updateMatrix(); conCrowns.updateMatrix(); decTrunks.updateMatrix(); decCrowns.updateMatrix();
   worldRoot.add(conTrunks, conCrowns, decTrunks, decCrowns);
 
   return {

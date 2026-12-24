@@ -89,69 +89,69 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 32px 36px 28px;
+  padding: 28px 24px 20px;
   background:
-    linear-gradient(180deg, rgba(7, 11, 17, 0.56) 0%, rgba(7, 11, 17, 0.0) 34%, rgba(7, 11, 17, 0.08) 64%, rgba(7, 11, 17, 0.78) 100%);
+    linear-gradient(180deg, rgba(7, 11, 17, 0.52) 0%, rgba(7, 11, 17, 0.0) 34%, rgba(7, 11, 17, 0.08) 60%, rgba(7, 11, 17, 0.84) 100%);
   pointer-events: none;
   z-index: 200;
 }
 
 .intro-masthead {
-  max-width: 560px;
+  max-width: 680px;
   pointer-events: auto;
 }
 
 .masthead-eyebrow {
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 0.74rem;
   font-weight: 600;
-  letter-spacing: 0.2em;
-  color: rgba(248, 250, 252, 0.72);
+  letter-spacing: 0.22em;
+  color: rgba(248, 250, 252, 0.78);
   margin-bottom: 8px;
 }
 
 .intro-masthead h1 {
   font-family: var(--font-display);
-  font-size: clamp(2.1rem, 3.8vw, 3.25rem);
+  font-size: clamp(2.4rem, 4.2vw, 3.6rem);
   font-weight: 600;
   letter-spacing: -0.025em;
   color: #ffffff;
-  line-height: 1.05;
-  text-shadow: 0 4px 28px rgba(0, 0, 0, 0.45);
+  line-height: 1.04;
+  text-shadow: 0 4px 28px rgba(0, 0, 0, 0.48);
 }
 
 .intro-masthead p {
-  margin-top: 8px;
-  font-size: 0.94rem;
-  color: rgba(226, 232, 240, 0.82);
+  margin-top: 9px;
+  font-size: 1.02rem;
+  color: rgba(226, 232, 240, 0.86);
   font-weight: 400;
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
 }
 
 .mobile-banner {
   align-self: center;
-  background: rgba(15, 23, 42, 0.86);
+  background: rgba(15, 23, 42, 0.88);
   border: 1px solid rgba(245, 158, 11, 0.45);
   color: #fde68a;
-  font-size: 0.78rem;
-  padding: 7px 14px;
+  font-size: 0.82rem;
+  padding: 8px 16px;
   border-radius: 8px;
   pointer-events: auto;
 }
 
-/* Sleek Horizontal Architectural Lower-Third Dock */
+/* Full-Page Edge-to-Edge Architectural Launch Dock (Spans Entire Viewport Width!) */
 .hangar-dock {
   width: 100%;
-  max-width: 1180px;
-  align-self: center;
+  max-width: none;
+  align-self: stretch;
   display: flex;
   align-items: stretch;
-  gap: 20px;
-  background: rgba(10, 14, 21, 0.88);
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
-  padding: 16px 20px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52), var(--specular);
+  gap: 22px;
+  background: rgba(9, 13, 20, 0.91);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 18px;
+  padding: 22px 26px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.56), var(--specular);
   pointer-events: auto;
 }
 
@@ -159,30 +159,35 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .dock-aircraft {
-  flex: 1.75;
+  flex: 1.65;
+  min-width: 0;
+}
+
+.dock-spawn {
+  flex: 1.12;
   min-width: 0;
 }
 
 .dock-atmo {
-  flex: 1.05;
+  flex: 1.28;
   min-width: 0;
 }
 
 .dock-cta {
-  flex: 0 0 196px;
-  gap: 8px;
+  flex: 0 0 232px;
+  gap: 10px;
 }
 
 .dock-label {
   font-family: var(--font-mono);
-  font-size: 0.64rem;
+  font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.16em;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .dock-divider {
@@ -195,7 +200,7 @@ button:focus-visible {
 .hangar-tabs {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  gap: 12px;
 }
 
 .hangar-tabs-two {
@@ -205,10 +210,10 @@ button:focus-visible {
 .hangar-card {
   min-width: 0;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.035);
+  background: rgba(255, 255, 255, 0.045);
   border: 1px solid var(--hairline);
-  border-radius: 10px;
-  padding: 10px 12px;
+  border-radius: 12px;
+  padding: 15px 18px;
   text-align: left;
   color: var(--text-primary);
   cursor: pointer;
@@ -216,34 +221,34 @@ button:focus-visible {
 }
 
 .hangar-card:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.09);
   border-color: var(--hairline-strong);
 }
 
 .hangar-card.active {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.48);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(56, 189, 248, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .hc-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
 }
 
 .hc-name {
   font-family: var(--font-display);
-  font-size: 0.94rem;
+  font-size: 1.14rem;
   font-weight: 600;
   color: #ffffff;
 }
 
 .hc-code {
   font-family: var(--font-mono);
-  font-size: 0.6rem;
-  font-weight: 600;
+  font-size: 0.68rem;
+  font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--text-muted);
 }
@@ -253,57 +258,69 @@ button:focus-visible {
 }
 
 .hc-meta {
-  font-size: 0.72rem;
-  color: var(--text-muted);
-  margin-top: 4px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  margin-top: 6px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Segmented Control (macOS / Apple Precision) */
+/* Segmented Control (macOS / Apple Precision — Enlarged Full-Page Proportions) */
 .segmented-control {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  background: rgba(0, 0, 0, 0.36);
+  background: rgba(0, 0, 0, 0.40);
   border: 1px solid var(--hairline);
-  border-radius: 10px;
-  padding: 3px;
-  gap: 3px;
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
+  flex: 1;
+  align-items: stretch;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.segmented-control.segmented-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .segmented-control.segmented-3 {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .segmented-control.segmented-4 {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.atmo-pill {
+.atmo-pill, .spawn-pill {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 7px;
-  padding: 9px 6px;
-  color: var(--text-muted);
-  font-size: 0.74rem;
+  border-radius: 9px;
+  padding: 12px 6px;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition: all 0.16s ease;
 }
 
-.atmo-pill:hover {
-  color: var(--text-primary);
+.atmo-pill:hover, .spawn-pill:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.05);
 }
 
-.atmo-pill.active {
-  background: rgba(255, 255, 255, 0.13);
-  border-color: rgba(255, 255, 255, 0.18);
+.atmo-pill.active, .spawn-pill.active {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(56, 189, 248, 0.42);
   color: #ffffff;
   font-weight: 600;
 }
@@ -313,14 +330,14 @@ button:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 9px;
   background: #f8fafc;
   color: #090d14;
   border: 1px solid #ffffff;
-  border-radius: 10px;
-  padding: 11px 16px;
-  font-size: 0.84rem;
-  font-weight: 600;
+  border-radius: 11px;
+  padding: 15px 20px;
+  font-size: 0.96rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
   white-space: nowrap;
   cursor: pointer;
@@ -349,12 +366,12 @@ button:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.06);
   color: #e2e8f0;
   border: 1px solid var(--hairline-strong);
-  border-radius: 10px;
-  padding: 9px 14px;
-  font-size: 0.80rem;
+  border-radius: 11px;
+  padding: 13px 18px;
+  font-size: 0.90rem;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -421,6 +438,12 @@ button:focus-visible {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+#atc-box:hover {
+  border-color: rgba(56, 189, 248, 0.45);
 }
 
 .atc-dot {
@@ -537,7 +560,7 @@ button:focus-visible {
 
 #toast-banner {
   position: absolute;
-  top: 94px;
+  top: 102px;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(15, 23, 36, 0.94);
@@ -1070,29 +1093,117 @@ button:focus-visible {
 }
 
 /* =========================================================
-   GARMIN G3000 BOTTOM GLASS-COCKPIT BEZEL
+   PROGRESSIVE TAXI GUIDANCE BANNER & VHF ATC LOG POPOVER
+   ========================================================= */
+#taxi-guidance-bar {
+  position: absolute;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(8, 15, 26, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.52);
+  border-radius: 9px;
+  padding: 7px 16px;
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  color: #f8fafc;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.46);
+  z-index: 44;
+  max-width: min(86vw, 760px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.taxi-tag {
+  background: rgba(56, 189, 248, 0.20);
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  color: #7dd3fc;
+  font-size: 0.63rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  padding: 2px 7px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+
+#atc-panel {
+  position: absolute;
+  top: 58px;
+  left: 16px;
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  background: rgba(9, 13, 21, 0.94);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 12px;
+  padding: 13px 14px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.56), var(--specular);
+  pointer-events: auto;
+  z-index: 64;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.atc-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+
+.atc-log-entry {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 7px;
+  padding: 7px 9px;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.atc-log-entry span {
+  display: inline-block;
+  color: var(--av-cyan);
+  font-weight: 700;
+  margin-right: 6px;
+}
+
+/* =========================================================
+   UNIFIED REAL COCKPIT BOTTOM FLIGHT CONTROL & GLAZESHIELD DECK
    ========================================================= */
 #cockpit-panel {
   position: absolute;
-  bottom: 14px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 10px;
+  left: 16px;
+  right: 16px;
+  max-width: 1480px;
+  margin: 0 auto;
   display: flex;
-  align-items: center;
+  align-items: stretch;
+  justify-content: space-between;
   gap: 10px;
-  background: rgba(9, 13, 19, 0.84);
-  border: 1px solid var(--hairline);
+  background: linear-gradient(180deg, rgba(16, 21, 31, 0.95) 0%, rgba(8, 11, 17, 0.97) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-top: 2px solid rgba(148, 163, 184, 0.34);
   border-radius: 14px;
-  padding: 8px 10px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.56), var(--specular);
+  padding: 9px 11px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   pointer-events: auto;
+  contain: layout style paint;
+  transform: translateZ(0);
   z-index: 40;
 }
 
 .mini-radar-box {
   position: relative;
-  width: 144px;
-  height: 144px;
+  width: 138px;
+  height: 146px;
   border-radius: 9px;
   overflow: hidden;
   border: 1px solid var(--hairline);
@@ -1117,11 +1228,11 @@ button:focus-visible {
   bottom: 5px;
   left: 6px;
   font-family: var(--font-mono);
-  font-size: 0.58rem;
+  font-size: 0.56rem;
   font-weight: 600;
   letter-spacing: 0.08em;
   color: rgba(226, 232, 240, 0.85);
-  background: rgba(7, 11, 17, 0.78);
+  background: rgba(7, 11, 17, 0.82);
   padding: 2px 5px;
   border-radius: 4px;
 }
@@ -1131,14 +1242,217 @@ button:focus-visible {
   overflow: hidden;
   border: 1px solid var(--hairline);
   background: #060b12;
-  width: 320px;
-  height: 164px;
+  width: 286px;
+  height: 146px;
+  flex-shrink: 0;
 }
 
 #pfd-canvas {
   display: block;
-  width: 320px;
-  height: 164px;
+  width: 286px;
+  height: 146px;
+}
+
+/* Central Airbus FCU & Systems Console Inside Bottom Cockpit Deck */
+#hud.cockpit-fcu-console {
+  position: static;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 7px 10px;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cockpit-tele-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-family: var(--font-mono);
+  font-size: 0.63rem;
+  white-space: nowrap;
+}
+
+.cts-law {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-secondary);
+}
+
+.cts-readouts {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cts-readouts strong {
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.cts-n1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  min-width: 170px;
+}
+
+.cts-n1 strong {
+  color: #f8fafc;
+}
+
+.cts-n1 .throttle-track {
+  flex: 1;
+  min-width: 54px;
+}
+
+.cockpit-switches-row {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+}
+
+.cockpit-switches-row .fcu-key {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 5px 4px;
+  gap: 2px;
+}
+
+.cockpit-vsep {
+  width: 1px;
+  background: rgba(255, 255, 255, 0.14);
+  margin: 2px 3px;
+}
+
+.cockpit-bottom-strip {
+  display: grid;
+  grid-template-columns: 88px 72px 72px 1fr;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.cockpit-bottom-strip .btn-fcu-primary {
+  height: 30px;
+  font-size: 0.67rem;
+}
+
+.cockpit-bottom-strip .btn-mini-sys {
+  height: 30px;
+  padding: 0 6px;
+}
+
+/* Integrated VHF ATC Radio & Taxiway Clearance Stack inside Bottom Cockpit */
+.cockpit-atc-deck {
+  width: 224px;
+  flex-shrink: 0;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 10px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cad-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.60rem;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cad-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--av-green);
+  box-shadow: 0 0 7px rgba(34, 197, 94, 0.7);
+}
+
+.cad-label {
+  flex: 1;
+  font-weight: 700;
+}
+
+#atc-freq-badge {
+  color: var(--av-cyan);
+  font-weight: 700;
+}
+
+.cad-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  flex: 1;
+}
+
+.atc-cmd-btn {
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 6px;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 0.61rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 5px 4px;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.atc-cmd-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.34);
+  color: #ffffff;
+}
+
+.atc-cmd-btn.atc-accent {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #bae6fd;
+}
+
+.atc-cmd-btn.atc-accent:hover {
+  background: rgba(56, 189, 248, 0.28);
+  color: #ffffff;
+}
+
+.atc-cmd-btn.atc-go {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.46);
+  color: #bbf7d0;
+}
+
+.atc-cmd-btn.atc-go:hover {
+  background: rgba(34, 197, 94, 0.30);
+  color: #ffffff;
+}
+
+.atc-cmd-btn.cad-wide {
+  grid-column: 1 / -1;
 }
 
 .fcu-master-block {
@@ -1146,12 +1460,24 @@ button:focus-visible {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  height: 144px;
+  height: 146px;
   width: 112px;
-  padding: 8px 10px;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 9px;
+  flex-shrink: 0;
+  padding: 8px 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+}
+
+.fcu-master-btn.ap-on {
+  background: linear-gradient(180deg, #152b3f 0%, #0d1d2d 100%);
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #e0f2fe;
+}
+
+.fcu-master-btn.ap-on .master-led {
+  background: var(--av-cyan);
+  box-shadow: 0 0 12px var(--av-cyan);
 }
 
 .fcu-master-title {
@@ -2466,14 +2792,51 @@ kbd {
   font-size: 0.7rem;
 }
 
+@media (max-width: 1220px) {
+  .mini-radar-box {
+    display: none;
+  }
+  .pfd-shell, #pfd-canvas {
+    width: 236px;
+    height: 140px;
+  }
+  .cts-n1 {
+    min-width: 120px;
+  }
+  .cockpit-atc-deck {
+    width: 196px;
+  }
+}
+
 @media (max-width: 1040px) {
   .hangar-dock {
     flex-direction: column;
     gap: 14px;
+    padding: 16px 18px;
+  }
+  .dock-cta {
+    flex: none;
+    flex-direction: row;
+  }
+  .dock-cta > button {
+    flex: 1;
   }
   .dock-divider {
     width: auto;
     height: 1px;
+  }
+  #cockpit-panel {
+    flex-wrap: wrap;
+    gap: 8px;
+    left: 10px;
+    right: 10px;
+  }
+  .pfd-shell, #pfd-canvas {
+    width: 220px;
+    height: 126px;
+  }
+  .fcu-master-block {
+    display: none;
   }
   .ed-nav,
   .ed-top-divider {

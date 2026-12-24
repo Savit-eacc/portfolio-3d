@@ -746,42 +746,40 @@ export class AvionicsRenderer {
   }
 
   /**
-   * Update BOTH 3D Virtual Cockpit CanvasTextures (PFD + MFD) AND 2D HUD canvases efficiently!
-   * Throttles off-screen 3D texture uploads when in external chase camera to eliminate 60Hz texImage2D stalls!
+   * Update BOTH 3D Virtual Cockpit CanvasTextures (ONLY when inside Cockpit!) AND 2D HUD canvases efficiently!
+   * Staggers PFD & Mini-Radar onto alternating frames so bottom-panel redraws NEVER cause a frame-time hitch!
    */
   updateAll(dt, fdm, autopilot, aircraftObj, hudPfdCanvas, miniRadarCanvas, fullRadarCanvas, fullRadarOpen, isInterior = false) {
-    this._mfdFrameSkip = (this._mfdFrameSkip + 1) % 30;
+    this._mfdFrameSkip = (this._mfdFrameSkip + 1) % 24;
 
-    // 1. Live 3D Virtual Cockpit PFD & MFD Screens (30Hz inside cockpit, 2Hz when viewing externally!)
-    if (aircraftObj && aircraftObj.cockpit) {
+    // 1. Live 3D Virtual Cockpit PFD & MFD Screens (ONLY upload WebGL textures when actually in Cockpit view!)
+    if (isInterior && aircraftObj && aircraftObj.cockpit) {
       const cp = aircraftObj.cockpit;
-      const update3dPfd = isInterior ? (this._mfdFrameSkip % 2 === 0) : (this._mfdFrameSkip === 0);
-      const update3dMfd = isInterior ? (this._mfdFrameSkip % 4 === 0) : (this._mfdFrameSkip === 15);
-      if (update3dPfd && cp.pfdCanvas && cp.pfdTex) {
-        this.renderPFD(cp.pfdCanvas, fdm, autopilot, dt);
+      if (this._mfdFrameSkip % 4 === 0 && cp.pfdCanvas && cp.pfdTex) {
+        this.renderPFD(cp.pfdCanvas, fdm, autopilot, dt * 4);
         cp.pfdTex.needsUpdate = true;
       }
-      if (update3dMfd && cp.mfdCanvas && cp.mfdTex) {
+      if (this._mfdFrameSkip % 8 === 2 && cp.mfdCanvas && cp.mfdTex) {
         this.renderMFD(cp.mfdCanvas, fdm, autopilot);
         cp.mfdTex.needsUpdate = true;
       }
     }
 
-    // 2. Bottom Glass Cockpit PFD Bezel (30Hz silky smooth, cuts Canvas2D CPU time in half!)
-    if (hudPfdCanvas && (this._mfdFrameSkip % 2 === 0)) {
-      this.renderPFD(hudPfdCanvas, fdm, autopilot, dt * 2);
+    // 2. Bottom Glass Cockpit PFD Bezel (staggered 15 Hz — zero collision with Mini-ND!)
+    if (hudPfdCanvas && (this._mfdFrameSkip % 4 === 1)) {
+      this.renderPFD(hudPfdCanvas, fdm, autopilot, dt * 4);
     }
 
-    // 3. Bottom Mini-ND Map (20Hz — zero visual difference, 3x faster!)
-    if (miniRadarCanvas && (this._mfdFrameSkip % 3 === 0)) {
+    // 3. Bottom Mini-ND Map (staggered 7.5 Hz on odd frame — zero main-thread hitch!)
+    if (miniRadarCanvas && (this._mfdFrameSkip % 8 === 3)) {
       const mCtx = miniRadarCanvas.getContext('2d');
       if (mCtx) {
         this.renderRadarMap(mCtx, 0, 0, miniRadarCanvas.width, miniRadarCanvas.height, fdm, autopilot, true);
       }
     }
 
-    // 4. Fullscreen Tactical Radar Modal (when open, 20Hz)
-    if (fullRadarOpen && fullRadarCanvas && (this._mfdFrameSkip % 3 === 0)) {
+    // 4. Fullscreen Tactical Radar Modal (when open, 10 Hz)
+    if (fullRadarOpen && fullRadarCanvas && (this._mfdFrameSkip % 6 === 5)) {
       const rCtx = fullRadarCanvas.getContext('2d');
       if (rCtx) {
         this.renderRadarMap(rCtx, 0, 0, fullRadarCanvas.width, fullRadarCanvas.height, fdm, autopilot, false);

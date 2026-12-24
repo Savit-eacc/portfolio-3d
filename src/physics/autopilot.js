@@ -54,6 +54,7 @@ export class AutopilotSystem {
     this._approachSign = 1;
     this._takeoffHdgDeg = 0;
     this._navQueue = [];
+    this._atcRef = null;
     this._climbClearTimer = 0;
     this._rolloutDoneCallback = null;
     this._speedInt = 0;
@@ -246,6 +247,24 @@ export class AutopilotSystem {
 
     this._approachSign = bestSign;
     return bestSign;
+  }
+
+  /**
+   * Engage Automated Ground Taxi along the active ATC Progressive Taxiway Route (TWY A -> A1 -> Hold Short / Gate)!
+   */
+  startAutoTaxi(fdm, atc) {
+    if (!fdm || !fdm.onGround || !atc || !atc.taxiRoute || atc.taxiRoute.length === 0) return false;
+    this._atcRef = atc;
+    this.enabled = true;
+    this.phase = 'TAXI';
+    fdm.parkingBrake = false;
+    if (!fdm.propulsion.running && !fdm.propulsion.starting) {
+      fdm.propulsion.running = true;
+      fdm.propulsion.n1 = fdm.spec.propulsion.n1Idle;
+      fdm.propulsion.n2 = fdm.spec.propulsion.n2Idle;
+    }
+    this.statusText = `AUTO-TAXI · FOLLOWING ATC ROUTE`;
+    return true;
   }
 
   engage(fdm, onArrivedCallback = null) {
@@ -489,9 +508,62 @@ export class AutopilotSystem {
     };
 
     // =========================================================================
-    // PHASE STATE MACHINE FOR AUTONOMOUS PORTFOLIO FLIGHT & FCU MODES
+    // PHASE STATE MACHINE FOR AUTONOMOUS GROUND TAXI, PORTFOLIO FLIGHT & FCU MODES
     // =========================================================================
-    if (this.phase === 'TAKEOFF') {
+    if (this.phase === 'TAXI') {
+      fdm.parkingBrake = false;
+      fdm.gearDown = true;
+      targetPitchDeg = 0;
+      targetBankDeg = 0;
+      const atc = this._atcRef;
+      if (!fdm.onGround || !atc || atc.taxiRoute.length === 0 || atc.taxiIdx >= atc.taxiRoute.length) {
+        // Reached hold short or gate! Stop smoothly and hand back control (or wait for takeoff clearance!)
+        throttleCmd = 0;
+        brakeCmd = 0.85;
+        yawCmd = 0;
+        if (fdm.speedMps < 0.8) {
+          fdm.velocity.set(0, 0, 0);
+          if (atc && atc.clearedForTakeoff) {
+            this.phase = 'TAKEOFF';
+            this._prepareDepartureOrientation(fdm);
+          } else {
+            this.enabled = false;
+            this.phase = 'STANDBY';
+            this.statusText = atc && atc.clearanceState === 'AT_GATE'
+              ? `PARKED AT GATE A1 · TAXI COMPLETE`
+              : `HOLDING SHORT RWY ${atc?.activeRunwayLabel || '36R'} · REQUEST TAKEOFF CLEARANCE`;
+          }
+        }
+        this.fmaText = { thr: 'IDLE', vert: 'HOLD', lat: 'TAXI', ap: 'GND' };
+      } else {
+        const wp = atc.taxiRoute[atc.taxiIdx];
+        const dxW = wp.x - fdm.position.x;
+        const dzW = wp.z - fdm.position.z;
+        const distW = Math.hypot(dxW, dzW);
+        const bearDeg = (THREE.MathUtils.radToDeg(Math.atan2(dxW, -dzW)) + 360) % 360;
+        const errDeg = wrapDeg180(bearDeg - fdm.headingDeg);
+
+        // Smooth nosewheel steering toward active taxiway node!
+        yawCmd = THREE.MathUtils.clamp(errDeg * 0.032, -0.92, 0.92);
+
+        // Slow down smoothly for corners, hold-short bar, or gate stop bar!
+        const isTerminalStop = (wp.isHoldShort || wp.isGate) && distW < 85;
+        const targetTaxiKts = isTerminalStop ? 6.5 : Math.abs(errDeg) > 25 ? 8.5 : 15.0;
+        if (fdm.gsKts < targetTaxiKts - 1.0) {
+          throttleCmd = THREE.MathUtils.clamp(0.18 + (targetTaxiKts - fdm.gsKts) * 0.025, 0.14, 0.34);
+          brakeCmd = 0;
+        } else if (fdm.gsKts > targetTaxiKts + 1.5) {
+          throttleCmd = 0;
+          brakeCmd = THREE.MathUtils.clamp((fdm.gsKts - targetTaxiKts) * 0.14, 0.15, 0.72);
+        } else {
+          throttleCmd = 0.08;
+          brakeCmd = 0;
+        }
+        this.statusText = `AUTO-TAXI · ${atc.taxiGuidanceText || wp.label}`;
+        this.fmaText = { thr: 'TAXI', vert: 'GND', lat: 'TWY A', ap: 'AUTO TAXI' };
+      }
+
+    } else if (this.phase === 'TAKEOFF') {
       fdm.parkingBrake = false;
       fdm.setFlaps(1); // Takeoff flaps 15°
       fdm.gearDown = true;

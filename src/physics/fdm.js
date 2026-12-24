@@ -31,10 +31,12 @@ const _fWorld = new THREE.Vector3();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
 /**
- * Evaluate exact airport runway proximity and rotated local runway frame.
+ * Evaluate exact airport runway, Parallel Taxiway Alpha (TWY A), connectors & terminal apron proximity!
+ * Returns `surfaceKind`: 'RUNWAY' | 'TAXIWAY' | 'APRON' | 'OFF-ROAD' while keeping `onRunway = true` on all paved tarmac!
  */
 export function evaluateRunwaySurface(x, z) {
   let onRunway = false;
+  let surfaceKind = 'OFF-ROAD';
   let airport = null;
   let localX = 0;
   let localZ = 0;
@@ -58,6 +60,7 @@ export function evaluateRunwaySurface(x, z) {
 
     if (Math.abs(lx) <= RUNWAY_HALF_WID + 14 && Math.abs(lz) <= RUNWAY_HALF_LEN + 65) {
       onRunway = true;
+      surfaceKind = 'RUNWAY';
       airport = ap;
       localX = lx;
       localZ = lz;
@@ -66,21 +69,43 @@ export function evaluateRunwaySurface(x, z) {
     // Dual parallel runway at major international hub (CYMX 36L/18R at localX = -190 m)
     if (ap.hasDualRunway && Math.abs(lx + 190) <= RUNWAY_HALF_WID + 14 && Math.abs(lz) <= RUNWAY_HALF_LEN + 65) {
       onRunway = true;
+      surfaceKind = 'RUNWAY';
       airport = ap;
       localX = lx + 190;
       localZ = lz;
       break;
     }
-    // Parallel cross-taxiway connectors between dual runways + main terminal apron
-    if (ap.hasDualRunway && lx >= -190 - RUNWAY_HALF_WID && lx <= RUNWAY_HALF_WID && (Math.abs(lz) <= 55 || Math.abs(Math.abs(lz) - 650) <= 45)) {
+    // Full-Length Parallel Taxiway Alpha (TWY A @ localX = +94 m, width 24 m, lz = -700..+700 m!)
+    if (lx >= 78 && lx <= 114 && Math.abs(lz) <= 710) {
       onRunway = true;
+      surfaceKind = 'TAXIWAY';
       airport = ap;
       localX = lx;
       localZ = lz;
       break;
     }
+    // Connector Taxiways A1 (+650), A2 (0), A3 (-650) between Runway & TWY A!
+    if (lx >= RUNWAY_HALF_WID - 4 && lx <= 114 && (Math.abs(lz) <= 28 || Math.abs(Math.abs(lz) - 650) <= 28)) {
+      onRunway = true;
+      surfaceKind = 'TAXIWAY';
+      airport = ap;
+      localX = lx;
+      localZ = lz;
+      break;
+    }
+    // Cross-taxiway connectors between dual parallel runways at CYMX
+    if (ap.hasDualRunway && lx >= -190 - RUNWAY_HALF_WID && lx <= RUNWAY_HALF_WID && (Math.abs(lz) <= 55 || Math.abs(Math.abs(lz) - 650) <= 45)) {
+      onRunway = true;
+      surfaceKind = 'TAXIWAY';
+      airport = ap;
+      localX = lx;
+      localZ = lz;
+      break;
+    }
+    // Main Terminal Concrete Apron (+X east of Runway)
     if (lx > RUNWAY_HALF_WID && lx <= RUNWAY_HALF_WID + 165 && Math.abs(lz) <= 210) {
       onRunway = true;
+      surfaceKind = 'APRON';
       airport = ap;
       localX = lx;
       localZ = lz;
@@ -88,7 +113,7 @@ export function evaluateRunwaySurface(x, z) {
     }
   }
 
-  return { onRunway, airport, localX, localZ, nearestAirport, nearestDist };
+  return { onRunway, surfaceKind, airport, localX, localZ, nearestAirport, nearestDist };
 }
 
 /**
@@ -106,10 +131,12 @@ export class FlightDynamicsModel {
     this.propulsion = new TurbofanPropulsion(this.spec);
     this.gear = new LandingGearSolver(this.spec);
 
-    // Rigid-body 13-state vector (double precision Float64!)
+    // Rigid-body 13-state vector (double precision Float64!) + previous-step cache for silky render interpolation
     this.position = new THREE.Vector3();
+    this.prevPosition = new THREE.Vector3();
     this.velocity = new THREE.Vector3();
     this.quaternion = new THREE.Quaternion();
+    this.prevQuaternion = new THREE.Quaternion();
     this.omegaBody = new THREE.Vector3(); // body angular rates: x=q(pitch), y=-r(yaw), z=-p(roll)
 
     // Flight control laws & pilot configuration
@@ -216,6 +243,55 @@ export class FlightDynamicsModel {
     }
   }
 
+  resetToGate(airport = AIRPORTS_DATA[0]) {
+    // Spawn parked neatly at Terminal Gate A1 on the Apron / Taxiway Alpha spine (lx=+94, lz=-47) facing South along TWY A!
+    const cos = Math.cos(airport.angle);
+    const sin = Math.sin(airport.angle);
+    const lx = 94;
+    const lz = -47;
+    const staticComp = 0.14;
+    this.position.set(
+      airport.x + lx * cos + lz * sin,
+      airport.elevation + this.spec.dimensions.gearHeight - staticComp,
+      airport.z - lx * sin + lz * cos
+    );
+    this.velocity.set(0, 0, 0);
+    // Face South (+Z local -> heading along Taxiway Alpha toward Connector A1 / RWY 36R!)
+    this.quaternion.setFromEuler(new THREE.Euler(0, airport.angle + Math.PI, 0, 'YXZ'));
+    this.prevPosition.copy(this.position);
+    this.prevQuaternion.copy(this.quaternion);
+    this.omegaBody.set(0, 0, 0);
+    this.throttle = 0;
+    this.ctrlPitch = 0;
+    this.ctrlRoll = 0;
+    this.ctrlYaw = 0;
+    this.elevatorTrim = 0;
+    this.flapsIndex = 0;
+    this.flapsPos = 0;
+    this.spoilersArmed = true;
+    this.spoilersDeploy = 0;
+    this.gearDown = true;
+    this.gearDeploy = 1.0;
+    this.parkingBrake = false;
+    this.brakes = 0;
+    this.noseSteerRad = 0;
+    this.propulsion.reset(this.spec);
+    this.gear.reset(this.spec);
+    this.onGround = true;
+    this.onRunway = true;
+    this.onWater = false;
+    this.surfaceType = 'TAXIWAY';
+    this._lastSurfaceKind = 'TAXIWAY';
+    this.groundElevation = airport.elevation;
+    this.crashReason = null;
+    this.offRoadTimer = 0;
+    this._v1Called = false;
+    this._vrCalled = false;
+    this._posRateCalled = false;
+    this._prevOnGround = true;
+    this._updateTelemetry(0.016, 1.0);
+  }
+
   resetToAirport(airport = AIRPORTS_DATA[0], alongOffset = 680) {
     const sin = Math.sin(airport.angle);
     const cos = Math.cos(airport.angle);
@@ -228,6 +304,8 @@ export class FlightDynamicsModel {
     );
     this.velocity.set(0, 0, 0);
     this.quaternion.setFromEuler(new THREE.Euler(0, airport.angle, 0, 'YXZ'));
+    this.prevPosition.copy(this.position);
+    this.prevQuaternion.copy(this.quaternion);
     this.omegaBody.set(0, 0, 0);
 
     this.propulsion.reset(this.spec);
@@ -602,6 +680,8 @@ export class FlightDynamicsModel {
     // =========================================================================
     // 4TH-ORDER RUNGE-KUTTA (RK4) 6-DOF RIGID-BODY INTEGRATION
     // =========================================================================
+    this.prevPosition.copy(this.position);
+    this.prevQuaternion.copy(this.quaternion);
     const p0 = this.position.clone();
     const v0 = this.velocity.clone();
     const q0 = this.quaternion.clone();
@@ -733,6 +813,8 @@ export class FlightDynamicsModel {
     }
 
     this._prevOnGround = this.onGround;
+    this._lastSurfaceKind = surfNow.surfaceKind || (surfNow.onRunway ? 'RUNWAY' : 'OFF-ROAD');
+    this._nearestAirportDist = surfNow.nearestDist !== undefined ? surfNow.nearestDist : 9999;
     this._updateTelemetry(dt, k1.normalG, atm);
     this._evaluateCallouts();
 
@@ -836,11 +918,20 @@ export class FlightDynamicsModel {
     const stallKts = this.spec.vSpeeds.vs1Clean * (1 - 0.20 * this.flapsPos);
     this.isStalling = !this.onGround && this.aglM > 14 && (this._lastAeroTelemetry.wingStalling || this.iasKts < stallKts);
     this.isOverspeed = this.iasKts > this.spec.vSpeeds.vmo || this.mach > this.spec.vSpeeds.mmo;
-    this.gpwsActive = !this.onGround && !this.onRunway && this.aglM < 95 && this.velocity.y < -5.5;
+    // Authentic EGPWS Runway Field Clearance Floor (RFCF) Inhibit:
+    // Suppresses nuisance "TERRAIN PULL UP" alerts on normal airport approaches or in landing config (gear + flaps),
+    // firing only for severe unstabilized dives or genuine mountain/CFIT terrain closure away from airports!
+    const nearAirportApproach = (this._nearestAirportDist || 9999) < 2600;
+    const inLandingConfig = this.gearDown && this.flapsPos > 0.12;
+    const sinkLimitMps = (nearAirportApproach || inLandingConfig) ? -14.0 : -7.0;
+    const aglLimitM = (nearAirportApproach || inLandingConfig) ? 65 : 90;
+    this.gpwsActive = !this.onGround && !this.onRunway && this.aglM < aglLimitM && this.velocity.y < sinkLimitMps;
 
     if (!this.onGround) this.surfaceType = 'AIRBORNE';
-    else if (this.onRunway) this.surfaceType = this.speedMps > 2 ? 'RUNWAY · ROLL' : 'RUNWAY';
-    else this.surfaceType = 'OFF-ROAD';
+    else if (this.onRunway) {
+      const k = this._lastSurfaceKind || 'RUNWAY';
+      this.surfaceType = this.speedMps > 2 ? `${k} · ROLL` : k;
+    } else this.surfaceType = 'OFF-ROAD';
   }
 
   /**
