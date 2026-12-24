@@ -2748,48 +2748,282 @@ kbd {
 }
 
 /* =========================================================
-   MOBILE TOUCH & RESPONSIVE LAYOUT
+   MOBILE PHONE GLASS FLIGHT DECK (VIRTUAL STICK, GYRO YOKE & THROTTLE LEVER)
    ========================================================= */
 #mobile-controls {
   position: absolute;
-  bottom: 14px;
-  left: 14px;
-  right: 14px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
+  gap: 8px;
   pointer-events: none;
-  z-index: 45;
+  touch-action: none;
+  z-index: 48;
 }
 
-.touch-pad, .touch-thr {
+.m-left-cluster,
+.m-right-cluster,
+.m-center-deck {
+  pointer-events: auto;
+  touch-action: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  pointer-events: auto;
 }
 
-.touch-row {
+.m-gyro-row {
+  display: flex;
+  gap: 5px;
+}
+
+.m-pill-btn {
+  background: rgba(10, 15, 24, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  padding: 5px 10px;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.m-pill-btn.active {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(56, 189, 248, 0.78);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+}
+
+/* 360-deg Dual-Axis Virtual Glass Flight Stick */
+.m-stick-pad {
+  position: relative;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, rgba(16, 23, 36, 0.90) 0%, rgba(7, 10, 16, 0.94) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.20);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.56), inset 0 0 22px rgba(56, 189, 248, 0.07);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.m-stick-pad.active {
+  border-color: rgba(56, 189, 248, 0.72);
+}
+
+.m-stick-cross-h {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.11);
+  pointer-events: none;
+}
+
+.m-stick-cross-v {
+  position: absolute;
+  top: 16px;
+  bottom: 16px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.11);
+  pointer-events: none;
+}
+
+.m-stick-ring {
+  position: absolute;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 1px dashed rgba(56, 189, 248, 0.30);
+  pointer-events: none;
+}
+
+.m-stick-lbl {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 0.48rem;
+  letter-spacing: 0.08em;
+  color: rgba(148, 163, 184, 0.65);
+  pointer-events: none;
+}
+
+.m-lbl-top { top: 6px; }
+.m-lbl-bot { bottom: 6px; }
+
+.m-stick-knob {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #f8fafc 0%, #94a3b8 58%, #334155 100%);
+  border: 2px solid rgba(56, 189, 248, 0.85);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6), 0 0 12px rgba(56, 189, 248, 0.38);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.m-rudder-row {
   display: flex;
   gap: 6px;
+  width: 124px;
 }
 
 .touch-btn {
-  width: 46px;
-  height: 46px;
-  border-radius: 10px;
-  background: var(--surface-elevated);
-  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: rgba(10, 15, 24, 0.90);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   color: #f8fafc;
-  font-weight: 600;
-  font-size: 0.9rem;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  cursor: pointer;
 }
 
-.touch-wide {
-  width: 72px;
+.touch-btn.pressed {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: rgba(56, 189, 248, 0.7);
+}
+
+.m-rud-btn {
+  flex: 1;
+  height: 30px;
+  font-size: 0.60rem;
+  letter-spacing: 0.05em;
+}
+
+/* Center Compact Mobile Avionics & Action Deck */
+.m-center-deck {
+  flex: 1;
+  min-width: 0;
+  max-width: 300px;
+  background: rgba(9, 13, 21, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-top: 2px solid rgba(148, 163, 184, 0.35);
+  border-radius: 12px;
+  padding: 7px 8px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.56);
+}
+
+.m-tele-strip {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.58rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.m-tele-strip strong {
+  color: #f8fafc;
+  font-weight: 700;
+}
+
+.m-action-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.m-act-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  padding: 7px 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.m-act-btn.active {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(56, 189, 248, 0.72);
+  color: #ffffff;
+}
+
+.m-act-btn.m-act-go {
+  background: rgba(34, 197, 94, 0.18);
+  border-color: rgba(34, 197, 94, 0.50);
+  color: #bbf7d0;
+}
+
+/* Right Thumb: Vertical Slide Airbus Throttle Quadrant Lever */
+.m-thr-header {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text-secondary);
+}
+
+.m-thr-rail {
+  position: relative;
+  width: 56px;
+  height: 158px;
+  border-radius: 12px;
+  background: rgba(9, 13, 21, 0.94);
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  touch-action: none;
+}
+
+.m-thr-rail.active {
+  border-color: rgba(56, 189, 248, 0.75);
+}
+
+.m-thr-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 14%;
+  background: linear-gradient(0deg, rgba(239, 68, 68, 0.24) 0%, rgba(56, 189, 248, 0.30) 35%, rgba(245, 158, 11, 0.42) 100%);
+  pointer-events: none;
+}
+
+.m-detent {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: rgba(203, 213, 225, 0.56);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.m-detent-brk {
+  color: rgba(248, 113, 113, 0.75);
+}
+
+.m-thr-knob {
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: calc(14% - 14px);
+  height: 28px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #f8fafc 0%, #cbd5e1 55%, #64748b 100%);
+  border: 1px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
 }
 
 @media (max-width: 1220px) {
@@ -2879,23 +3113,142 @@ kbd {
   }
 }
 
-@media (max-width: 820px) {
+@media (max-width: 860px) {
+  /* Dedicated Phone Flight Experience: replace wide desktop panel with tactile Mobile Glass Flight Deck */
+  #cockpit-panel {
+    display: none !important;
+  }
   #intro-screen {
-    padding: 18px 16px;
+    padding: max(14px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom));
   }
-  .hangar-tabs {
-    grid-template-columns: 1fr;
+  .intro-masthead h1 {
+    font-size: 1.95rem;
   }
-  #hud, #corner-nav {
-    width: 174px;
-    padding: 9px;
+  .intro-masthead p {
+    font-size: 0.82rem;
   }
-  .mini-radar-box {
+  .hangar-dock {
+    padding: 12px 13px;
+    gap: 10px;
+    border-radius: 14px;
+  }
+  .dock-label {
+    font-size: 0.62rem;
+  }
+  .hangar-card {
+    padding: 10px 12px;
+  }
+  .hc-name {
+    font-size: 0.96rem;
+  }
+  .hc-meta {
+    font-size: 0.72rem;
+  }
+  .atmo-pill, .spawn-pill {
+    padding: 9px 4px;
+    font-size: 0.74rem;
+  }
+  .btn-solid-light, .btn-ghost-glass {
+    padding: 11px 12px;
+    font-size: 0.84rem;
+  }
+  #top-bar {
+    top: max(8px, env(safe-area-inset-top));
+    left: 8px;
+    right: 8px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  #atc-box {
+    max-width: none;
+    height: 30px;
+    font-size: 0.62rem;
+    padding: 0 9px;
+  }
+  .command-strip {
+    height: 32px;
+    overflow-x: auto;
+    justify-content: flex-start;
+    max-width: 100%;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .command-strip::-webkit-scrollbar {
     display: none;
   }
-  .pfd-shell, #pfd-canvas {
-    width: 260px;
+  #btn-yoke-toggle,
+  #btn-minhud-toggle,
+  #btn-help-toggle {
+    display: none;
+  }
+  .cmd-btn {
+    padding: 0 7px;
+    font-size: 0.63rem;
+    flex-shrink: 0;
+  }
+  #taxi-guidance-bar {
+    top: 78px;
+    font-size: 0.63rem;
+    padding: 5px 10px;
+    max-width: 94vw;
+  }
+  #toast-banner {
+    top: 112px;
+    font-size: 0.64rem;
+    max-width: 92vw;
+    text-align: center;
+  }
+  #corner-nav {
+    top: 78px;
+    right: 8px;
+    width: 196px;
+    z-index: 62;
+  }
+  #corner-nav.mobile-collapsed {
+    display: none !important;
+  }
+  .m-stick-pad {
+    width: 112px;
+    height: 112px;
+  }
+  .m-rudder-row {
+    width: 112px;
+  }
+  .m-thr-rail {
+    width: 50px;
+    height: 146px;
+  }
+}
+
+@media (max-width: 480px) {
+  #mobile-controls {
+    gap: 5px;
+  }
+  .m-stick-pad {
+    width: 102px;
+    height: 102px;
+  }
+  .m-rudder-row {
+    width: 102px;
+  }
+  .m-stick-knob {
+    width: 36px;
+    height: 36px;
+  }
+  .m-thr-rail {
+    width: 44px;
     height: 136px;
+  }
+  .m-center-deck {
+    padding: 6px 5px;
+  }
+  .m-tele-strip {
+    font-size: 0.54rem;
+  }
+  .m-act-btn {
+    font-size: 0.53rem;
+    padding: 6px 2px;
   }
 }
 

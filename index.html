@@ -408,7 +408,7 @@
           </div>
 
           <div id="mobile-warning" class="mobile-banner hidden">
-            Rotate to landscape or zoom out fully for optimal flight-deck layout.
+            Phone Flight Deck Ready · Analog Virtual Stick, Slide Throttle &amp; Tilt-to-Fly Gyro Yoke
           </div>
 
           <div class="hangar-dock">
@@ -792,19 +792,58 @@
           </div>
         </section>
 
-        <!-- MOBILE TOUCH CONTROLS -->
+        <!-- INTERACTIVE PHONE FLIGHT DECK (VIRTUAL STICK, GYRO YOKE & SLIDE THROTTLE) -->
         <div id="mobile-controls" class="hidden">
-          <div class="touch-pad">
-            <button class="touch-btn" data-key="w">▲</button>
-            <div class="touch-row">
-              <button class="touch-btn" data-key="a">◀</button>
-              <button class="touch-btn" data-key="s">▼</button>
-              <button class="touch-btn" data-key="d">▶</button>
+          <!-- Left Thumb: Gyro Tilt Toggle + 360° Analog Glass Flight Stick + Rudder Rocker -->
+          <div class="m-left-cluster">
+            <div class="m-gyro-row">
+              <button id="btn-mobile-gyro" class="m-pill-btn" title="Tilt phone to fly like a real yoke">GYRO FLY</button>
+              <button id="btn-mobile-gyro-zero" class="m-pill-btn hidden" title="Calibrate neutral tilt angle">ZERO</button>
+            </div>
+            <div id="mobile-stick-pad" class="m-stick-pad" aria-label="Virtual Flight Stick">
+              <div class="m-stick-cross-h"></div>
+              <div class="m-stick-cross-v"></div>
+              <div class="m-stick-ring"></div>
+              <span class="m-stick-lbl m-lbl-top">NOSE DN</span>
+              <span class="m-stick-lbl m-lbl-bot">PULL UP</span>
+              <div id="mobile-stick-knob" class="m-stick-knob"></div>
+            </div>
+            <div class="m-rudder-row">
+              <button class="touch-btn m-rud-btn" data-key="q">RUD L</button>
+              <button class="touch-btn m-rud-btn" data-key="e">RUD R</button>
             </div>
           </div>
-          <div class="touch-thr">
-            <button class="touch-btn touch-wide" data-key=" ">THR +</button>
-            <button class="touch-btn touch-wide" data-key="Shift">BRK -</button>
+
+          <!-- Center Bottom: Compact Mobile Telemetry & One-Tap Avionics/ATC Strip -->
+          <div class="m-center-deck">
+            <div class="m-tele-strip">
+              <span>IAS <strong id="m-ias">0</strong></span>
+              <span>ALT <strong id="m-alt">65</strong></span>
+              <span>HDG <strong id="m-hdg">360</strong></span>
+              <span>N1 <strong id="m-n1">22%</strong></span>
+            </div>
+            <div class="m-action-grid">
+              <button id="btn-m-ap" class="m-act-btn">AP OFF</button>
+              <button id="btn-m-dest" class="m-act-btn">AIRFIELDS</button>
+              <button id="btn-m-taxi" class="m-act-btn">TAXI</button>
+              <button id="btn-m-takeoff" class="m-act-btn m-act-go">CLR T/O</button>
+              <button id="btn-m-gear" class="m-act-btn">GEAR DN</button>
+              <button id="btn-m-flaps" class="m-act-btn">FLAP 0°</button>
+            </div>
+          </div>
+
+          <!-- Right Thumb: Vertical Slide-Thumb Airbus Throttle Quadrant Lever -->
+          <div class="m-right-cluster">
+            <div class="m-thr-header">THRUST</div>
+            <div id="mobile-throttle-rail" class="m-thr-rail" aria-label="Throttle Quadrant Lever">
+              <div id="mobile-throttle-fill" class="m-thr-fill"></div>
+              <span class="m-detent" style="top:8%">TOGA</span>
+              <span class="m-detent" style="top:30%">CLB</span>
+              <span class="m-detent" style="top:54%">50%</span>
+              <span class="m-detent" style="top:78%">IDLE</span>
+              <span class="m-detent m-detent-brk" style="top:92%">BRK</span>
+              <div id="mobile-throttle-knob" class="m-thr-knob"></div>
+            </div>
           </div>
         </div>
 

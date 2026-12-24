@@ -5,6 +5,7 @@ import { getTerrainHeight } from '../world/terrain.js';
 const _tmpVec = new THREE.Vector3();
 const _tmpLook = new THREE.Vector3();
 const _tmpUp = new THREE.Vector3();
+const _tmpFwd = new THREE.Vector3();
 
 /**
  * Guarantee any external/drone/tower camera never clips underground or underwater!
@@ -58,6 +59,9 @@ export class CameraRig {
     this._touchShake = 0;
     this._smoothPos = new THREE.Vector3();
     this._smoothLook = new THREE.Vector3();
+    this._smoothChaseYaw = 0;
+    this._smoothOrbitPitch = 0.22;
+    this._smoothChaseDist = 52;
     this._initialized = false;
 
     this.isDragging = false;
@@ -82,6 +86,8 @@ export class CameraRig {
       const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
       this.droneYaw = euler.y;
       this.dronePitch = euler.x;
+    } else if (this.mode === 'CHASE') {
+      this._initialized = false;
     }
     return this.mode;
   }
@@ -145,7 +151,7 @@ export class CameraRig {
   /**
    * Update camera transform in render-local (FloatingOrigin) coordinates!
    */
-  update(dt, time, aircraftMesh, fdm, floatingOrigin, isIntro = false) {
+  update(dt, time, aircraftMesh, fdm, floatingOrigin, isIntro = false, autopilotEnabled = false) {
     const spec = fdm.spec;
     const acPos = aircraftMesh.position;
     const acQuat = aircraftMesh.quaternion;
@@ -218,35 +224,42 @@ export class CameraRig {
     }
 
     if (this.mode === 'TOWER') {
-      // Anchor at nearest airport ATC Control Tower cab (or cinematic air-to-air flyby perch if far from any airport!)
+      // Anchor cleanly ABOVE & OUTSIDE the ATC Control Tower glass deck on the runway-facing side!
+      // Tower roof sits at y=49.3..51.1 and beacon ends at y=59.2, so placing the camera at y=63.0
+      // and shifted 16m runway-ward (lx=126 vs tower center lx=142) guarantees 0% white-roof clipping
+      // and a crystal-clear 360-degree panoramic ATC tower tracking view!
       let nearestAp = AIRPORTS_DATA[0];
       let bestD = Infinity;
       for (const ap of AIRPORTS_DATA) {
         const d = Math.hypot(fdm.position.x - ap.x, fdm.position.z - ap.z);
         if (d < bestD) { bestD = d; nearestAp = ap; }
       }
-      if (bestD < 3200) {
+      if (bestD < 3600) {
         const sin = Math.sin(nearestAp.angle);
         const cos = Math.cos(nearestAp.angle);
-        // Tower local offset is (+142, +48, -145)
-        const twX = nearestAp.x + 142 * cos - 145 * sin;
-        const twZ = nearestAp.z - 142 * sin - 145 * cos;
-        const twY = nearestAp.elevation + 50;
+        const lx = 126;
+        const lz = -145;
+        const twX = nearestAp.x + lx * cos + lz * sin;
+        const twZ = nearestAp.z - lx * sin + lz * cos;
+        const twY = nearestAp.elevation + 63.0;
         floatingOrigin.worldToLocal(twX, twY, twZ, _tmpVec);
         this.camera.position.copy(_tmpVec);
       } else {
-        // Air-to-air tracking telephoto chase perch
-        _tmpVec.set(65, 16, 48).applyQuaternion(acQuat).add(acPos);
-        this.camera.position.lerp(_tmpVec, Math.min(1, dt * 2.5));
-        clampAboveGround(this.camera.position, floatingOrigin, 4.0);
+        // Air-to-air tracking telephoto chase perch (well clear of fuselage & ground)
+        _tmpVec.set(68, 18, 52).applyQuaternion(acQuat).add(acPos);
+        this.camera.position.lerp(_tmpVec, 1 - Math.exp(-3.0 * dt));
+        clampAboveGround(this.camera.position, floatingOrigin, 6.0);
       }
       this.camera.up.set(0, 1, 0);
-      this.camera.lookAt(acPos);
+      this.camera.lookAt(acPos.x, acPos.y + 1.2, acPos.z);
       // Dynamic telephoto zoom as aircraft flies further from tower!
       const dCam = this.camera.position.distanceTo(acPos);
-      const targetFov = THREE.MathUtils.clamp(52 - (dCam / 1400) * 28, 18, 52);
-      this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 6);
-      this.camera.updateProjectionMatrix();
+      const targetFov = THREE.MathUtils.clamp(50 - (dCam / 1500) * 26, 20, 50);
+      if (Math.abs(this.camera.fov - targetFov) > 0.05 || Math.abs(this.camera.near - 0.8) > 0.01) {
+        this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-6.0 * dt));
+        this.camera.near = 0.8;
+        this.camera.updateProjectionMatrix();
+      }
       return;
     }
 
@@ -271,32 +284,49 @@ export class CameraRig {
       return;
     }
 
-    // Default: EXTERNAL CHASE / SMOOTH ORBIT
-    const baseDist = (spec.id === 'b2' ? 1.15 : 1.0) * this.orbitDist;
-    const hdgEuler = new THREE.Euler().setFromQuaternion(acQuat, 'YXZ');
-    const totalYaw = hdgEuler.y + this.orbitYaw;
-    const cosP = Math.cos(this.orbitPitch);
+    // Default: EXTERNAL CHASE / CONSISTENT SPHERICAL-ARC PURSUIT CAMERA
+    // Uses gimbal-lock-free horizontal aircraft heading + shortest-angle spherical arc damping so the aircraft
+    // stays at a rock-steady, consistent distance & framing through Autopilot turns, climbs, and ILS approaches!
+    _tmpFwd.set(0, 0, -1).applyQuaternion(acQuat);
+    const acHeadingYaw = Math.atan2(-_tmpFwd.x, -_tmpFwd.z);
 
-    const desiredX = acPos.x + Math.sin(totalYaw) * cosP * baseDist;
-    const desiredY = acPos.y + Math.sin(this.orbitPitch) * baseDist + 4.0;
-    const desiredZ = acPos.z + Math.cos(totalYaw) * cosP * baseDist;
-    _tmpVec.set(desiredX, desiredY, desiredZ);
-    clampAboveGround(_tmpVec, floatingOrigin, 1.8);
+    // During Autopilot (when user isn't actively orbiting), gently stabilize chase angle right behind the tail
+    if (autopilotEnabled && !this.isDragging) {
+      const recenterK = 1 - Math.exp(-2.4 * dt);
+      this.orbitYaw += (0 - this.orbitYaw) * recenterK;
+      this.orbitPitch += (0.21 - this.orbitPitch) * recenterK;
+    }
 
-      if (!this._initialized) {
-      this._smoothPos.copy(_tmpVec);
+    // Automatically widen framing slightly on narrow portrait phone viewports so full wingspan fits cleanly!
+    const portraitScale = this.camera.aspect < 0.9 ? Math.min(1.65, 1.05 / Math.max(0.45, this.camera.aspect)) : 1.0;
+    const baseDist = (spec.id === 'b2' ? 1.15 : 1.0) * this.orbitDist * portraitScale;
+    const targetYaw = acHeadingYaw + this.orbitYaw;
+    const targetPitch = this.orbitPitch;
+
+    if (!this._initialized) {
+      this._smoothChaseYaw = targetYaw;
+      this._smoothOrbitPitch = targetPitch;
+      this._smoothChaseDist = baseDist;
       this._smoothLook.copy(acPos);
       this._initialized = true;
     } else {
-      // Exact frame-rate-independent exponential smoothing (eliminates chase camera micro-jitter!)
-      const kPos = 1 - Math.exp(-10.5 * dt);
-      const kLook = 1 - Math.exp(-16.0 * dt);
-      this._smoothPos.x += (_tmpVec.x - this._smoothPos.x) * kPos;
-      this._smoothPos.y += (_tmpVec.y - this._smoothPos.y) * kPos;
-      this._smoothPos.z += (_tmpVec.z - this._smoothPos.z) * kPos;
-      clampAboveGround(this._smoothPos, floatingOrigin, 1.8);
-      this._smoothLook.lerp(acPos, kLook);
+      // Shortest-angle angular smoothing around constant pursuit radius (ZERO chord-cutting zoom wobble!)
+      const yawRate = autopilotEnabled ? 5.2 : 7.5;
+      const dYaw = Math.atan2(Math.sin(targetYaw - this._smoothChaseYaw), Math.cos(targetYaw - this._smoothChaseYaw));
+      this._smoothChaseYaw += dYaw * (1 - Math.exp(-yawRate * dt));
+      this._smoothOrbitPitch += (targetPitch - this._smoothOrbitPitch) * (1 - Math.exp(-7.0 * dt));
+      this._smoothChaseDist += (baseDist - this._smoothChaseDist) * (1 - Math.exp(-8.5 * dt));
+      this._smoothLook.lerp(acPos, 1 - Math.exp(-22.0 * dt));
     }
+
+    const cosP = Math.cos(this._smoothOrbitPitch);
+    const sinP = Math.sin(this._smoothOrbitPitch);
+    this._smoothPos.set(
+      this._smoothLook.x + Math.sin(this._smoothChaseYaw) * cosP * this._smoothChaseDist,
+      this._smoothLook.y + sinP * this._smoothChaseDist + 4.2,
+      this._smoothLook.z + Math.cos(this._smoothChaseYaw) * cosP * this._smoothChaseDist
+    );
+    clampAboveGround(this._smoothPos, floatingOrigin, 1.8);
 
     this.camera.position.copy(this._smoothPos);
     this.camera.up.set(0, 1, 0);

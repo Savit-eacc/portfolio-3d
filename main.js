@@ -79,6 +79,9 @@ const els = {
   crashReason: document.getElementById('crash-reason'),
   mobileControls: document.getElementById('mobile-controls'),
   mobileWarning: document.getElementById('mobile-warning'),
+  mobileStickKnob: document.getElementById('mobile-stick-knob'),
+  mobileThrottleKnob: document.getElementById('mobile-throttle-knob'),
+  mobileThrottleFill: document.getElementById('mobile-throttle-fill'),
   pfdCanvas: document.getElementById('pfd-canvas'),
   miniRadarCanvas: document.getElementById('mini-radar-canvas'),
   radarCanvas: document.getElementById('radar-canvas'),
@@ -107,6 +110,10 @@ let activeAircraft = null;
 let activeAircraftId = 'a220';
 let selectedSpawnMode = 'runway'; // 'runway' | 'gate'
 let activeWeatherId = 'scattered';
+const isMobileGpu = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+function isPhoneLayout() {
+  return window.innerWidth <= 860 || (isMobileGpu && window.innerWidth < 960);
+}
 
 const fdm = new FlightDynamicsModel(activeAircraftId, getTerrainHeight);
 const autopilot = new AutopilotSystem();
@@ -572,12 +579,12 @@ function enterFlightDeck() {
   gameStarted = true;
   els.introScreen.classList.add('hidden');
   els.topBar.classList.remove('hidden');
+  const phone = isPhoneLayout();
   els.cornerNav.classList.toggle('hidden', minimalHudMode);
-  els.cockpitPanel.classList.toggle('hidden', minimalHudMode);
+  if (phone) els.cornerNav.classList.add('mobile-collapsed');
+  els.cockpitPanel.classList.toggle('hidden', minimalHudMode || phone);
   els.minimalHud.classList.toggle('hidden', !minimalHudMode);
-  if ('ontouchstart' in window || window.innerWidth < 860) {
-    els.mobileControls.classList.remove('hidden');
-  }
+  els.mobileControls.classList.toggle('hidden', !phone);
   inputManager.setEnabled(true);
   if (selectedSpawnMode === 'gate') {
     atc.requestTaxiToRunway(fdm);
@@ -674,10 +681,62 @@ document.getElementById('close-btn')?.addEventListener('click', closeDossierModa
 
 // Flight Plan Destination List
 document.querySelectorAll('.dest-btn').forEach((btn) => {
-  btn.addEventListener('click', () => selectDestination(btn.dataset.zone));
+  btn.addEventListener('click', () => {
+    selectDestination(btn.dataset.zone);
+    if (isPhoneLayout()) els.cornerNav.classList.add('mobile-collapsed');
+  });
 });
 document.querySelectorAll('.quick-read-btn').forEach((btn) => {
-  btn.addEventListener('click', () => openDossierModal(btn.dataset.read));
+  btn.addEventListener('click', () => {
+    openDossierModal(btn.dataset.read);
+    if (isPhoneLayout()) els.cornerNav.classList.add('mobile-collapsed');
+  });
+});
+
+// Phone Glass Flight Deck Controls (Gyro Tilt-to-Fly Yoke, Quick Avionics & ATC!)
+document.getElementById('btn-mobile-gyro')?.addEventListener('click', async () => {
+  const res = await inputManager.toggleGyroYoke();
+  const btn = document.getElementById('btn-mobile-gyro');
+  const zeroBtn = document.getElementById('btn-mobile-gyro-zero');
+  if (btn) btn.classList.toggle('active', res.enabled);
+  if (zeroBtn) zeroBtn.classList.toggle('hidden', !res.enabled);
+  if (res.enabled) {
+    showToast('GYRO YOKE ACTIVE · TILT PHONE TO BANK & PITCH (TAP ZERO TO CALIBRATE)', 3.6);
+  } else if (res.reason === 'UNSUPPORTED' || res.reason === 'DENIED') {
+    showToast('GYROSCOPE UNAVAILABLE · USE VIRTUAL FLIGHT STICK TO FLY', 3.2);
+  } else {
+    showToast('GYRO YOKE OFF · VIRTUAL FLIGHT STICK ACTIVE');
+  }
+});
+document.getElementById('btn-mobile-gyro-zero')?.addEventListener('click', () => {
+  inputManager.recenterGyro();
+  showToast('GYRO LEVEL CALIBRATED TO CURRENT HOLD ANGLE');
+});
+document.getElementById('btn-m-ap')?.addEventListener('click', toggleAutopilot);
+document.getElementById('btn-m-dest')?.addEventListener('click', () => {
+  els.cornerNav.classList.toggle('mobile-collapsed');
+});
+document.getElementById('btn-m-taxi')?.addEventListener('click', () => {
+  spatialAudio.init();
+  atc.requestTaxiToRunway(fdm);
+  autopilot.startAutoTaxi(fdm, atc);
+  showToast(`AUTO-TAXI VIA TAXIWAY ALPHA TO RWY ${atc.activeRunwayLabel}`);
+  syncFcuButtons();
+});
+document.getElementById('btn-m-takeoff')?.addEventListener('click', () => {
+  spatialAudio.init();
+  atc.requestTakeoffClearance(fdm);
+  showToast(`TOWER: RUNWAY ${atc.activeRunwayLabel}, CLEARED FOR TAKEOFF`);
+});
+document.getElementById('btn-m-gear')?.addEventListener('click', () => {
+  const down = fdm.toggleGear();
+  showToast(`LANDING GEAR ${down ? 'DOWN' : 'UP'}`);
+  syncFcuButtons();
+});
+document.getElementById('btn-m-flaps')?.addEventListener('click', () => {
+  const idx = fdm.cycleFlaps();
+  showToast(`FLAPS ${idx * 15}°`);
+  syncFcuButtons();
 });
 
 // Interactive Tactical Map Click-to-Select Airport
@@ -839,11 +898,32 @@ function syncFcuButtons(force = false) {
   if (seqLbl) {
     seqLbl.textContent = autopilot.enabled ? 'DISENGAGE AUTOPILOT' : fdm.onGround ? 'INITIATE AUTO TAKEOFF' : 'ENGAGE AUTOPILOT';
   }
+
+  // Sync Phone Flight Deck Quick Buttons
+  const mAp = document.getElementById('btn-m-ap');
+  if (mAp) {
+    mAp.classList.toggle('active', autopilot.enabled);
+    mAp.textContent = autopilot.enabled ? 'AP ON' : 'AP OFF';
+  }
+  const mGear = document.getElementById('btn-m-gear');
+  if (mGear) mGear.textContent = fdm.gearDown ? 'GEAR DN' : 'GEAR UP';
+  const mFlaps = document.getElementById('btn-m-flaps');
+  if (mFlaps) mFlaps.textContent = `FLAP ${fdm.flapsIndex * 15}°`;
 }
 
 function checkMobileLayout() {
+  const phone = isPhoneLayout();
   if (els.mobileWarning) {
-    els.mobileWarning.classList.toggle('hidden', window.innerWidth >= 720);
+    els.mobileWarning.classList.toggle('hidden', !phone);
+  }
+  if (phone) {
+    els.cornerNav.classList.add('mobile-collapsed');
+  } else {
+    els.cornerNav.classList.remove('mobile-collapsed');
+  }
+  if (gameStarted) {
+    els.cockpitPanel.classList.toggle('hidden', minimalHudMode || phone);
+    els.mobileControls.classList.toggle('hidden', !phone || minimalHudMode);
   }
 }
 checkMobileLayout();
@@ -981,6 +1061,22 @@ function updateHudReadouts(dt) {
     setTextCached('mh-n1', `${Math.round(fdm.n1Pct)}%`);
   }
 
+  // Update Phone Glass Flight Deck Telemetry + Live Gyro Stick & Throttle Lever Feedback!
+  if (isPhoneLayout()) {
+    setTextCached('m-ias', `${Math.round(fdm.iasKts)}`);
+    setTextCached('m-alt', `${Math.round(fdm.baroAltFt)}`);
+    setTextCached('m-hdg', String(Math.round(fdm.headingDeg) % 360).padStart(3, '0'));
+    setTextCached('m-n1', `${Math.round(fdm.n1Pct)}%`);
+    if (inputManager.gyroEnabled && els.mobileStickKnob && Math.abs(inputManager.touchStickX) < 0.01 && Math.abs(inputManager.touchStickY) < 0.01) {
+      els.mobileStickKnob.style.transform = `translate3d(${(inputManager.gyroRoll * 38).toFixed(1)}px, ${(inputManager.gyroPitch * 38).toFixed(1)}px, 0)`;
+    }
+    if (inputManager.touchThrottle === null && els.mobileThrottleKnob) {
+      const pct = Math.round((0.14 + fdm.throttle * 0.86) * 100);
+      els.mobileThrottleKnob.style.bottom = `calc(${pct}% - 14px)`;
+      if (els.mobileThrottleFill) els.mobileThrottleFill.style.height = `${pct}%`;
+    }
+  }
+
   if (inputManager.mouseYokeEnabled && els.mouseYokePip) {
     els.mouseYokePip.style.left = `${50 + inputManager.mouseNormX * 22}%`;
     els.mouseYokePip.style.top = `${50 + inputManager.mouseNormY * 22}%`;
@@ -1086,8 +1182,8 @@ function animate(nowMs) {
     activeAircraft.updateVisuals(fdm.getRigState(), simClock, skySystem.state);
   }
 
-  // Update 5-Mode MSFS Camera Suite
-  cameraRig.update(frameDt, simClock, activeAircraft.root, fdm, floatingOrigin, !gameStarted);
+  // Update 5-Mode MSFS Camera Suite (passes autopilot state for rock-steady consistent AP chase tracking!)
+  cameraRig.update(frameDt, simClock, activeAircraft.root, fdm, floatingOrigin, !gameStarted, autopilot.enabled);
 
   // Track ATC progressive taxiway progression
   if (gameStarted) atc.update(fdm, autopilot);
@@ -1143,11 +1239,13 @@ function animate(nowMs) {
     }
   }
 
-  // Ground-Only 30 Hz Shadow Map Updates (0 GPU shadow passes above 180 m AGL!)
-  _shadowAccum += frameDt;
-  if ((fdm.aglM < 180 || !gameStarted) && _shadowAccum >= 0.033) {
-    _shadowAccum = 0;
-    renderer.shadowMap.needsUpdate = true;
+  // Ground-Only 30 Hz Shadow Map Updates on Desktop (disabled on mobile GPUs for 2x frame rate!)
+  if (renderer.shadowMap.enabled) {
+    _shadowAccum += frameDt;
+    if ((fdm.aglM < 180 || !gameStarted) && _shadowAccum >= 0.033) {
+      _shadowAccum = 0;
+      renderer.shadowMap.needsUpdate = true;
+    }
   }
 
   // Only run spatial audio & avionics redraws once the pilot enters the flight deck!
@@ -1155,13 +1253,14 @@ function animate(nowMs) {
     const camDist = camera.position.distanceTo(activeAircraft.root.position);
     spatialAudio.update(frameDt, fdm, cameraRig.isInterior, camDist);
 
+    const showDesktopGlass = !minimalHudMode && !isPhoneLayout();
     avionics.updateAll(
       frameDt,
       fdm,
       autopilot,
       activeAircraft,
-      !minimalHudMode ? els.pfdCanvas : null,
-      !minimalHudMode ? els.miniRadarCanvas : null,
+      showDesktopGlass ? els.pfdCanvas : null,
+      showDesktopGlass ? els.miniRadarCanvas : null,
       els.radarCanvas,
       radarOpen,
       cameraRig.isInterior
@@ -1188,16 +1287,17 @@ function bootSimulatorChunked() {
       powerPreference: 'high-performance',
       stencil: false
     });
-    // Stable native 1.0 DPR with hardware MSAA -> silky locked 60 FPS, zero mid-flight resolution stutter!
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
+    // Stable DPR cap: 0.85 on phone GPUs (5x less shading vs 3x Retina), 1.0 on desktop with hardware MSAA!
+    const dprCap = isMobileGpu ? 0.85 : 1.0;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = !isMobileGpu;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = true;
+    if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
 
     terrainWorld = buildTerrainWorld(worldRoot);
     waterSystem = buildWaterSurface(worldRoot);
