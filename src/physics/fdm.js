@@ -664,6 +664,7 @@ export class FlightDynamicsModel {
     this.noseSteerRad += (targetSteer - this.noseSteerRad) * Math.min(1, dt * 8);
 
     const ctrlPack = {
+      throttle: this.throttle,
       elevator: this.ctrlPitch,
       trim: this.elevatorTrim,
       aileron: this.ctrlRoll,
@@ -799,10 +800,14 @@ export class FlightDynamicsModel {
       if (this.velocity.y < 0) this.velocity.y = 0;
     }
 
-    // Clean full stop deadband when parked/braked at creeping speed
-    if (this.onGround && this.throttle < 0.02 && this.velocity.length() < 0.12 && (this.wheelBrake > 0.2 || this.parkingBrake)) {
-      this.velocity.set(0, 0, 0);
-      this.omegaBody.multiplyScalar(0.8);
+    // Clean full stop deadband on ground: brings aircraft cleanly to exact 0.0 m/s & 0 KT!
+    const vLenNow = this.velocity.length();
+    if (this.onGround && this.throttle < 0.03) {
+      const brakingNow = this.wheelBrake > 0.1 || this.parkingBrake;
+      if ((brakingNow && vLenNow < 0.85) || (!brakingNow && vLenNow < 0.45 && this.propulsion.totalThrustN < 4500)) {
+        this.velocity.set(0, 0, 0);
+        this.omegaBody.multiplyScalar(0.35);
+      }
     }
 
     // Off-runway high-speed structural hazard
@@ -871,15 +876,36 @@ export class FlightDynamicsModel {
     this.vsiFpm = this.velocity.y * M_TO_FT * 60;
     this.oatC = atm.temperatureC;
 
-    // Airspeed relative to 3D wind vector
+    // Airspeed relative to 3D wind vector (Pitot-realistic ground standstill behavior -> exact 0 KT when stopped!)
     this.atmosphere.sampleWindWorld(this.position, this.aglM, _windWorld);
+    this.speedMps = this.velocity.length();
+    this.gsKts = this.speedMps * MPS_TO_KTS;
+
     const relVx = this.velocity.x - _windWorld.x;
     const relVy = this.velocity.y - _windWorld.y;
     const relVz = this.velocity.z - _windWorld.z;
-    const tasMps = Math.hypot(relVx, relVy, relVz);
 
-    this.speedMps = this.velocity.length();
-    this.gsKts = this.speedMps * MPS_TO_KTS;
+    // Body-frame AoA, Sideslip & forward pitot-tube airflow u = -vBody.z
+    _invQuat.copy(this.quaternion).invert();
+    _vBody.set(relVx, relVy, relVz).applyQuaternion(_invQuat);
+    const u = -_vBody.z;
+    const v = _vBody.x;
+    const w = _vBody.y;
+
+    let tasMps;
+    if (this.onGround) {
+      if (this.speedMps < 0.15) {
+        tasMps = 0;
+      } else {
+        // Blend smoothly from exact ground speed near standstill into headwind-corrected forward pitot airspeed
+        const pitotBlend = THREE.MathUtils.clamp((this.speedMps - 0.15) / 8.0, 0, 1);
+        const fwdAirMps = Math.max(0, u);
+        tasMps = THREE.MathUtils.lerp(this.speedMps, fwdAirMps, pitotBlend);
+      }
+    } else {
+      tasMps = Math.hypot(relVx, relVy, relVz);
+    }
+
     this.tasKts = tasMps * MPS_TO_KTS;
     this.iasKts = this.tasKts * Math.sqrt(atm.densityRatio);
     this.mach = tasMps / atm.speedOfSound;
@@ -894,12 +920,6 @@ export class FlightDynamicsModel {
     this.pitchDeg = THREE.MathUtils.radToDeg(_euler.x);
     this.rollDeg = -THREE.MathUtils.radToDeg(_euler.z);
 
-    // Body-frame AoA, Sideslip & Slip/Skid ball
-    _invQuat.copy(this.quaternion).invert();
-    _vBody.set(relVx, relVy, relVz).applyQuaternion(_invQuat);
-    const u = -_vBody.z;
-    const v = _vBody.x;
-    const w = _vBody.y;
     if (tasMps > 5) {
       this.aoaDeg = THREE.MathUtils.radToDeg(Math.atan2(-w, Math.max(1, Math.abs(u))));
       this.betaDeg = THREE.MathUtils.radToDeg(Math.atan2(v, tasMps));

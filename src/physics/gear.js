@@ -136,16 +136,17 @@ export class LandingGearSolver {
       const vLong = _wVelWorld.dot(_tireFwd);
       const vLat = _wVelWorld.dot(_tireRight);
 
-      // Longitudinal rolling resistance + differential toe brakes + parking brake + anti-skid
-      const rollCoeff = onRunway ? 0.015 : 0.055;
+      // Longitudinal rolling resistance (low during takeoff, firmer natural coast-to-stop damping at idle!)
+      const idleCoast = (controls.throttle || 0) < 0.05;
+      const rollCoeff = onRunway ? (idleCoast ? 0.048 : 0.015) : (idleCoast ? 0.095 : 0.055);
       let brakeCmd = 0;
       if (w.braked) {
         const toe = w.id === 'main_L' ? (controls.brakeLeft || 0) : (controls.brakeRight || 0);
         brakeCmd = Math.max(controls.brake || 0, toe, controls.parkingBrake ? 1.0 : 0);
       }
-      // Smooth Pacejka-like tanh slip transition avoids zero-speed jitter while gripping firmly at standstill!
-      const muLong = (rollCoeff + brakeCmd * 0.72 * surfMult);
-      const fLong = -normalN * muLong * Math.tanh(vLong * 1.8);
+      // Smooth Pacejka-like tanh slip transition with firm low-speed static grip so aircraft stops cleanly at 0 kt!
+      const muLong = (rollCoeff + brakeCmd * 0.78 * surfMult);
+      const fLong = -normalN * muLong * Math.tanh(vLong * 4.5);
 
       // Anisotropic Lateral Cornering Force (strong Pacejka-style tire grip prevents ice-skating!)
       const muLat = (w.steerable ? 0.85 : 0.95) * surfMult;

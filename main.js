@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AIRPORTS_DATA, WEATHER_PRESETS, WORLD_HALF_SIZE } from './src/core/config.js';
+import { AIRPORTS_DATA, RUNWAY_HALF_WID, WEATHER_PRESETS, WORLD_HALF_SIZE } from './src/core/config.js';
 import { FloatingOrigin } from './src/core/floatingOrigin.js';
 import { FixedStepLoop } from './src/core/loop.js';
 import { AIRCRAFT_SPECS } from './src/aircraft/specs.js';
@@ -152,9 +152,9 @@ function configureCanvasSize(el, cssW, cssH, dprCap = 1) {
   el.width = Math.round(cssW * dpr);
   el.height = Math.round(cssH * dpr);
 }
-configureCanvasSize(els.pfdCanvas, 352, 184, 2);
-configureCanvasSize(els.eicasCanvas, 176, 184, 2);
-configureCanvasSize(els.miniRadarCanvas, 126, 184, 1.5);
+configureCanvasSize(els.pfdCanvas, 416, 214, 2);
+configureCanvasSize(els.eicasCanvas, 214, 214, 2);
+configureCanvasSize(els.miniRadarCanvas, 152, 214, 1.5);
 configureCanvasSize(els.radarCanvas, 780, 660, 1.5);
 
 // Floating 3D Airport Waypoint Markers
@@ -174,6 +174,64 @@ let crashTimer = 0;
 let toastTimer = 0;
 let modalOpen = false;
 let radarOpen = false;
+const archPrevLocalZ = new Map();
+const archTriggeredSet = new Set();
+
+function resetArchTriggers() {
+  archPrevLocalZ.clear();
+  archTriggeredSet.clear();
+}
+
+/**
+ * Detect when the aircraft flies or rolls through any Portfolio Airport's glowing Runway Arch (localZ = 0)!
+ * Opens that airport's portfolio section dossier immediately upon crossing the arch (and re-arms once >120 m clear).
+ */
+function checkRunwayArchCrossing() {
+  if (!gameStarted || modalOpen || crashTimer > 0) return;
+  for (let i = 0; i < AIRPORTS_DATA.length; i++) {
+    const ap = AIRPORTS_DATA[i];
+    if (ap.id === 'start') continue;
+
+    const dx = fdm.position.x - ap.x;
+    const dz = fdm.position.z - ap.z;
+    if (dx * dx + dz * dz > 1100 * 1100) {
+      archPrevLocalZ.delete(ap.id);
+      archTriggeredSet.delete(ap.id);
+      continue;
+    }
+
+    const cos = Math.cos(ap.angle);
+    const sin = Math.sin(ap.angle);
+    const lx = dx * cos - dz * sin;
+    const lz = dx * sin + dz * cos;
+    const altAboveRwy = fdm.position.y - ap.elevation;
+
+    // Re-arm arch trigger once aircraft clears 120 m away from the arch plane
+    if (Math.abs(lz) > 120 || Math.abs(lx) > 85) {
+      archTriggeredSet.delete(ap.id);
+    }
+
+    const prevLz = archPrevLocalZ.get(ap.id);
+    archPrevLocalZ.set(ap.id, lz);
+
+    if (archTriggeredSet.has(ap.id)) continue;
+
+    const insideWidth = Math.abs(lx) <= RUNWAY_HALF_WID + 12;
+    const insideHeight = altAboveRwy >= -3 && altAboveRwy <= 42;
+    if (!insideWidth || !insideHeight) continue;
+
+    const crossedPlane = prevLz !== undefined && prevLz * lz <= 0 && Math.abs(prevLz - lz) < 120;
+    const enteredGateCore = prevLz === undefined && Math.abs(lz) < 18;
+    if (crossedPlane || enteredGateCore) {
+      archTriggeredSet.add(ap.id);
+      atc.activeAirport = ap;
+      spatialAudio.playChime(660, 0.25);
+      showToast(`CROSSED ${ap.icao} ARCH · ${ap.title}`, 3.5);
+      openDossierModal(ap.id);
+      break;
+    }
+  }
+}
 
 function showToast(msg, dur = 3.0) {
   if (!els.toastBanner) return;
@@ -241,6 +299,7 @@ function applySpawnPosition(mode = selectedSpawnMode) {
   }
   atc.syncSpawnState(fdm, mode);
   autopilot._atcRef = atc;
+  resetArchTriggers();
   if (aeroVapor) aeroVapor.reset();
   syncFcuButtons(true);
 }
@@ -462,7 +521,10 @@ function toggleAutopilot() {
     spatialAudio.playChime(660, 0.25);
     atc.activeAirport = arrivedAp;
     showToast(`ARRIVED AT ${arrivedAp.icao} · CLICK "TAXI TO GATE A1" OR READ DOSSIER`, 4.5);
-    setTimeout(() => openDossierModal(arrivedAp.id), 900);
+    if (!archTriggeredSet.has(arrivedAp.id) && arrivedAp.id !== 'start') {
+      archTriggeredSet.add(arrivedAp.id);
+      setTimeout(() => openDossierModal(arrivedAp.id), 900);
+    }
   }, atc);
   if (!on && !wasFlightAp && autopilot.lastInhibitReason) {
     spatialAudio.playChime(280, 0.22);
@@ -1044,6 +1106,8 @@ function stepPhysics(dt) {
     autopilot.disengage();
     els.crashReason.textContent = res.reason;
     els.crashScreen.classList.remove('hidden');
+  } else {
+    checkRunwayArchCrossing();
   }
 }
 
@@ -1184,7 +1248,7 @@ function updateWaypoints(dt) {
     }
     const sx = (_projVec.x * 0.5 + 0.5) * w;
     const sy = (-_projVec.y * 0.5 + 0.5) * h;
-    if (sx < -60 || sx > w + 60 || sy < 48 || sy > h - 185) {
+    if (sx < -60 || sx > w + 60 || sy < 48 || sy > h - 236) {
       if (el._vis !== false) { el.style.display = 'none'; el._vis = false; }
       continue;
     }
