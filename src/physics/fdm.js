@@ -336,6 +336,7 @@ export class FlightDynamicsModel {
     this.onWater = false;
     this.groundElevation = airport.elevation;
     this.surfaceType = 'RUNWAY';
+    this._lastSurfaceKind = 'RUNWAY';
     this.envelopeStatus = this.fbwMode === 'NORMAL' ? 'NORMAL LAW' : 'DIRECT LAW';
     this.isStalling = false;
     this.isOverspeed = false;

@@ -91,22 +91,27 @@ function createA220SkinTextures(fuselageStations) {
   eCtx.fillStyle = '#000000';
   eCtx.fillRect(0, 0, size, size);
 
-  // Gleaming pearl-white upper fuselage & Airbus metallic cobalt-blue belly with sleek cyan accent line
+  // Gleaming Glacier Pearl-Ivory upper fuselage & Deep Obsidian Carbon-Graphite belly
+  // separated by a sculpted Brushed Champagne-Gold & Satin Platinum dual cheatline!
   // u = 0 / 1 is belly bottom; u = 0.25 starboard; u = 0.50 dorsal crown; u = 0.75 port
   const grad = ctx.createLinearGradient(0, 0, size, 0);
-  grad.addColorStop(0.000, '#0a1f4f');
-  grad.addColorStop(0.145, '#0f2d6e');
-  grad.addColorStop(0.172, '#16429c');
-  grad.addColorStop(0.184, '#0ea5e9');
-  grad.addColorStop(0.194, '#e0f2fe');
-  grad.addColorStop(0.204, '#f8fafc');
-  grad.addColorStop(0.500, '#ffffff');
-  grad.addColorStop(0.796, '#f8fafc');
-  grad.addColorStop(0.806, '#e0f2fe');
-  grad.addColorStop(0.816, '#0ea5e9');
-  grad.addColorStop(0.828, '#16429c');
-  grad.addColorStop(0.855, '#0f2d6e');
-  grad.addColorStop(1.000, '#0a1f4f');
+  grad.addColorStop(0.000, '#090c12');
+  grad.addColorStop(0.140, '#121824');
+  grad.addColorStop(0.170, '#1c2434');
+  grad.addColorStop(0.175, '#b88c1e');
+  grad.addColorStop(0.184, '#f0d788');
+  grad.addColorStop(0.191, '#c99c28');
+  grad.addColorStop(0.197, '#cbd5e1');
+  grad.addColorStop(0.206, '#f6f8fb');
+  grad.addColorStop(0.500, '#fcfdff');
+  grad.addColorStop(0.794, '#f6f8fb');
+  grad.addColorStop(0.803, '#cbd5e1');
+  grad.addColorStop(0.809, '#c99c28');
+  grad.addColorStop(0.816, '#f0d788');
+  grad.addColorStop(0.825, '#b88c1e');
+  grad.addColorStop(0.830, '#1c2434');
+  grad.addColorStop(0.860, '#121824');
+  grad.addColorStop(1.000, '#090c12');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
@@ -115,16 +120,15 @@ function createA220SkinTextures(fuselageStations) {
   const zToPy = (z) => ((z - zMin) / (zMax - zMin)) * size;
   const uvToPx = (u, v) => [u * size, v * size];
 
-  // Seamless Airbus pearl-white radome blending smoothly into the nose (ZERO vertical bulkhead chop!)
-  // Taper the blue belly & cyan cheatline gracefully downward under the lower nose chin like real Airbus livery!
+  // Seamless Glacier Pearl-Ivory radome blending smoothly into the nose (ZERO vertical bulkhead chop!)
+  // Taper the obsidian belly & brushed champagne-gold cheatline gracefully downward under the lower nose chin!
   const radomeEndPy = zToPy(-17.45);
   const chinFadeStartPy = zToPy(-14.60);
   const chinFadeEndPy = zToPy(-17.85);
   const drawNoseBellySweep = (dir) => {
     const xBase = dir > 0 ? 0 : size;
-    const xBellyEdge = dir > 0 ? size * 0.205 : size * 0.795;
-    // White fairing mask smoothly sweeping the blue belly stripe down under the chin into a sleek aerodynamic point!
-    ctx.fillStyle = '#f8fafc';
+    const xBellyEdge = dir > 0 ? size * 0.207 : size * 0.793;
+    ctx.fillStyle = '#f6f8fb';
     ctx.beginPath();
     ctx.moveTo(xBase, 0);
     ctx.lineTo(xBellyEdge, 0);
@@ -133,12 +137,19 @@ function createA220SkinTextures(fuselageStations) {
     ctx.closePath();
     ctx.fill();
 
-    // Sleek electric-cyan ribbon hugging the curving nose belly taper!
-    ctx.strokeStyle = '#0ea5e9';
-    ctx.lineWidth = 18;
+    // Sleek brushed champagne-gold + satin-platinum dual ribbon hugging the curving nose belly taper!
+    ctx.strokeStyle = '#d4af37';
+    ctx.lineWidth = 17;
+    ctx.beginPath();
+    ctx.moveTo(dir > 0 ? size * 0.183 : size * 0.817, chinFadeStartPy);
+    ctx.quadraticCurveTo(dir > 0 ? size * 0.148 : size * 0.852, zToPy(-16.65), xBase, chinFadeEndPy + 10);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#f5df94';
+    ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.moveTo(dir > 0 ? size * 0.184 : size * 0.816, chinFadeStartPy);
-    ctx.quadraticCurveTo(dir > 0 ? size * 0.148 : size * 0.852, zToPy(-16.65), xBase, chinFadeEndPy + 10);
+    ctx.quadraticCurveTo(dir > 0 ? size * 0.149 : size * 0.851, zToPy(-16.65), xBase, chinFadeEndPy + 10);
     ctx.stroke();
   };
   drawNoseBellySweep(1);
@@ -148,7 +159,7 @@ function createA220SkinTextures(fuselageStations) {
   rCtx.fillStyle = '#3a3a3a';
   rCtx.fillRect(0, 0, size, radomeEndPy);
 
-  // Whisper-thin flush radome parting hairline seam (realistic Airbus composite seam — zero bulkhead ring!)
+  // Whisper-thin flush radome parting hairline seam
   ctx.strokeStyle = 'rgba(15, 23, 42, 0.10)';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
@@ -172,37 +183,52 @@ function createA220SkinTextures(fuselageStations) {
     ctx.stroke();
   });
 
-  // Swept Airbus Cobalt & Cyan Aft Tail Wave rising cleanly from aft belly into vertical fin!
-  const waveStartPy = zToPy(8.2);
-  const waveCrownPy = zToPy(13.2);
+  // Swept Obsidian Carbon-Graphite & Brushed Champagne-Gold Aft Tail Wave rising smoothly into vertical fin!
+  const waveStartPy = zToPy(7.6);
+  const waveCrownPy = zToPy(13.0);
   const drawTailWave = (dir) => {
     const xBase = dir > 0 ? 0 : size;
-    const xEdge = dir > 0 ? size * 0.195 : size * 0.805;
+    const xEdge = dir > 0 ? size * 0.196 : size * 0.804;
     const xMid = dir > 0 ? size * 0.36 : size * 0.64;
 
-    // Electric cyan leading accent ribbon
-    ctx.fillStyle = '#0ea5e9';
+    // Fine satin-platinum leading shadow accent ribbon
+    ctx.fillStyle = '#cbd5e1';
     ctx.beginPath();
-    ctx.moveTo(xEdge, waveStartPy - 24);
-    ctx.quadraticCurveTo(xMid, waveStartPy + 68, size * 0.5, waveCrownPy - 22);
+    ctx.moveTo(xEdge, waveStartPy - 40);
+    ctx.quadraticCurveTo(xMid, waveStartPy + 52, size * 0.5, waveCrownPy - 38);
     ctx.lineTo(size * 0.5, size);
     ctx.lineTo(xBase, size);
-    ctx.lineTo(xBase, waveStartPy - 24);
+    ctx.lineTo(xBase, waveStartPy - 40);
     ctx.closePath();
     ctx.fill();
 
-    // Deep gleaming Airbus cobalt tail body
-    const tailGrad = ctx.createLinearGradient(0, waveStartPy, 0, size);
-    tailGrad.addColorStop(0.0, '#133a87');
-    tailGrad.addColorStop(0.45, '#0f2d6e');
-    tailGrad.addColorStop(1.0, '#091b47');
-    ctx.fillStyle = tailGrad;
+    // Sculpted Brushed Champagne-Gold aerodynamic wave ribbon
+    const goldGrad = ctx.createLinearGradient(0, waveStartPy - 32, 0, waveCrownPy + 10);
+    goldGrad.addColorStop(0.0, '#b88c1e');
+    goldGrad.addColorStop(0.5, '#f2da8a');
+    goldGrad.addColorStop(1.0, '#d4af37');
+    ctx.fillStyle = goldGrad;
     ctx.beginPath();
-    ctx.moveTo(xEdge, waveStartPy);
-    ctx.quadraticCurveTo(xMid, waveStartPy + 92, size * 0.5, waveCrownPy + 6);
+    ctx.moveTo(xEdge, waveStartPy - 30);
+    ctx.quadraticCurveTo(xMid, waveStartPy + 62, size * 0.5, waveCrownPy - 28);
     ctx.lineTo(size * 0.5, size);
     ctx.lineTo(xBase, size);
-    ctx.lineTo(xBase, waveStartPy);
+    ctx.lineTo(xBase, waveStartPy - 30);
+    ctx.closePath();
+    ctx.fill();
+
+    // Deep gleaming Obsidian Carbon-Graphite tail body
+    const tailGrad = ctx.createLinearGradient(0, waveStartPy, 0, size);
+    tailGrad.addColorStop(0.0, '#1c2434');
+    tailGrad.addColorStop(0.45, '#111722');
+    tailGrad.addColorStop(1.0, '#080b11');
+    ctx.fillStyle = tailGrad;
+    ctx.beginPath();
+    ctx.moveTo(xEdge, waveStartPy + 2);
+    ctx.quadraticCurveTo(xMid, waveStartPy + 94, size * 0.5, waveCrownPy + 8);
+    ctx.lineTo(size * 0.5, size);
+    ctx.lineTo(xBase, size);
+    ctx.lineTo(xBase, waveStartPy + 2);
     ctx.closePath();
     ctx.fill();
 
@@ -572,15 +598,23 @@ function createA220SkinTextures(fuselageStations) {
       ctx.strokeRect(-5, -10, 10, 20);
     });
 
-    // Crisp 1:1 Un-Stretched "AIRBUS A220-300" Forward Livery Title (above forward cabin windows!)
-    const titlePx = (0.50 - sideSign * 0.155) * size;
-    const titlePy = zToPy(-7.2);
-    drawUprightText('AIRBUS  A220-300', titlePx, titlePy, sideSign, '800 19px "Inter", "Helvetica Neue", sans-serif', '#0f2d6e');
+    // Crisp 1:1 Un-Stretched Bespoke "SAVIT AEROSPACE" Forward Livery Wordmark + Champagne-Gold Accent Rule!
+    // (Zero manufacturer model-name markings painted on the fuselage!)
+    const titlePx = (0.50 - sideSign * 0.153) * size;
+    const titlePy = zToPy(-6.8);
+    drawUprightText('SAVIT   AEROSPACE', titlePx, titlePy, sideSign, '800 18px "Inter", "Helvetica Neue", sans-serif', '#0f172a');
 
-    // Crisp 1:1 Aft Registration "C-SAVT" above aft cabin windows!
-    const regPx = (0.50 - sideSign * 0.162) * size;
-    const regPy = zToPy(8.8);
-    drawUprightText('C-SAVT', regPx, regPy, sideSign, '700 14px "Inter", "Helvetica Neue", sans-serif', '#0f2d6e');
+    // Fine brushed champagne-gold underline accent + geometric delta crest right beneath wordmark
+    const rulePx = (0.50 - sideSign * 0.175) * size;
+    ctx.save();
+    ctx.fillStyle = '#c99c28';
+    ctx.fillRect(rulePx - 3.5, zToPy(-9.4), 7.0, zToPy(-4.2) - zToPy(-9.4));
+    ctx.restore();
+
+    // Crisp 1:1 Aft Registration "C-SAVT" above aft cabin windows (ahead of the sweeping gold/obsidian tail wave!)
+    const regPx = (0.50 - sideSign * 0.160) * size;
+    const regPy = zToPy(7.0);
+    drawUprightText('C-SAVT', regPx, regPy, sideSign, '700 14px "Inter", "Helvetica Neue", sans-serif', '#0f172a');
   };
   drawFlankDetails(1);
   drawFlankDetails(-1);
@@ -752,9 +786,9 @@ function createSpinnerSpiralTexture() {
   c.width = s;
   c.height = s;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#141a24';
+  ctx.fillStyle = '#0e131b';
   ctx.fillRect(0, 0, s, s);
-  ctx.strokeStyle = '#f8fafc';
+  ctx.strokeStyle = '#f2da8a';
   ctx.lineWidth = 26;
   ctx.beginPath();
   ctx.moveTo(0, s * 0.14);
@@ -781,11 +815,12 @@ function createPW1500GCowlTextures() {
   const bCtx = cBump.getContext('2d');
 
   // LatheGeometry UV (flipY = false): u = circumference (0..1), v = 0 (inlet shoulder) -> 1 (reverser seam)
+  // Bespoke Obsidian Carbon-Graphite metallic fan cowl with gleaming Champagne-Gold longitudinal speed band!
   const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0.00, '#eaeff5'); // flush shoulder behind bare-aluminum inlet lip
-  g.addColorStop(0.14, '#f8fafc'); // gleaming pearl-white composite fan cowl
-  g.addColorStop(0.92, '#f1f5f9');
-  g.addColorStop(1.00, '#e2e8f0'); // C-duct translating reverser parting lip
+  g.addColorStop(0.00, '#1f2837'); // flush shoulder behind polished bare-aluminum inlet lip
+  g.addColorStop(0.14, '#141b26'); // gleaming obsidian-graphite composite fan cowl
+  g.addColorStop(0.92, '#101620');
+  g.addColorStop(1.00, '#0c1119'); // C-duct translating reverser parting lip
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
@@ -795,7 +830,7 @@ function createPW1500GCowlTextures() {
   // Subtle inlet-lip parting seam (v = 0.14) & acoustic inspection ring (v = 0.54)
   [0.14, 0.54].forEach((vf, idx) => {
     const py = vf * h;
-    ctx.strokeStyle = idx === 0 ? 'rgba(15, 23, 42, 0.24)' : 'rgba(15, 23, 42, 0.10)';
+    ctx.strokeStyle = idx === 0 ? 'rgba(226, 232, 240, 0.24)' : 'rgba(226, 232, 240, 0.10)';
     ctx.lineWidth = idx === 0 ? 2.0 : 1.4;
     ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
     bCtx.strokeStyle = idx === 0 ? '#505050' : '#6c6c6c';
@@ -806,7 +841,7 @@ function createPW1500GCowlTextures() {
   // Top & bottom C-duct clamshell door hinge seams + flush latch recesses
   [0.0, 0.50].forEach((uf) => {
     const px = uf * w;
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.20)';
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.18)';
     ctx.lineWidth = 2.0;
     ctx.beginPath(); ctx.moveTo(px, h * 0.14); ctx.lineTo(px, h); ctx.stroke();
     bCtx.strokeStyle = '#4e4e4e';
@@ -815,20 +850,19 @@ function createPW1500GCowlTextures() {
   });
 
   // Side cheek details (u = 0.25 outboard, u = 0.75 inboard):
-  //   - Razor-slim longitudinal Airbus cobalt & cyan accent line along lower cheek
+  //   - Razor-slim longitudinal Brushed Champagne-Gold & Satin-Platinum accent band
   //   - Compact authentic red ICAO "JET INTAKE" warning triangle & arrow
-  //   - Flush anodized inspection latches & starter-air vent
+  //   - Flush anodized inspection latches
   [0.25, 0.75].forEach((uf) => {
     const cx = uf * w;
-    // Sleek longitudinal slim cobalt + cyan cheatline running cleanly front-to-back along lower side!
-    const stripeU = uf === 0.25 ? cx - 64 : cx + 56;
-    ctx.fillStyle = '#0f2d6e';
-    ctx.fillRect(stripeU, h * 0.18, 10, h * 0.80);
-    ctx.fillStyle = '#0ea5e9';
-    ctx.fillRect(stripeU + (uf === 0.25 ? 11 : -5), h * 0.18, 4, h * 0.80);
+    const stripeU = uf === 0.25 ? cx - 64 : cx + 52;
+    ctx.fillStyle = '#dfbe5c';
+    ctx.fillRect(stripeU, h * 0.16, 12, h * 0.82);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(stripeU + (uf === 0.25 ? 14 : -6), h * 0.16, 3.5, h * 0.82);
 
     // Compact authentic red ICAO Jet Intake Warning Triangle (pointing forward toward v=0 inlet!)
-    ctx.fillStyle = '#dc2626';
+    ctx.fillStyle = '#ef4444';
     ctx.beginPath();
     ctx.moveTo(cx, h * 0.21);
     ctx.lineTo(cx - 10, h * 0.265);
@@ -870,30 +904,45 @@ function createA220TailTexture() {
   bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, size, size);
 
-  // Gleaming deep Airbus cobalt fin base
+  // Gleaming Deep Obsidian Carbon-Graphite vertical stabilizer base
   const g = ctx.createLinearGradient(0, size, 0, 0);
-  g.addColorStop(0.0, '#091b47');
-  g.addColorStop(0.55, '#0f2d6e');
-  g.addColorStop(1.0, '#1844a0');
+  g.addColorStop(0.0, '#080b11');
+  g.addColorStop(0.55, '#131924');
+  g.addColorStop(1.0, '#1f2838');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
 
-  // Swept cyan-silver geometric aerospace livery swoosh painted flush on skin
-  ctx.fillStyle = '#0ea5e9';
+  // Swept Brushed Champagne-Gold & Pearl-Ivory geometric flagship wing-chevron livery emblem!
+  const goldSwoosh = ctx.createLinearGradient(0, size * 0.82, size, size * 0.14);
+  goldSwoosh.addColorStop(0.0, '#b88c1e');
+  goldSwoosh.addColorStop(0.45, '#f2da8a');
+  goldSwoosh.addColorStop(1.0, '#d4af37');
+  ctx.fillStyle = goldSwoosh;
   ctx.beginPath();
-  ctx.moveTo(0, size * 0.60);
-  ctx.quadraticCurveTo(size * 0.45, size * 0.42, size, size * 0.20);
-  ctx.lineTo(size, size * 0.35);
-  ctx.quadraticCurveTo(size * 0.48, size * 0.57, 0, size * 0.77);
+  ctx.moveTo(0, size * 0.56);
+  ctx.quadraticCurveTo(size * 0.44, size * 0.39, size, size * 0.16);
+  ctx.lineTo(size, size * 0.33);
+  ctx.quadraticCurveTo(size * 0.48, size * 0.55, 0, size * 0.74);
   ctx.closePath();
   ctx.fill();
 
+  // Crisp parallel glacier-white secondary aerodynamic blade
   ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
   ctx.beginPath();
   ctx.moveTo(0, size * 0.77);
-  ctx.quadraticCurveTo(size * 0.48, size * 0.57, size, size * 0.35);
-  ctx.lineTo(size, size * 0.39);
-  ctx.quadraticCurveTo(size * 0.48, size * 0.61, 0, size * 0.81);
+  ctx.quadraticCurveTo(size * 0.48, size * 0.58, size, size * 0.36);
+  ctx.lineTo(size, size * 0.415);
+  ctx.quadraticCurveTo(size * 0.48, size * 0.635, 0, size * 0.825);
+  ctx.closePath();
+  ctx.fill();
+
+  // Fine upper brushed-gold hairline speed blade
+  ctx.fillStyle = 'rgba(240, 215, 136, 0.75)';
+  ctx.beginPath();
+  ctx.moveTo(0, size * 0.48);
+  ctx.quadraticCurveTo(size * 0.42, size * 0.32, size, size * 0.09);
+  ctx.lineTo(size, size * 0.12);
+  ctx.quadraticCurveTo(size * 0.42, size * 0.35, 0, size * 0.51);
   ctx.closePath();
   ctx.fill();
 
@@ -1267,28 +1316,67 @@ function createCadA220Model() {
     metalness: 0.18,
     envMapIntensity: 0.78
   });
+  // Authentic seamless Airbus A220 composite polyurethane finish on flaps & spoilers (same tone as wing skin,
+  // with crisp hairline panel seams — NEVER dark contrasting bolted-on slabs!)
+  const createIntegratedPanelTex = () => {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#e5ebf2';
+    g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = 'rgba(30, 41, 59, 0.28)';
+    g.lineWidth = 3;
+    g.strokeRect(1.5, 1.5, 253, 253);
+    // Subtle composite stiffener rib lines matching wing skin
+    g.strokeStyle = 'rgba(30, 41, 59, 0.07)';
+    g.lineWidth = 1.5;
+    for (let x = 64; x < 256; x += 64) {
+      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 256); g.stroke();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  };
+  const integratedPanelMap = createIntegratedPanelTex();
   const flapMat = new THREE.MeshStandardMaterial({
-    color: 0xcbd5e1,
-    roughness: 0.30,
-    metalness: 0.22,
-    envMapIntensity: 0.76
+    map: integratedPanelMap,
+    color: 0xf4f7fb,
+    roughness: 0.28,
+    metalness: 0.18,
+    envMapIntensity: 0.78,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1
   });
   const spoilerMat = new THREE.MeshStandardMaterial({
-    color: 0x7e8da0,
-    roughness: 0.32,
-    metalness: 0.38,
-    envMapIntensity: 0.78
+    map: integratedPanelMap,
+    color: 0xf1f5f9,
+    roughness: 0.28,
+    metalness: 0.19,
+    envMapIntensity: 0.78,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2
+  });
+  const spoilerBayMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.85,
+    metalness: 0.35,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1
   });
   const tailMat = new THREE.MeshStandardMaterial({
     map: tailMap,
     bumpMap: tailBump,
     bumpScale: 0.009,
-    roughness: 0.20,
-    metalness: 0.22,
-    envMapIntensity: 0.88,
-    emissive: new THREE.Color(0x1e40af),
+    roughness: 0.18,
+    metalness: 0.28,
+    envMapIntensity: 0.92,
+    emissive: new THREE.Color(0xdcc796),
     emissiveMap: tailMap,
-    emissiveIntensity: 0.06
+    emissiveIntensity: 0.08
   });
   const whiteMat = new THREE.MeshStandardMaterial({
     color: 0xe6ebf2,
@@ -1296,11 +1384,38 @@ function createCadA220Model() {
     metalness: 0.10,
     envMapIntensity: 0.78
   });
+  // Sleek Obsidian Carbon-Graphite + Champagne-Gold Winglet & Rudder Livery Accent
+  const createWingletLiveryTex = () => {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const g = c.getContext('2d');
+    const bg = g.createLinearGradient(0, 512, 0, 0);
+    bg.addColorStop(0.0, '#0a0e16');
+    bg.addColorStop(0.6, '#141b27');
+    bg.addColorStop(1.0, '#1f2939');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, 512, 512);
+    // Bold brushed champagne-gold & white speed ribbon along curved winglet
+    g.fillStyle = '#e4c158';
+    g.fillRect(0, 224, 512, 58);
+    g.fillStyle = '#f8fafc';
+    g.fillRect(0, 290, 512, 16);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  };
+  const wingletLiveryMat = new THREE.MeshStandardMaterial({
+    map: createWingletLiveryTex(),
+    roughness: 0.18,
+    metalness: 0.30,
+    envMapIntensity: 0.92
+  });
   const cobaltMat = new THREE.MeshStandardMaterial({
-    color: 0x0f2d6e,
-    roughness: 0.19,
-    metalness: 0.25,
-    envMapIntensity: 0.90
+    color: 0x111722,
+    roughness: 0.18,
+    metalness: 0.30,
+    envMapIntensity: 0.92
   });
   const chromeMat = new THREE.MeshStandardMaterial({
     color: 0xdce4ee,
@@ -1447,7 +1562,7 @@ function createCadA220Model() {
       thickness: st.thickness * 1.05
     }));
     const wlOrdered = side > 0 ? wlStations : wlStations.slice().reverse();
-    const wlWrap = new THREE.Mesh(buildLoftedAirfoilSurface(wlOrdered, 12, true), cobaltMat);
+    const wlWrap = new THREE.Mesh(buildLoftedAirfoilSurface(wlOrdered, 12, true), wingletLiveryMat);
     wlWrap.castShadow = true;
     body.add(wlWrap);
   });
@@ -1478,21 +1593,29 @@ function createCadA220Model() {
   const flapOutR = createConformingWingControlSurface(a220WingStations,  1, 5.58, 11.65, 0.74, 1.00, 'trailing', flapMat);
   body.add(flapInL.holder, flapOutL.holder, flapInR.holder, flapOutR.holder);
 
-  // 10 Authentic Upper-Wing Flight/Ground Spoilers (5 panels per wing matching real Airbus A220-300!)
-  // Hug the exact upper airfoil contour flush (+0.006 m) when stowed; pop cleanly +47° UP around exact 3D hinge line!
+  // 10 Authentic Upper-Wing Flight/Ground Spoilers (5 tightly-integrated panels per wing matching real Airbus A220-300!)
+  // Sit seamlessly flush inside the composite wing contour when stowed; pop +47° UP revealing recessed dark actuator bays!
   const spoilers = [];
+  const spoilerBays = [];
   const spoilerSpans = [
-    [2.35, 5.18, 0.55, 0.73],
-    [5.65, 7.12, 0.55, 0.72],
-    [7.26, 8.74, 0.55, 0.72],
-    [8.88, 10.35, 0.55, 0.72],
-    [10.55, 11.68, 0.53, 0.72]
+    [2.20, 5.26, 0.56, 0.74],
+    [5.58, 7.10, 0.56, 0.73],
+    [7.16, 8.68, 0.56, 0.73],
+    [8.74, 10.24, 0.56, 0.73],
+    [10.30, 11.68, 0.55, 0.73]
   ];
   [-1, 1].forEach((side) => {
     spoilerSpans.forEach(([xIn, xOut, cfLE, cfTE]) => {
       const sp = createConformingWingControlSurface(a220WingStations, side, xIn, xOut, cfLE, cfTE, 'spoiler', spoilerMat);
       body.add(sp.holder);
       spoilers.push(sp);
+
+      // Flush recessed dark composite bay liner (hidden at 0°, smoothly revealed when speedbrakes pop UP!)
+      const bay = createConformingWingControlSurface(a220WingStations, side, xIn + 0.03, xOut - 0.03, cfLE + 0.01, cfTE - 0.01, 'spoiler', spoilerBayMat);
+      bay.pivot.position.y = -0.0012;
+      bay.holder.visible = false;
+      body.add(bay.holder);
+      spoilerBays.push(bay.holder);
     });
   });
 
@@ -1524,10 +1647,10 @@ function createCadA220Model() {
     envMapIntensity: 0.82
   });
   const revCowlMat = new THREE.MeshStandardMaterial({
-    color: 0xeef2f7,
-    roughness: 0.22,
-    metalness: 0.10,
-    envMapIntensity: 0.80
+    color: 0x151d2a,
+    roughness: 0.21,
+    metalness: 0.26,
+    envMapIntensity: 0.88
   });
   const lipAlumMat = new THREE.MeshStandardMaterial({
     color: 0xe6edf5,
@@ -2003,8 +2126,11 @@ function createCadA220Model() {
       flapOutL.pivot.rotation.x = fDrop;
       flapOutR.pivot.rotation.x = fDrop;
 
-      // Spoilers Deployed (sp > 0) -> Upper-wing TE pops cleanly UP (rx < 0) around exact 3D swept+dihedral hinge!
+      // Spoilers Deployed (sp > 0) -> Upper-wing TE pops cleanly UP (rx < 0) around exact 3D swept+dihedral hinge,
+      // revealing the dark recessed wing spoiler bays underneath ONLY while deployed!
       spoilers.forEach((s) => { s.pivot.rotation.x = -sp * 0.82; });
+      const bayVis = sp > 0.025;
+      spoilerBays.forEach((b) => { b.visible = bayVis; });
 
       // Gear Retraction, Oleo Strut Compression & Nosewheel Steering!
       // Authentic Airbus A220-300 kinematics:
@@ -2257,31 +2383,38 @@ function createCadB2Model() {
     exhaustGlows.push(glow);
   });
 
-  // 2D. Leading-Edge Hinged Elevons, Beaver-Tail & Clamshell Wingtip Split Drag-Rudders!
-  const elevonL = createHingedSurface(5.4, 0.13, 0.92, darkRamMat);
+  // 2D. Leading-Edge Hinged Elevons, Beaver-Tail & Clamshell Wingtip Split Drag-Rudders (seamlessly RAM-matched!)
+  const b2ControlMat = new THREE.MeshStandardMaterial({
+    map: ramMap,
+    color: 0xd8dee6,
+    roughness: 0.52,
+    metalness: 0.16,
+    envMapIntensity: 0.95
+  });
+  const elevonL = createHingedSurface(5.4, 0.13, 0.92, b2ControlMat);
   elevonL.pivot.position.set(-19.5, 0.06, 6.19);
   elevonL.pivot.rotation.y = 0.295;
-  const elevonR = createHingedSurface(5.4, 0.13, 0.92, darkRamMat);
+  const elevonR = createHingedSurface(5.4, 0.13, 0.92, b2ControlMat);
   elevonR.pivot.position.set(19.5, 0.06, 6.19);
   elevonR.pivot.rotation.y = -0.295;
 
-  const beaverTail = createHingedSurface(1.3, 0.12, 0.62, darkRamMat);
+  const beaverTail = createHingedSurface(1.3, 0.12, 0.62, b2ControlMat);
   beaverTail.pivot.position.set(0, 0.62, 9.90);
   body.add(elevonL.pivot, elevonR.pivot, beaverTail.pivot);
 
   // Wingtip Clamshell Split Drag-Rudders (aligned cleanly along 27° trailing-edge sweep, exact 21.03 m length!)
-  const dragLTop = createHingedSurface(2.6, 0.10, 0.78, darkRamMat);
-  dragLTop.pivot.position.set(-24.3, 0.12, 7.35);
+  const dragLTop = createHingedSurface(2.6, 0.09, 0.78, b2ControlMat);
+  dragLTop.pivot.position.set(-24.3, 0.08, 7.35);
   dragLTop.pivot.rotation.y = -0.20;
-  const dragLBot = createHingedSurface(2.6, 0.10, 0.78, darkRamMat);
-  dragLBot.pivot.position.set(-24.3, -0.06, 7.35);
+  const dragLBot = createHingedSurface(2.6, 0.09, 0.78, b2ControlMat);
+  dragLBot.pivot.position.set(-24.3, -0.04, 7.35);
   dragLBot.pivot.rotation.y = -0.20;
 
-  const dragRTop = createHingedSurface(2.6, 0.10, 0.78, darkRamMat);
-  dragRTop.pivot.position.set(24.3, 0.12, 7.35);
+  const dragRTop = createHingedSurface(2.6, 0.09, 0.78, b2ControlMat);
+  dragRTop.pivot.position.set(24.3, 0.08, 7.35);
   dragRTop.pivot.rotation.y = 0.20;
-  const dragRBot = createHingedSurface(2.6, 0.10, 0.78, darkRamMat);
-  dragRBot.pivot.position.set(24.3, -0.06, 7.35);
+  const dragRBot = createHingedSurface(2.6, 0.09, 0.78, b2ControlMat);
+  dragRBot.pivot.position.set(24.3, -0.04, 7.35);
   dragRBot.pivot.rotation.y = 0.20;
   body.add(dragLTop.pivot, dragLBot.pivot, dragRTop.pivot, dragRBot.pivot);
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AIRPORTS_DATA, RUNWAY_HALF_LEN } from '../core/config.js';
 import { getTerrainHeight } from '../world/terrain.js';
+import { evaluateRunwaySurface } from './fdm.js';
 
 function wrapAngleRad(a) {
   let r = (a + Math.PI) % (Math.PI * 2);
@@ -55,6 +56,7 @@ export class AutopilotSystem {
     this._takeoffHdgDeg = 0;
     this._navQueue = [];
     this._atcRef = null;
+    this.lastInhibitReason = '';
     this._climbClearTimer = 0;
     this._rolloutDoneCallback = null;
     this._speedInt = 0;
@@ -81,7 +83,7 @@ export class AutopilotSystem {
       this.latMode = 'NAV';
       this.ilsArmed = true;
       this._chooseBestRunwayDirection(ap, fdm);
-      if (this.enabled) {
+      if (this.enabled && this.phase !== 'TAXI') {
         if (fdm && fdm.onGround) {
           this.phase = 'TAKEOFF';
           this._prepareDepartureOrientation(fdm);
@@ -267,7 +269,76 @@ export class AutopilotSystem {
     return true;
   }
 
-  engage(fdm, onArrivedCallback = null) {
+  /**
+   * Authentic Flight Autopilot Engagement Interlock:
+   * Strictly INHIBITS engaging flight Autopilot while taxiing (at Gate, on Apron/Taxiway/Connectors,
+   * during active ATC taxi clearance or Auto-Taxi, rolling at manual taxi speed, or off runway alignment).
+   */
+  canEngage(fdm, atc = null) {
+    if (this.enabled && this.phase === 'TAXI') {
+      return {
+        allowed: false,
+        reason: 'AUTOPILOT INHIBITED WHILE TAXIING · COMPLETE TAXI & LINE UP ON RUNWAY'
+      };
+    }
+    if (!fdm || !fdm.onGround) return { allowed: true, reason: '' };
+
+    const surf = evaluateRunwaySurface(fdm.position.x, fdm.position.z);
+    if (!surf.onRunway || surf.surfaceKind === 'TAXIWAY' || surf.surfaceKind === 'APRON') {
+      return {
+        allowed: false,
+        reason: 'AUTOPILOT INHIBITED WHILE TAXIING · LINE UP ON RUNWAY FIRST'
+      };
+    }
+
+    const activeAtc = atc || this._atcRef;
+    if (activeAtc) {
+      if (
+        activeAtc.clearanceState === 'AT_GATE' ||
+        activeAtc.clearanceState === 'TAXI_OUT' ||
+        activeAtc.clearanceState === 'TAXI_IN' ||
+        (activeAtc.taxiRoute && activeAtc.taxiRoute.length > 0)
+      ) {
+        return {
+          allowed: false,
+          reason: 'AUTOPILOT INHIBITED DURING TAXI · COMPLETE TAXI & LINE UP ON RUNWAY'
+        };
+      }
+    }
+
+    // Block manual ground taxiing (rolling at taxi speed < 45 kt under sub-takeoff power, or misaligned > 30° from runway)
+    if (fdm.gsKts > 2.5 && fdm.gsKts < 45 && fdm.throttle < 0.65) {
+      return {
+        allowed: false,
+        reason: 'AUTOPILOT INHIBITED WHILE TAXIING · LINE UP & STOP OR ADVANCE TOGA'
+      };
+    }
+    if (surf.airport) {
+      const rwyHdgA = ((-THREE.MathUtils.radToDeg(surf.airport.angle)) % 360 + 360) % 360;
+      const rwyHdgB = (rwyHdgA + 180) % 360;
+      const alignErr = Math.min(
+        Math.abs(wrapDeg180(fdm.headingDeg - rwyHdgA)),
+        Math.abs(wrapDeg180(fdm.headingDeg - rwyHdgB))
+      );
+      if (alignErr > 30) {
+        return {
+          allowed: false,
+          reason: 'AUTOPILOT INHIBITED WHILE TAXIING · ALIGN WITH RUNWAY CENTERLINE'
+        };
+      }
+    }
+
+    return { allowed: true, reason: '' };
+  }
+
+  engage(fdm, onArrivedCallback = null, atc = null) {
+    const check = this.canEngage(fdm, atc);
+    if (!check.allowed) {
+      this.lastInhibitReason = check.reason;
+      return false;
+    }
+    this.lastInhibitReason = '';
+
     if (!this.destination) {
       // Pick nearest OTHER portfolio airfield if none selected
       this.destination = AIRPORTS_DATA[1];
@@ -354,12 +425,16 @@ export class AutopilotSystem {
     this.statusText = 'AP OFF · MANUAL';
   }
 
-  toggle(fdm, onArrivedCallback = null) {
+  toggle(fdm, onArrivedCallback = null, atc = null) {
+    if (this.enabled && this.phase === 'TAXI') {
+      this.lastInhibitReason = 'AUTOPILOT INHIBITED WHILE TAXIING · COMPLETE TAXI & LINE UP ON RUNWAY';
+      return false;
+    }
     if (this.enabled) {
       this.disengage();
       return false;
     }
-    return this.engage(fdm, onArrivedCallback);
+    return this.engage(fdm, onArrivedCallback, atc);
   }
 
   setMode(mode, fdm) {
@@ -523,16 +598,13 @@ export class AutopilotSystem {
         yawCmd = 0;
         if (fdm.speedMps < 0.8) {
           fdm.velocity.set(0, 0, 0);
-          if (atc && atc.clearedForTakeoff) {
-            this.phase = 'TAKEOFF';
-            this._prepareDepartureOrientation(fdm);
-          } else {
-            this.enabled = false;
-            this.phase = 'STANDBY';
-            this.statusText = atc && atc.clearanceState === 'AT_GATE'
-              ? `PARKED AT GATE A1 · TAXI COMPLETE`
-              : `HOLDING SHORT RWY ${atc?.activeRunwayLabel || '36R'} · REQUEST TAKEOFF CLEARANCE`;
-          }
+          this.enabled = false;
+          this.phase = 'STANDBY';
+          this.statusText = atc && atc.clearanceState === 'AT_GATE'
+            ? `PARKED AT GATE A1 · TAXI COMPLETE`
+            : atc && atc.clearedForTakeoff
+            ? `LINED UP RWY ${atc.activeRunwayLabel} · READY FOR TAKEOFF`
+            : `HOLDING SHORT RWY ${atc?.activeRunwayLabel || '36R'} · REQUEST TAKEOFF CLEARANCE`;
         }
         this.fmaText = { thr: 'IDLE', vert: 'HOLD', lat: 'TAXI', ap: 'GND' };
       } else {

@@ -165,22 +165,29 @@ console.log('\n[TEST 4] DOM Integrity, Zero-Emoji Check & Editorial Portfolio Co
   assert(!emojiRegex.test(indexHtml) && !emojiRegex.test(contentJs) && !emojiRegex.test(mainJs),
     `Zero emojis verified across index.html, content.js, and main.js`);
 
-  // Strict STARSAILOR Negative Constraint Check (omit points 1 & 3, keep point 2!)
-  const hasPoint2 = stdHtml.includes('load-cell calibration') && stdHtml.includes('multi-axis thrust misalignment');
-  const hasForbidden = /6-DOF trajectory|liquid bi-propellant|injector|oxidizer/i.test(stdHtml + portfolioContent.projects);
-  assert(hasPoint2 && !hasForbidden, `STARSAILOR constraint verified: Point 2 retained, Points 1 & 3 strictly omitted`);
+  // Latest Resume Consistency Audit (STARSAILOR, Airbus Canada, AERO 490 Capstone, McGill AeroHacks, X link)
+  const hasStarsailor =
+    stdHtml.includes('35–40 kN') &&
+    stdHtml.includes('RASAero') &&
+    stdHtml.includes('load-cell calibration');
+  assert(hasStarsailor, `STARSAILOR resume bullets verified (Stewart 35-40 kN, RASAero/ASTOS, load-cell calibration)`);
 
-  // CAPSTONE Wildfire UAS Benchmarks & Publication Figures Check
+  // CAPSTONE Wildfire UAS Benchmarks & Publication Figures Check (Aligned to latest resume!)
   const hasCapstone =
-    stdHtml.includes('0.80') &&
-    stdHtml.includes('72.82') &&
-    stdHtml.includes('94.1') &&
-    stdHtml.includes('3.20') &&
-    stdHtml.includes('36–38') &&
+    stdHtml.includes('89.2 N') &&
+    stdHtml.includes('31.7 min') &&
+    stdHtml.includes('36.5 min') &&
+    stdHtml.includes('1.6M-element') &&
+    stdHtml.includes('72.2%') &&
+    stdHtml.includes('75.0%') &&
+    stdHtml.includes('16.8 ms') &&
     stdHtml.includes('FIG. 01') &&
     stdHtml.includes('FIG. 02') &&
     stdHtml.includes('FIG. 03');
-  assert(hasCapstone, `CAPSTONE Wildfire UAS verified KPIs & 3 publication SVG figures present`);
+  assert(hasCapstone, `CAPSTONE Wildfire UAS resume KPIs & 3 publication SVG figures verified`);
+
+  const hasXLink = indexHtml.includes('https://x.com/_sav_it_') && stdHtml.includes('https://x.com/_sav_it_');
+  assert(hasXLink, `X account link (https://x.com/_sav_it_) verified in portfolio & navigation ribbon`);
 
   // Swiss Editorial Standard Portfolio Hierarchy Check (no duplicated Savit Sharma H2, clean 01..05 sections)
   const hasEditorialGrid =

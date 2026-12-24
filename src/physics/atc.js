@@ -11,7 +11,7 @@ import { evaluateRunwaySurface } from './fdm.js';
  */
 export class AtcController {
   constructor() {
-    this.callsign = 'AIRBUS C-SAVT';
+    this.callsign = 'SAVIT C-SAVT';
     this.clearanceState = 'STANDBY'; // 'STANDBY' | 'TAXI_OUT' | 'HOLD_SHORT' | 'CLEARED_TAKEOFF' | 'AIRBORNE' | 'CLEARED_ILS' | 'CLEARED_LAND' | 'TAXI_IN' | 'AT_GATE'
     this.activeAirport = AIRPORTS_DATA[0];
     this.activeRunwayLabel = '36R';
@@ -89,7 +89,7 @@ export class AtcController {
     this.activeAirport = this._getNearestAirport(fdm);
     const dep = this._getDepartureRunway(this.activeAirport);
     this.activeRunwayLabel = dep.rwyNum;
-    this.callsign = fdm.spec.id === 'b2' ? 'SPIRIT 01' : 'AIRBUS C-SAVT';
+    this.callsign = fdm.spec.id === 'b2' ? 'SPIRIT 01' : 'SAVIT C-SAVT';
     this.taxiRoute = [];
     this.taxiIdx = 0;
     this.taxiGuidanceText = '';

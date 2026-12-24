@@ -85,6 +85,7 @@ const els = {
   mobileThrottleKnob: document.getElementById('mobile-throttle-knob'),
   mobileThrottleFill: document.getElementById('mobile-throttle-fill'),
   pfdCanvas: document.getElementById('pfd-canvas'),
+  eicasCanvas: document.getElementById('eicas-canvas'),
   miniRadarCanvas: document.getElementById('mini-radar-canvas'),
   radarCanvas: document.getElementById('radar-canvas'),
   stallWarn: document.getElementById('stall-warning'),
@@ -151,8 +152,9 @@ function configureCanvasSize(el, cssW, cssH, dprCap = 1) {
   el.width = Math.round(cssW * dpr);
   el.height = Math.round(cssH * dpr);
 }
-configureCanvasSize(els.pfdCanvas, 286, 146, 1);
-configureCanvasSize(els.miniRadarCanvas, 138, 146, 1);
+configureCanvasSize(els.pfdCanvas, 352, 184, 2);
+configureCanvasSize(els.eicasCanvas, 176, 184, 2);
+configureCanvasSize(els.miniRadarCanvas, 126, 184, 1.5);
 configureCanvasSize(els.radarCanvas, 780, 660, 1.5);
 
 // Floating 3D Airport Waypoint Markers
@@ -238,6 +240,7 @@ function applySpawnPosition(mode = selectedSpawnMode) {
     fdm.resetToAirport(AIRPORTS_DATA[0], 680);
   }
   atc.syncSpawnState(fdm, mode);
+  autopilot._atcRef = atc;
   if (aeroVapor) aeroVapor.reset();
   syncFcuButtons(true);
 }
@@ -321,7 +324,7 @@ const figLbTitle = document.getElementById('fig-lb-title');
 const figLbStage = document.getElementById('fig-lb-stage');
 const figLbCanvas = document.getElementById('fig-lb-canvas');
 const figZoomPct = document.getElementById('fig-zoom-pct');
-let figScale = 1.35;
+let figScale = 1.0;
 let figPanX = 0;
 let figPanY = 0;
 let figDragging = false;
@@ -330,21 +333,28 @@ let figDragStartY = 0;
 
 function applyFigTransform() {
   if (!figLbCanvas) return;
-  figLbCanvas.style.transform = `translate(${figPanX}px, ${figPanY}px) scale(${figScale})`;
+  figLbCanvas.style.transform = `translate3d(${figPanX}px, ${figPanY}px, 0) scale(${figScale})`;
   if (figZoomPct) figZoomPct.textContent = `${Math.round(figScale * 100)}%`;
 }
 
 function openFigureLightbox(figEl) {
   if (!figLightbox || !figEl) return;
-  const svg = figEl.querySelector('svg');
+  const svg = figEl.querySelector('svg.ed-svg-chart') || figEl.querySelector('svg');
   if (!svg) return;
   const numText = figEl.querySelector('.ed-fig-num')?.textContent || 'FIG';
   const titleText = figEl.querySelector('.ed-fig-title')?.textContent || 'Engineering Figure';
   if (figLbNum) figLbNum.textContent = numText;
   if (figLbTitle) figLbTitle.textContent = titleText;
   figLbCanvas.innerHTML = '';
-  figLbCanvas.appendChild(svg.cloneNode(true));
-  figScale = 1.35;
+  const clonedSvg = svg.cloneNode(true);
+  clonedSvg.removeAttribute('width');
+  clonedSvg.removeAttribute('height');
+  clonedSvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  clonedSvg.style.width = '100%';
+  clonedSvg.style.height = 'auto';
+  clonedSvg.style.display = 'block';
+  figLbCanvas.appendChild(clonedSvg);
+  figScale = 1.0;
   figPanX = 0;
   figPanY = 0;
   applyFigTransform();
@@ -352,42 +362,58 @@ function openFigureLightbox(figEl) {
 }
 
 function closeFigureLightbox() {
+  figDragging = false;
   figLightbox?.classList.add('hidden');
 }
 
 document.addEventListener('click', (e) => {
-  const fig = e.target.closest('.ed-figure-zoomable');
-  if (fig) openFigureLightbox(fig);
-});
+  const targetEl = e.target instanceof Element ? e.target : e.target?.parentElement;
+  const fig = targetEl?.closest?.('.ed-figure-zoomable');
+  if (fig) {
+    e.preventDefault();
+    e.stopPropagation();
+    openFigureLightbox(fig);
+  }
+}, true);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && figLightbox && !figLightbox.classList.contains('hidden')) {
+    e.preventDefault();
+    e.stopPropagation();
     closeFigureLightbox();
-  } else if (e.key === 'Enter' && document.activeElement?.classList.contains('ed-figure-zoomable')) {
+  } else if ((e.key === 'Enter' || e.key === ' ') && document.activeElement?.classList.contains('ed-figure-zoomable')) {
+    e.preventDefault();
     openFigureLightbox(document.activeElement);
   }
 });
 document.getElementById('fig-lb-close')?.addEventListener('click', closeFigureLightbox);
 figLightbox?.addEventListener('click', (e) => { if (e.target === figLightbox) closeFigureLightbox(); });
 document.getElementById('fig-zoom-in')?.addEventListener('click', () => { figScale = Math.min(3.5, figScale + 0.25); applyFigTransform(); });
-document.getElementById('fig-zoom-out')?.addEventListener('click', () => { figScale = Math.max(0.75, figScale - 0.25); applyFigTransform(); });
-document.getElementById('fig-zoom-reset')?.addEventListener('click', () => { figScale = 1.35; figPanX = 0; figPanY = 0; applyFigTransform(); });
+document.getElementById('fig-zoom-out')?.addEventListener('click', () => { figScale = Math.max(0.65, figScale - 0.25); applyFigTransform(); });
+document.getElementById('fig-zoom-reset')?.addEventListener('click', () => { figScale = 1.0; figPanX = 0; figPanY = 0; applyFigTransform(); });
+figLbStage?.addEventListener('dblclick', () => {
+  figScale = figScale > 1.25 ? 1.0 : 1.75;
+  figPanX = 0;
+  figPanY = 0;
+  applyFigTransform();
+});
 figLbStage?.addEventListener('wheel', (e) => {
   e.preventDefault();
-  figScale = THREE.MathUtils.clamp(figScale - e.deltaY * 0.0015, 0.75, 3.5);
+  figScale = THREE.MathUtils.clamp(figScale - e.deltaY * 0.0015, 0.65, 3.5);
   applyFigTransform();
 }, { passive: false });
-figLbStage?.addEventListener('mousedown', (e) => {
+figLbStage?.addEventListener('pointerdown', (e) => {
   figDragging = true;
   figDragStartX = e.clientX - figPanX;
   figDragStartY = e.clientY - figPanY;
+  figLbStage.setPointerCapture?.(e.pointerId);
 });
-window.addEventListener('mousemove', (e) => {
+window.addEventListener('pointermove', (e) => {
   if (!figDragging) return;
   figPanX = e.clientX - figDragStartX;
   figPanY = e.clientY - figDragStartY;
   applyFigTransform();
 });
-window.addEventListener('mouseup', () => { figDragging = false; });
+window.addEventListener('pointerup', () => { figDragging = false; });
 
 function openStandardPortfolio() {
   if (els.staticContent && !els.staticContent.innerHTML) {
@@ -422,12 +448,28 @@ function selectDestination(zoneId) {
 
 function toggleAutopilot() {
   spatialAudio.init();
+  const wasFlightAp = autopilot.enabled && autopilot.phase !== 'TAXI';
+  if (!wasFlightAp) {
+    const check = autopilot.canEngage(fdm, atc);
+    if (!check.allowed) {
+      spatialAudio.playChime(280, 0.22);
+      showToast(check.reason, 3.8);
+      syncFcuButtons(true);
+      return;
+    }
+  }
   const on = autopilot.toggle(fdm, (arrivedAp) => {
     spatialAudio.playChime(660, 0.25);
     atc.activeAirport = arrivedAp;
     showToast(`ARRIVED AT ${arrivedAp.icao} · CLICK "TAXI TO GATE A1" OR READ DOSSIER`, 4.5);
     setTimeout(() => openDossierModal(arrivedAp.id), 900);
-  });
+  }, atc);
+  if (!on && !wasFlightAp && autopilot.lastInhibitReason) {
+    spatialAudio.playChime(280, 0.22);
+    showToast(autopilot.lastInhibitReason, 3.8);
+    syncFcuButtons(true);
+    return;
+  }
   spatialAudio.playChime(on ? 880 : 520, 0.14);
   if (on && autopilot.destination) {
     els.navLockText.textContent = `${autopilot.destination.icao} · ${autopilot.destination.title}`;
@@ -436,7 +478,7 @@ function toggleAutopilot() {
       b.classList.toggle('active', b.dataset.zone === autopilot.destination.id);
     });
   }
-  syncFcuButtons();
+  syncFcuButtons(true);
 }
 
 function toggleMinimalHud() {
@@ -524,7 +566,8 @@ const inputManager = new InputManager({
   },
   onToggleAtc: () => toggleAtcPanel(),
   onEscape: () => {
-    if (modalOpen) closeDossierModal();
+    if (figLightbox && !figLightbox.classList.contains('hidden')) closeFigureLightbox();
+    else if (modalOpen) closeDossierModal();
     else if (radarOpen) toggleRadar(false);
     else if (!els.atcPanel.classList.contains('hidden')) toggleAtcPanel(false);
     else if (!els.weatherDrawer.classList.contains('hidden')) els.weatherDrawer.classList.add('hidden');
@@ -624,6 +667,12 @@ document.getElementById('btn-atc-taxi')?.addEventListener('click', () => {
 });
 document.getElementById('btn-atc-autotaxi')?.addEventListener('click', () => {
   spatialAudio.init();
+  if (autopilot.enabled && autopilot.phase === 'TAXI') {
+    autopilot.disengage();
+    showToast('AUTO-TAXI DISENGAGED · MANUAL TILLER ACTIVE');
+    syncFcuButtons(true);
+    return;
+  }
   if (!fdm.onGround) {
     showToast('AUTO-TAXI AVAILABLE ON GROUND ONLY');
     return;
@@ -633,8 +682,8 @@ document.getElementById('btn-atc-autotaxi')?.addEventListener('click', () => {
   }
   const ok = autopilot.startAutoTaxi(fdm, atc);
   if (ok) {
-    showToast('AUTO-TAXI ENGAGED · FOLLOWING ATC TAXIWAY ALPHA DIRECTIONS');
-    syncFcuButtons();
+    showToast('AUTO-TAXI ENGAGED · FLIGHT AP INHIBITED UNTIL LINED UP ON RUNWAY');
+    syncFcuButtons(true);
   }
 });
 document.getElementById('btn-atc-takeoff')?.addEventListener('click', () => {
@@ -843,19 +892,23 @@ function syncWeatherUI() {
 let _lastFcuKey = '';
 function syncFcuButtons(force = false) {
   const running = fdm.propulsion.running || fdm.propulsion.starting;
-  const fcuKey = `${autopilot.enabled}|${autopilot.phase}|${autopilot.flightDirector}|${autopilot.autoThrottle}|${autopilot.latMode}|${autopilot.vertMode}|${autopilot.ilsArmed}|${fdm.gearDown}|${fdm.flapsIndex}|${fdm.parkingBrake}|${fdm.propulsion.starting}|${running}|${fdm.onGround}`;
+  const flightApOn = autopilot.enabled && autopilot.phase !== 'TAXI';
+  const apInhibited = !flightApOn && !autopilot.canEngage(fdm, atc).allowed;
+  const fcuKey = `${flightApOn}|${apInhibited}|${autopilot.phase}|${autopilot.flightDirector}|${autopilot.autoThrottle}|${autopilot.latMode}|${autopilot.vertMode}|${autopilot.ilsArmed}|${fdm.gearDown}|${fdm.flapsIndex}|${fdm.parkingBrake}|${fdm.propulsion.starting}|${running}|${fdm.onGround}`;
   if (!force && fcuKey === _lastFcuKey) return;
   _lastFcuKey = fcuKey;
 
   const apBtn = document.getElementById('ap-indicator');
   const masterAp = document.getElementById('btn-ap-toggle');
   if (apBtn) {
-    apBtn.classList.toggle('ap-on', autopilot.enabled);
-    apBtn.querySelector('.fcu-k-val').textContent = autopilot.enabled ? 'ON' : 'OFF';
+    apBtn.classList.toggle('ap-on', flightApOn);
+    apBtn.classList.toggle('ap-inhibited', apInhibited);
+    apBtn.querySelector('.fcu-k-val').textContent = flightApOn ? 'ON' : apInhibited ? 'INHIB' : 'OFF';
   }
   if (masterAp) {
-    masterAp.classList.toggle('ap-on', autopilot.enabled);
-    masterAp.querySelector('.master-text').textContent = autopilot.enabled ? 'ON' : 'OFF';
+    masterAp.classList.toggle('ap-on', flightApOn);
+    masterAp.classList.toggle('ap-inhibited', apInhibited);
+    masterAp.querySelector('.master-text').textContent = flightApOn ? 'ON' : apInhibited ? 'TAXI' : 'OFF';
   }
   const fdBtn = document.getElementById('fd-indicator');
   if (fdBtn) {
@@ -869,12 +922,12 @@ function syncFcuButtons(force = false) {
   }
   const hdgBtn = document.getElementById('hdg-indicator');
   if (hdgBtn) {
-    hdgBtn.classList.toggle('active-led', autopilot.enabled);
+    hdgBtn.classList.toggle('active-led', flightApOn);
     hdgBtn.querySelector('.fcu-k-val').textContent = autopilot.latMode;
   }
   const altBtn = document.getElementById('alt-indicator');
   if (altBtn) {
-    altBtn.classList.toggle('active-led', autopilot.enabled);
+    altBtn.classList.toggle('active-led', flightApOn);
     altBtn.querySelector('.fcu-k-val').textContent = autopilot.vertMode;
   }
   const locBtn = document.getElementById('loc-indicator');
@@ -896,16 +949,25 @@ function syncFcuButtons(force = false) {
     engBtn.classList.toggle('eng-off', !running);
   }
 
+  const seqBtn = document.getElementById('btn-seq');
+  if (seqBtn) seqBtn.classList.toggle('ap-inhibited', apInhibited);
   const seqLbl = document.getElementById('btn-seq-label');
   if (seqLbl) {
-    seqLbl.textContent = autopilot.enabled ? 'DISENGAGE AUTOPILOT' : fdm.onGround ? 'INITIATE AUTO TAKEOFF' : 'ENGAGE AUTOPILOT';
+    seqLbl.textContent = flightApOn
+      ? 'DISENGAGE AP'
+      : apInhibited
+      ? 'AP INHIB (TAXI)'
+      : fdm.onGround
+      ? 'AUTO TAKEOFF'
+      : 'ENGAGE AP';
   }
 
   // Sync Phone Flight Deck Quick Buttons
   const mAp = document.getElementById('btn-m-ap');
   if (mAp) {
-    mAp.classList.toggle('active', autopilot.enabled);
-    mAp.textContent = autopilot.enabled ? 'AP ON' : 'AP OFF';
+    mAp.classList.toggle('active', flightApOn);
+    mAp.classList.toggle('ap-inhibited', apInhibited);
+    mAp.textContent = flightApOn ? 'AP ON' : apInhibited ? 'AP INHIB' : 'AP OFF';
   }
   const mGear = document.getElementById('btn-m-gear');
   if (mGear) mGear.textContent = fdm.gearDown ? 'GEAR DN' : 'GEAR UP';
@@ -1265,7 +1327,8 @@ function animate(nowMs) {
       showDesktopGlass ? els.miniRadarCanvas : null,
       els.radarCanvas,
       radarOpen,
-      cameraRig.isInterior
+      cameraRig.isInterior,
+      showDesktopGlass ? els.eicasCanvas : null
     );
 
     updateHudReadouts(frameDt);

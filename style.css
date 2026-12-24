@@ -233,16 +233,17 @@ button:focus-visible {
 
 .hc-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
 }
 
 .hc-name {
   font-family: var(--font-display);
-  font-size: 1.14rem;
+  font-size: 1.02rem;
   font-weight: 600;
   color: #ffffff;
+  white-space: nowrap;
 }
 
 .hc-code {
@@ -1023,6 +1024,21 @@ button:focus-visible {
   box-shadow: 0 0 8px var(--av-cyan);
 }
 
+.fcu-key.ap-inhibited {
+  opacity: 0.56;
+  border-color: rgba(245, 158, 11, 0.34);
+  cursor: not-allowed;
+}
+
+.fcu-key.ap-inhibited .fcu-led {
+  background: var(--av-amber);
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.55);
+}
+
+.fcu-key.ap-inhibited .fcu-k-val {
+  color: #fbbf24;
+}
+
 .fcu-led.led-green {
   background: var(--av-green);
   box-shadow: 0 0 7px rgba(34, 197, 94, 0.65);
@@ -1202,8 +1218,8 @@ button:focus-visible {
 
 .mini-radar-box {
   position: relative;
-  width: 138px;
-  height: 146px;
+  width: 126px;
+  height: 184px;
   border-radius: 9px;
   overflow: hidden;
   border: 1px solid var(--hairline);
@@ -1240,17 +1256,35 @@ button:focus-visible {
 .pfd-shell {
   border-radius: 9px;
   overflow: hidden;
-  border: 1px solid var(--hairline);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   background: #060b12;
-  width: 286px;
-  height: 146px;
+  width: 352px;
+  height: 184px;
   flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.65);
 }
 
 #pfd-canvas {
   display: block;
-  width: 286px;
-  height: 146px;
+  width: 352px;
+  height: 184px;
+}
+
+.eicas-shell {
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #060a10;
+  width: 176px;
+  height: 184px;
+  flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.65);
+}
+
+#eicas-canvas {
+  display: block;
+  width: 176px;
+  height: 184px;
 }
 
 /* Central Airbus FCU & Systems Console Inside Bottom Cockpit Deck */
@@ -1259,10 +1293,11 @@ button:focus-visible {
   flex: 1 1 auto;
   min-width: 0;
   width: auto;
+  overflow: hidden;
   background: rgba(0, 0, 0, 0.28);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
-  padding: 7px 10px;
+  padding: 8px 10px;
   box-shadow: none;
   display: flex;
   flex-direction: column;
@@ -1274,29 +1309,32 @@ button:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   padding-bottom: 5px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   font-family: var(--font-mono);
-  font-size: 0.63rem;
+  font-size: 0.62rem;
   white-space: nowrap;
+  overflow: hidden;
 }
 
 .cts-law {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   color: var(--text-secondary);
+  flex-shrink: 0;
 }
 
 .cts-readouts {
   display: inline-flex;
   align-items: center;
-  gap: 11px;
+  gap: 9px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+  overflow: hidden;
 }
 
 .cts-readouts strong {
@@ -1304,21 +1342,9 @@ button:focus-visible {
   font-weight: 600;
 }
 
+/* Dedicated EICAS dial display now shows N1/EGT/N2/FF — keep legacy bar hidden to prevent overflow! */
 .cts-n1 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-muted);
-  min-width: 170px;
-}
-
-.cts-n1 strong {
-  color: #f8fafc;
-}
-
-.cts-n1 .throttle-track {
-  flex: 1;
-  min-width: 54px;
+  display: none;
 }
 
 .cockpit-switches-row {
@@ -1342,29 +1368,34 @@ button:focus-visible {
 
 .cockpit-bottom-strip {
   display: grid;
-  grid-template-columns: 88px 72px 72px 1fr;
-  gap: 6px;
+  grid-template-columns: 74px 58px 58px minmax(136px, 1fr);
+  gap: 5px;
   align-items: stretch;
 }
 
 .cockpit-bottom-strip .btn-fcu-primary {
-  height: 30px;
-  font-size: 0.67rem;
+  height: 32px;
+  font-size: 0.66rem;
+  white-space: nowrap;
+  padding: 0 10px;
 }
 
 .cockpit-bottom-strip .btn-mini-sys {
-  height: 30px;
-  padding: 0 6px;
+  height: 32px;
+  padding: 0 5px;
+  font-size: 0.62rem;
+  white-space: nowrap;
 }
 
 /* Integrated VHF ATC Radio & Taxiway Clearance Stack inside Bottom Cockpit */
 .cockpit-atc-deck {
-  width: 224px;
+  width: 194px;
+  height: 184px;
   flex-shrink: 0;
   background: rgba(0, 0, 0, 0.32);
   border: 1px solid rgba(56, 189, 248, 0.22);
   border-radius: 10px;
-  padding: 7px 8px;
+  padding: 8px 8px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -1460,10 +1491,10 @@ button:focus-visible {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  height: 146px;
-  width: 112px;
+  height: 184px;
+  width: 94px;
   flex-shrink: 0;
-  padding: 8px 8px;
+  padding: 10px 8px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
@@ -1478,6 +1509,20 @@ button:focus-visible {
 .fcu-master-btn.ap-on .master-led {
   background: var(--av-cyan);
   box-shadow: 0 0 12px var(--av-cyan);
+}
+
+.fcu-master-btn.ap-inhibited,
+#btn-seq.ap-inhibited,
+#btn-m-ap.ap-inhibited {
+  opacity: 0.58;
+  border-color: rgba(245, 158, 11, 0.42);
+  color: #fbbf24;
+  cursor: not-allowed;
+}
+
+.fcu-master-btn.ap-inhibited .master-led {
+  background: var(--av-amber);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.6);
 }
 
 .fcu-master-title {
@@ -1830,125 +1875,117 @@ kbd {
 }
 
 .ed-bg-1 {
-  background-image: url('/images/starship-catch-sunset.webp');
-  background-position: 62% 45%;
+  background-image: url('/images/starship-s39-orbit.jpg');
+  background-position: 46% 50%;
 }
 
 .ed-bg-2 {
-  background-image: url('/images/starship-liftoff.jpg');
-  background-position: 54% 38%;
+  background-image: url('/images/starship-liftoff-golden.jpg');
+  background-position: 54% 40%;
 }
 
 .ed-bg-3 {
-  background-image: url('/images/starship-catch-plume.jpg');
-  background-position: 64% 34%;
+  background-image: url('/images/starship-booster-catch.jpg');
+  background-position: 62% 36%;
 }
 
-/* Calibrated Editorial Dark Scrim — preserves crisp photography glow while ensuring AAA text legibility! */
+/* Calibrated Editorial Dark Scrim — lets orbital blue limb & golden plumes shine with AAA text legibility! */
 .ed-bg-scrim {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, rgba(5, 8, 14, 0.86) 0%, rgba(5, 8, 14, 0.74) 48%, rgba(5, 8, 14, 0.52) 100%),
-    linear-gradient(180deg, rgba(5, 8, 14, 0.62) 0%, rgba(5, 8, 14, 0.32) 32%, rgba(5, 8, 14, 0.72) 100%);
+    linear-gradient(90deg, rgba(4, 7, 13, 0.88) 0%, rgba(4, 7, 13, 0.72) 45%, rgba(4, 7, 13, 0.44) 100%),
+    linear-gradient(180deg, rgba(4, 7, 13, 0.56) 0%, rgba(4, 7, 13, 0.24) 36%, rgba(4, 7, 13, 0.74) 100%);
 }
 
-.ed-bg-switcher {
-  position: fixed;
-  right: 24px;
-  bottom: 22px;
-  z-index: 45;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: rgba(6, 10, 17, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-  padding: 4px;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
-
-.ed-bg-dot {
-  background: transparent;
-  border: none;
-  border-radius: 999px;
-  color: #94a3b8;
-  font-family: var(--font-mono);
-  font-size: 0.64rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  padding: 4px 9px;
-  cursor: pointer;
-  transition: all 0.18s ease;
-}
-
-.ed-bg-dot:hover {
-  color: #ffffff;
-}
-
-.ed-bg-dot.active {
-  background: rgba(248, 250, 252, 0.16);
-  color: #ffffff;
-}
-
+/* Studio Left-Docked Aerospace Navigation Ribbon */
 .ed-topbar {
-  position: sticky;
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  bottom: 20px;
+  width: 228px;
+  z-index: 45;
+  background:
+    linear-gradient(180deg, rgba(11, 16, 27, 0.82) 0%, rgba(5, 8, 15, 0.86) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+    0 24px 64px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(26px) saturate(140%);
+  -webkit-backdrop-filter: blur(26px) saturate(140%);
+  overflow: hidden;
+}
+
+.ed-topbar::before {
+  content: '';
+  position: absolute;
   top: 0;
-  z-index: 40;
-  background: rgba(6, 9, 15, 0.74);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(56, 189, 248, 0.55) 50%, transparent 100%);
+  pointer-events: none;
 }
 
 .ed-topbar-inner {
-  max-width: 1120px;
-  margin: 0 auto;
-  height: 62px;
-  padding: 0 32px;
+  height: 100%;
+  padding: 20px 15px 16px;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   justify-content: space-between;
-  gap: 20px;
+  gap: 16px;
 }
 
 .ed-topbar-left {
   display: flex;
-  align-items: center;
-  gap: 18px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
   min-width: 0;
 }
 
 .ed-top-divider {
-  width: 1px;
-  height: 18px;
-  background: rgba(255, 255, 255, 0.14);
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 100%);
   flex-shrink: 0;
 }
 
 .ed-brand {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 11px;
   text-decoration: none;
   color: #f8fafc;
   flex-shrink: 0;
+  padding: 2px 4px;
 }
 
 .ed-monogram {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  background: #f8fafc;
-  color: #06090f;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 100%);
+  color: #05080f;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 700;
+  font-size: 0.74rem;
+  font-weight: 800;
   letter-spacing: -0.02em;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25), 0 6px 18px rgba(56, 189, 248, 0.18);
+  flex-shrink: 0;
+}
+
+.ed-brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .ed-brand-name {
@@ -1956,61 +1993,210 @@ kbd {
   font-weight: 600;
   font-size: 0.96rem;
   letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+
+.ed-brand-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #7c8da3;
+}
+
+.ed-rail-pulse {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.9);
 }
 
 .ed-nav {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
 }
 
 .ed-nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
   color: #94a3b8;
   text-decoration: none;
-  font-size: 0.82rem;
+  font-size: 0.84rem;
   font-weight: 500;
   letter-spacing: -0.005em;
-  padding: 6px 11px;
-  border-radius: 7px;
+  padding: 9px 11px 9px 13px;
+  border-radius: 10px;
   border: 1px solid transparent;
-  transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+  transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.ed-nav a::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 2.5px;
+  border-radius: 999px;
+  background: #38bdf8;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.85);
+  opacity: 0;
+  transform: scaleY(0.4);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.ed-nav-idx {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #58697f;
+  transition: color 0.18s ease;
 }
 
 .ed-nav a:hover {
   color: #ffffff;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.055);
+  transform: translateX(2px);
+}
+
+.ed-nav a:hover .ed-nav-idx {
+  color: #94a3b8;
 }
 
 .ed-nav a.active {
   color: #ffffff;
-  background: rgba(255, 255, 255, 0.10);
-  border-color: rgba(255, 255, 255, 0.14);
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%);
+  border-color: rgba(56, 189, 248, 0.24);
+}
+
+.ed-nav a.active::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+.ed-nav a.active .ed-nav-idx {
+  color: #38bdf8;
 }
 
 .ed-topbar-actions {
   display: flex;
-  align-items: center;
-  gap: 18px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
 }
 
-.ed-link-subtle {
+.ed-bg-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  padding: 5px 7px 5px 10px;
+}
+
+.ed-scene-tag {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #64748b;
+}
+
+.ed-scene-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.ed-bg-dot {
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: #8b9bb0;
+  font-family: var(--font-mono);
+  font-size: 0.63rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  padding: 4px 8px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.ed-bg-dot:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.ed-bg-dot.active {
+  background: rgba(56, 189, 248, 0.20);
+  color: #e0f2fe;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+
+.ed-social-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.ed-social-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.10);
   color: #cbd5e1;
   text-decoration: none;
-  font-size: 0.84rem;
-  font-weight: 500;
-  transition: color 0.16s ease;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition: all 0.18s ease;
+  white-space: nowrap;
 }
 
-.ed-link-subtle:hover {
+.ed-social-btn:hover {
   color: #ffffff;
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.24);
+  transform: translateY(-1px);
+}
+
+.ed-sim-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 10px 12px !important;
+  border-radius: 10px !important;
+}
+
+.ed-hero-x-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .ed-container {
   position: relative;
   z-index: 10;
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 0 32px 96px;
+  max-width: 1080px;
+  margin: 0 auto 0 264px;
+  padding: 0 42px 96px;
 }
 
 /* Editorial Hero Band */
@@ -2415,14 +2601,15 @@ kbd {
 #figure-lightbox {
   position: fixed;
   inset: 0;
-  z-index: 700;
-  background: rgba(4, 7, 13, 0.88);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  z-index: 950;
+  background: rgba(4, 7, 13, 0.90);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
+  pointer-events: auto;
 }
 
 .fig-lb-card {
@@ -2503,8 +2690,10 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 24px;
   cursor: grab;
-  background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.04), transparent 70%);
+  touch-action: none;
+  background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.05), transparent 72%);
   position: relative;
 }
 
@@ -2513,7 +2702,11 @@ kbd {
 }
 
 .fig-lb-canvas {
-  width: min(86%, 820px);
+  width: min(94%, 980px);
+  padding: 20px 24px;
+  background: rgba(6, 10, 17, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 10px;
   transform-origin: center center;
   transition: transform 0.08s ease-out;
   user-select: none;
@@ -3026,19 +3219,59 @@ kbd {
   pointer-events: none;
 }
 
+@media (max-width: 1380px) {
+  #cockpit-panel {
+    gap: 7px;
+    padding: 8px 9px;
+    left: 10px;
+    right: 10px;
+  }
+  .mini-radar-box {
+    width: 116px;
+    height: 174px;
+  }
+  .pfd-shell, #pfd-canvas {
+    width: 344px;
+    height: 174px;
+  }
+  .eicas-shell, #eicas-canvas {
+    width: 174px;
+    height: 174px;
+  }
+  .cockpit-atc-deck {
+    width: 186px;
+    height: 174px;
+  }
+  .fcu-master-block {
+    width: 90px;
+    height: 174px;
+  }
+  .cts-n1 {
+    min-width: 135px;
+  }
+}
+
 @media (max-width: 1220px) {
   .mini-radar-box {
     display: none;
   }
+  .fcu-master-block {
+    display: none;
+  }
   .pfd-shell, #pfd-canvas {
-    width: 236px;
-    height: 140px;
+    width: 332px;
+    height: 168px;
+  }
+  .eicas-shell, #eicas-canvas {
+    width: 170px;
+    height: 168px;
   }
   .cts-n1 {
     min-width: 120px;
   }
   .cockpit-atc-deck {
-    width: 196px;
+    width: 182px;
+    height: 168px;
   }
 }
 
@@ -3060,21 +3293,92 @@ kbd {
     height: 1px;
   }
   #cockpit-panel {
-    flex-wrap: wrap;
-    gap: 8px;
-    left: 10px;
-    right: 10px;
+    flex-wrap: nowrap;
+    gap: 6px;
+    left: 8px;
+    right: 8px;
   }
   .pfd-shell, #pfd-canvas {
-    width: 220px;
-    height: 126px;
+    width: 292px;
+    height: 156px;
+  }
+  .eicas-shell, #eicas-canvas {
+    width: 154px;
+    height: 156px;
+  }
+  .cockpit-atc-deck {
+    display: none;
   }
   .fcu-master-block {
     display: none;
   }
-  .ed-nav,
-  .ed-top-divider {
+  .ed-topbar {
+    position: sticky;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: auto;
+    width: auto;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-top: none;
+  }
+  .ed-topbar-inner {
+    height: auto;
+    padding: 10px 16px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .ed-topbar-left {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    flex: 1 1 auto;
+  }
+  .ed-brand-sub,
+  .ed-top-divider,
+  .ed-scene-tag {
     display: none;
+  }
+  .ed-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 4px;
+    scrollbar-width: none;
+  }
+  .ed-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .ed-nav a {
+    padding: 6px 10px;
+    font-size: 0.76rem;
+    white-space: nowrap;
+  }
+  .ed-nav a::before,
+  .ed-nav-idx {
+    display: none;
+  }
+  .ed-topbar-actions {
+    flex-direction: row;
+    align-items: center;
+    border-top: none;
+    padding-top: 0;
+    gap: 8px;
+  }
+  .ed-social-row {
+    display: flex;
+    gap: 6px;
+  }
+  .ed-sim-btn {
+    width: auto;
+    padding: 7px 12px !important;
+  }
+  .ed-container {
+    margin: 0 auto;
+    padding: 0 20px 80px;
   }
   .ed-section {
     grid-template-columns: 1fr;

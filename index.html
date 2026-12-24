@@ -344,7 +344,7 @@
          EXECUTIVE SWISS-EDITORIAL STANDARD PORTFOLIO
          ===================================================== -->
     <div id="static-portfolio" class="hidden">
-      <!-- Cinematic Scroll-Crossfading Starship Aerospace Photography Backdrop -->
+      <!-- Ambient Aerospace Photography Stage (3 Spaceflight Scenes — Crossfades on Scroll or Click) -->
       <div class="ed-bg-stage" aria-hidden="true">
         <div class="ed-bg-slide ed-bg-1 active" data-slide="0"></div>
         <div class="ed-bg-slide ed-bg-2" data-slide="1"></div>
@@ -352,52 +352,75 @@
         <div class="ed-bg-scrim"></div>
       </div>
 
-      <!-- Subtle Interactive Backdrop Switcher (Auto-syncs with scroll!) -->
-      <div class="ed-bg-switcher" aria-label="Background photography scene">
-        <button class="ed-bg-dot active" data-bg-idx="0" title="Starship Mechazilla Catch · Sunset">01</button>
-        <button class="ed-bg-dot" data-bg-idx="1" title="Starship Full-Stack Liftoff">02</button>
-        <button class="ed-bg-dot" data-bg-idx="2" title="Raptor Mach-Diamond Catch">03</button>
-      </div>
-
-      <header class="ed-topbar">
+      <!-- Studio Left-Side Vertical Navigation Ribbon -->
+      <aside class="ed-topbar" aria-label="Portfolio navigation rail">
         <div class="ed-topbar-inner">
           <div class="ed-topbar-left">
             <a href="#ed-top" class="ed-brand">
               <span class="ed-monogram">SS</span>
-              <span class="ed-brand-name">Savit Sharma</span>
+              <span class="ed-brand-copy">
+                <span class="ed-brand-name">Savit Sharma</span>
+                <span class="ed-brand-sub"><span class="ed-rail-pulse"></span>AEROSPACE · MTL</span>
+              </span>
             </a>
+
             <span class="ed-top-divider" aria-hidden="true"></span>
+
             <nav class="ed-nav" aria-label="Resume sections">
-              <a href="#sec-about" class="active">Overview</a>
-              <a href="#sec-experience">Experience</a>
-              <a href="#sec-projects">Projects</a>
-              <a href="#sec-education">Education</a>
-              <a href="#sec-skills">Capabilities</a>
+              <a href="#sec-about" class="active"><span class="ed-nav-idx">01</span><span class="ed-nav-lbl">Overview</span></a>
+              <a href="#sec-experience"><span class="ed-nav-idx">02</span><span class="ed-nav-lbl">Experience</span></a>
+              <a href="#sec-projects"><span class="ed-nav-idx">03</span><span class="ed-nav-lbl">Projects</span></a>
+              <a href="#sec-education"><span class="ed-nav-idx">04</span><span class="ed-nav-lbl">Education</span></a>
+              <a href="#sec-skills"><span class="ed-nav-idx">05</span><span class="ed-nav-lbl">Skills</span></a>
             </nav>
           </div>
+
           <div class="ed-topbar-actions">
-            <a href="mailto:savitsharma19@gmail.com" class="ed-link-subtle">Contact</a>
-            <button id="btn-back-to-fly" class="btn-solid-light btn-sm">
+            <div class="ed-bg-switcher" aria-label="Background photography scene">
+              <span class="ed-scene-tag">SCENE</span>
+              <div class="ed-scene-dots">
+                <button class="ed-bg-dot active" data-bg-idx="0" title="Starship S39 · Orbital Earth Limb">01</button>
+                <button class="ed-bg-dot" data-bg-idx="1" title="Starship Full-Stack · Golden-Hour Liftoff">02</button>
+                <button class="ed-bg-dot" data-bg-idx="2" title="Super Heavy Catch · Raptor Mach Diamonds">03</button>
+              </div>
+            </div>
+
+            <div class="ed-social-row">
+              <a href="https://x.com/_sav_it_" target="_blank" rel="noopener noreferrer" class="ed-social-btn" title="X / @_sav_it_">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+                <span>@_sav_it_</span>
+              </a>
+              <a href="mailto:savitsharma19@gmail.com" class="ed-social-btn" title="Email Savit Sharma">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                <span>Email</span>
+              </a>
+            </div>
+
+            <button id="btn-back-to-fly" class="btn-solid-light btn-sm ed-sim-btn">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
               <span>3D Flight Sim</span>
             </button>
           </div>
         </div>
-      </header>
+      </aside>
 
       <main class="ed-container" id="ed-top">
         <header class="ed-hero">
           <div class="ed-hero-meta">
             <span class="ed-status-dot"></span>
-            <span>AEROSPACE ENGINEERING · MONTREAL, QC · BILINGUAL EN / FR · CGP ELIGIBLE</span>
+            <span>AEROSPACE ENGINEERING CO-OP (AERODYNAMICS &amp; PROPULSION, MAY 2027) · MONTREAL, QC</span>
           </div>
           <h1 class="ed-hero-title">Savit Sharma</h1>
           <p class="ed-hero-subtitle">
-            Gas Turbine Installation Aerodynamics, 3-D Computational Fluid Dynamics &amp; Autonomous Wildfire Detection UAS.
+            Specializing in propulsion, CFD, structural/modal FEA, flight performance, and continuing airworthiness across Airbus Canada, Space Concordia, and autonomous UAS design.
           </p>
           <div class="ed-hero-cta">
             <a href="mailto:savitsharma19@gmail.com" class="btn-solid-light">Get in Touch</a>
-            <a href="#sec-projects" class="btn-ghost-glass">Selected Work &amp; Benchmarks</a>
+            <a href="https://x.com/_sav_it_" target="_blank" rel="noopener noreferrer" class="btn-ghost-glass ed-hero-x-btn">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+              <span>@_sav_it_</span>
+            </a>
+            <a href="#sec-projects" class="btn-ghost-glass">Engineering Projects &amp; Benchmarks</a>
             <button id="btn-hero-fly" class="btn-ghost-glass">Launch Interactive 3D Simulator</button>
           </div>
 
@@ -411,12 +434,12 @@
               <span>HMU Data Dictionary · ATA 21 &amp; ATA 36</span>
             </div>
             <div class="ed-stat">
-              <strong>0.80 ms · 72.8%</strong>
-              <span>Edge-AI Wildfire UAS · TensorRT / mAP@50</span>
+              <strong>1.6M CFD &amp; FEA</strong>
+              <span>Ansys Fluent · MSC Nastran · &ge;5.3&times; SF</span>
             </div>
             <div class="ed-stat">
-              <strong>1-D &amp; 3-D CFD</strong>
-              <span>Ansys Fluent · OpenFOAM · DC<sub>60</sub> &amp; Operability</span>
+              <strong>75.0% · 16.8 ms</strong>
+              <span>FLIR LWIR + YOLO11n-seg Wildfire UAS</span>
             </div>
           </div>
         </header>
@@ -425,9 +448,11 @@
 
         <footer class="ed-footer">
           <div class="ed-footer-left">
-            <strong>Savit Sharma</strong> · BEng Aerospace Engineering, Concordia University
+            <strong>Savit Sharma</strong> · BEng Aerospace Engineering (May 2027), Concordia University
           </div>
           <div class="ed-footer-right">
+            <a href="https://x.com/_sav_it_" target="_blank" rel="noopener noreferrer">X @_sav_it_</a>
+            <span>·</span>
             <a href="mailto:savitsharma19@gmail.com">savitsharma19@gmail.com</a>
             <span>·</span>
             <span>+1 438-855-8644</span>
@@ -448,7 +473,7 @@
           </div>
           <div class="fig-lb-tools">
             <button id="fig-zoom-out" class="fig-tool-btn" title="Zoom Out (-)">&minus;</button>
-            <span id="fig-zoom-pct" class="fig-zoom-pct">135%</span>
+            <span id="fig-zoom-pct" class="fig-zoom-pct">100%</span>
             <button id="fig-zoom-in" class="fig-tool-btn" title="Zoom In (+)">+</button>
             <button id="fig-zoom-reset" class="fig-tool-btn" title="Reset Zoom">Reset</button>
             <button id="fig-lb-close" class="btn-ghost-sm">Close</button>
@@ -482,7 +507,7 @@
           <div class="intro-masthead">
             <div class="masthead-eyebrow">6-DOF AEROSPACE FLIGHT SIMULATOR</div>
             <h1>Savit Sharma</h1>
-            <p>Aerospace Engineering · Gas Turbine Aerodynamics, CFD &amp; Autonomous UAS</p>
+            <p>Aerospace Engineering · Propulsion, CFD, Structural/Modal FEA &amp; Autonomous UAS</p>
           </div>
 
           <div id="mobile-warning" class="mobile-banner hidden">
@@ -772,12 +797,17 @@
             <span class="bezel-tag">ND · MAP</span>
           </div>
 
-          <!-- 2. PRIMARY FLIGHT DISPLAY (PFD) -->
+          <!-- 2. PRIMARY FLIGHT DISPLAY (PFD — ENLARGED HIGH-LEGIBILITY SPEED, ATTITUDE & ALTITUDE) -->
           <div class="pfd-shell">
             <canvas id="pfd-canvas"></canvas>
           </div>
 
-          <!-- 3. CENTRAL AIRBUS FCU, TELEMETRY & FLIGHT SYSTEMS CONSOLE (#hud) -->
+          <!-- 3. EICAS ENGINE DIAL DISPLAY (TWIN N1% & EGT°C CIRCULAR ARC GAUGES) -->
+          <div class="eicas-shell">
+            <canvas id="eicas-canvas"></canvas>
+          </div>
+
+          <!-- 4. CENTRAL AIRBUS FCU, TELEMETRY & FLIGHT SYSTEMS CONSOLE (#hud) -->
           <div id="hud" class="cockpit-fcu-console">
             <div class="cockpit-tele-strip">
               <div class="cts-law">

@@ -166,8 +166,8 @@ export function createConformingWingControlSurface(
     return new THREE.Vector3(side * pt.x, pt.y + normalPad, pt.z);
   };
 
-  const pInHinge = toWorld(xIn, chordFracLE, hingeSurfaceSide, isSpoiler ? 0.008 : 0);
-  const pOutHinge = toWorld(xOut, chordFracLE, hingeSurfaceSide, isSpoiler ? 0.008 : 0);
+  const pInHinge = toWorld(xIn, chordFracLE, hingeSurfaceSide, isSpoiler ? 0.0025 : 0);
+  const pOutHinge = toWorld(xOut, chordFracLE, hingeSurfaceSide, isSpoiler ? 0.0025 : 0);
   const hingeMid = pInHinge.clone().add(pOutHinge).multiplyScalar(0.5);
 
   // Orthonormal hinge-aligned frame:
@@ -208,25 +208,26 @@ export function createConformingWingControlSurface(
     const cfMid = 0.5 * (chordFracLE + chordFracTE);
     let ringWorld;
     if (isSpoiler) {
-      // Sleek curved upper-wing spoiler panel hugging the exact upper airfoil contour (+0.006 m flush, 0.032 m thick)
-      const thick = 0.030;
-      const uTE = toWorld(xAbs, chordFracTE, 1, 0.008 + thick * 0.45);
-      const uMid = toWorld(xAbs, cfMid, 1, 0.008 + thick * 0.90);
-      const uLE = toWorld(xAbs, chordFracLE, 1, 0.008 + thick);
-      const lLE = toWorld(xAbs, chordFracLE, 1, 0.006);
-      const lMid = toWorld(xAbs, cfMid, 1, 0.006);
-      const lTE = toWorld(xAbs, chordFracTE, 1, 0.006);
+      // Seamless Airbus-grade flush upper-wing spoiler/speedbrake wedge:
+      // Upper face sits literally +2.5 mm flush with the continuous airfoil contour (ZERO raised slab!),
+      // while the 30 mm structural honeycomb thickness recesses DOWNWARD inside the wing box!
+      const uTE  = toWorld(xAbs, chordFracTE, 1,  0.0022);
+      const uMid = toWorld(xAbs, cfMid,       1,  0.0028);
+      const uLE  = toWorld(xAbs, chordFracLE, 1,  0.0025);
+      const lLE  = toWorld(xAbs, chordFracLE, 1, -0.028);
+      const lMid = toWorld(xAbs, cfMid,       1, -0.024);
+      const lTE  = toWorld(xAbs, chordFracTE, 1, -0.004);
       ringWorld = [uTE, uMid, uLE, lLE, lMid, lTE, uTE];
     } else {
-      // Exact tapered airfoil trailing-edge section (flaps, ailerons, elevators) matching wing skin seamlessly!
-      const pad = 0.006;
-      const uTE = toWorld(xAbs, chordFracTE, 1, pad * 0.6);
-      const uMid = toWorld(xAbs, cfMid, 1, pad);
-      const uLE = toWorld(xAbs, chordFracLE, 1, pad);
-      const nose = toWorld(xAbs, Math.max(0.05, chordFracLE - 0.014), 0, 0);
-      const lLE = toWorld(xAbs, chordFracLE, -1, -pad);
-      const lMid = toWorld(xAbs, cfMid, -1, -pad);
-      const lTE = toWorld(xAbs, chordFracTE, -1, -pad * 0.6);
+      // Seamless tapered airfoil trailing-edge section (flaps, ailerons, elevators) matching wing skin to 2.5 mm!
+      const pad = 0.0025;
+      const uTE  = toWorld(xAbs, chordFracTE, 1,  pad * 0.6);
+      const uMid = toWorld(xAbs, cfMid,       1,  pad);
+      const uLE  = toWorld(xAbs, chordFracLE, 1,  pad);
+      const nose = toWorld(xAbs, Math.max(0.05, chordFracLE - 0.012), 0, 0);
+      const lLE  = toWorld(xAbs, chordFracLE, -1, -pad);
+      const lMid = toWorld(xAbs, cfMid,       -1, -pad);
+      const lTE  = toWorld(xAbs, chordFracTE, -1, -pad * 0.6);
       ringWorld = [uTE, uMid, uLE, nose, lLE, lMid, lTE, uTE];
     }
     rings.push(ringWorld.map(toLocal));
