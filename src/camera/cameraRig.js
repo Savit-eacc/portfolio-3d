@@ -222,9 +222,9 @@ export class CameraRig {
       clampAboveGround(this.camera.position, floatingOrigin, 2.2);
       this.camera.up.set(0, 1, 0);
       this.camera.lookAt(acPos.x, acPos.y + 1.3, acPos.z - 2.5);
-      if (Math.abs(this.camera.fov - 44) > 0.01 || Math.abs(this.camera.near - 0.5) > 0.01) {
+      if (Math.abs(this.camera.fov - 44) > 0.01 || Math.abs(this.camera.near - 1.5) > 0.01) {
         this.camera.fov = 44;
-        this.camera.near = 0.5;
+        this.camera.near = 1.5;
         this.camera.updateProjectionMatrix();
       }
       return;
@@ -267,9 +267,9 @@ export class CameraRig {
         new THREE.Euler(this._smoothCockpitPitch, this._smoothCockpitYaw, 0, 'YXZ')
       );
       this.camera.quaternion.copy(acQuat).multiply(lookQuat);
-      if (Math.abs(this.camera.fov - this._smoothCockpitFov) > 0.02 || Math.abs(this.camera.near - 0.05) > 0.005) {
+      if (Math.abs(this.camera.fov - this._smoothCockpitFov) > 0.02 || Math.abs(this.camera.near - 0.14) > 0.005) {
         this.camera.fov = this._smoothCockpitFov;
-        this.camera.near = 0.05;
+        this.camera.near = 0.14;
         this.camera.updateProjectionMatrix();
       }
       return;
@@ -324,9 +324,9 @@ export class CameraRig {
       // Dynamic telephoto zoom as aircraft flies further from tower!
       const dCam = this.camera.position.distanceTo(acPos);
       const targetFov = THREE.MathUtils.clamp(50 - (dCam / 1500) * 26, 20, 50);
-      if (Math.abs(this.camera.fov - targetFov) > 0.05 || Math.abs(this.camera.near - 0.8) > 0.01) {
+      if (Math.abs(this.camera.fov - targetFov) > 0.05 || Math.abs(this.camera.near - 1.5) > 0.01) {
         this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-6.0 * dt));
-        this.camera.near = 0.8;
+        this.camera.near = 1.5;
         this.camera.updateProjectionMatrix();
       }
       return;
@@ -402,9 +402,9 @@ export class CameraRig {
     this.camera.position.copy(this._smoothPos);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this._smoothLook.x, this._smoothLook.y + 1.5, this._smoothLook.z);
-    if (Math.abs(this.camera.fov - 52) > 0.01 || Math.abs(this.camera.near - 0.5) > 0.01) {
+    if (Math.abs(this.camera.fov - 52) > 0.01 || Math.abs(this.camera.near - 1.5) > 0.01) {
       this.camera.fov = 52;
-      this.camera.near = 0.5;
+      this.camera.near = 1.5;
       this.camera.updateProjectionMatrix();
     }
   }

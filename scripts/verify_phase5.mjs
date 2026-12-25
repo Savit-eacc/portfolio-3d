@@ -5,7 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import * as THREE from 'three';
-import { AIRPORTS_DATA, RUNWAY_HALF_LEN } from '../src/core/config.js';
+import { AIRPORTS_DATA, RUNWAY_HALF_LEN, RUNWAY_SPAWN_OFFSET } from '../src/core/config.js';
 import { getTerrainHeight } from '../src/world/terrain.js';
 import { FlightDynamicsModel } from '../src/physics/fdm.js';
 import { AutopilotSystem } from '../src/physics/autopilot.js';
@@ -31,6 +31,8 @@ function runEndToEndHop(fdm, ap, destAirport, maxSimSeconds = 360) {
   let crashReason = '';
   let maxAltM = 0;
   let tdSinkMps = 0;
+  let tdPos = null;
+  let tdIasKts = 0;
   let phasesSeen = new Set();
 
   ap.setDestination(destAirport, fdm);
@@ -44,7 +46,11 @@ function runEndToEndHop(fdm, ap, destAirport, maxSimSeconds = 360) {
     phasesSeen.add(ap.phase);
     const res = fdm.stepFixed(DT, cmd || { throttle: 0, pitch: 0, roll: 0, yaw: 0, brake: 1 });
     maxAltM = Math.max(maxAltM, fdm.altM);
-    if (fdm.justTouchedDown) tdSinkMps = fdm.touchdownSinkMps;
+    if (fdm.justTouchedDown) {
+      tdSinkMps = fdm.touchdownSinkMps;
+      tdPos = { x: fdm.position.x, z: fdm.position.z };
+      tdIasKts = fdm.iasKts;
+    }
     if (res.crashed) {
       crashed = true;
       crashReason = res.reason;
@@ -52,6 +58,8 @@ function runEndToEndHop(fdm, ap, destAirport, maxSimSeconds = 360) {
     }
     if (arrived) break;
   }
+
+  const rolloutDistM = tdPos ? Math.hypot(fdm.position.x - tdPos.x, fdm.position.z - tdPos.z) : 0;
 
   return {
     arrived,
@@ -61,6 +69,8 @@ function runEndToEndHop(fdm, ap, destAirport, maxSimSeconds = 360) {
     simTime,
     maxAltM,
     tdSinkMps,
+    tdIasKts,
+    rolloutDistM,
     finalPhase: ap.phase,
     phases: Array.from(phasesSeen).join('->'),
     distToCenter: Math.hypot(fdm.position.x - destAirport.x, fdm.position.z - destAirport.z)
@@ -73,12 +83,12 @@ for (const destId of ['about', 'education', 'experience', 'projects', 'skills'])
   const fdm = new FlightDynamicsModel('a220', getTerrainHeight);
   fdm.atmosphere.surfaceWindSpeedKts = 8;
   fdm.atmosphere.turbulenceIntensity = 0.08;
-  fdm.resetToAirport(AIRPORTS_DATA[0], 680);
+  fdm.resetToAirport(AIRPORTS_DATA[0], RUNWAY_SPAWN_OFFSET);
   const ap = new AutopilotSystem();
   const r = runEndToEndHop(fdm, ap, dest, 460);
   assert(
-    r.arrived && !r.crashed && r.onRunway,
-    `A220 CYMX -> ${dest.icao} (${dest.shortLabel}): arrived=${r.arrived}, onRwy=${r.onRunway}, t=${r.simTime.toFixed(0)}s, tdSink=${r.tdSinkMps.toFixed(2)} m/s, phases=[${r.phases}]${r.crashed ? ` CRASH:${r.crashReason}` : ''}`
+    r.arrived && !r.crashed && r.onRunway && r.rolloutDistM >= 650 && r.rolloutDistM <= 1700,
+    `A220 CYMX -> ${dest.icao} (${dest.shortLabel}): arrived=${r.arrived}, onRwy=${r.onRunway}, rollout=${r.rolloutDistM.toFixed(0)} m (@${r.tdIasKts.toFixed(0)} kt), t=${r.simTime.toFixed(0)}s, tdSink=${r.tdSinkMps.toFixed(2)} m/s, phases=[${r.phases}]${r.crashed ? ` CRASH:${r.crashReason}` : ''}`
   );
 }
 
@@ -87,20 +97,20 @@ console.log('\n[TEST 2] Chained Multi-Hop Flight (CYMX -> CYPR Projects -> CYED 
   const fdm = new FlightDynamicsModel('a220', getTerrainHeight);
   fdm.atmosphere.surfaceWindSpeedKts = 6;
   fdm.atmosphere.turbulenceIntensity = 0.06;
-  fdm.resetToAirport(AIRPORTS_DATA[0], 680);
+  fdm.resetToAirport(AIRPORTS_DATA[0], RUNWAY_SPAWN_OFFSET);
   const ap = new AutopilotSystem();
 
   const hop1 = runEndToEndHop(fdm, ap, AIRPORTS_DATA.find((a) => a.id === 'projects'), 460);
   assert(
-    hop1.arrived && !hop1.crashed && hop1.onRunway,
-    `Haryana Airways A220 Hop 1 (CYMX -> CYPR): arrived=${hop1.arrived}, onRwy=${hop1.onRunway}, t=${hop1.simTime.toFixed(0)}s, tdSink=${hop1.tdSinkMps.toFixed(2)} m/s${hop1.crashed ? ` CRASH:${hop1.crashReason}` : ''}`
+    hop1.arrived && !hop1.crashed && hop1.onRunway && hop1.rolloutDistM >= 650 && hop1.rolloutDistM <= 1700,
+    `Haryana Airways A220 Hop 1 (CYMX -> CYPR): arrived=${hop1.arrived}, onRwy=${hop1.onRunway}, rollout=${hop1.rolloutDistM.toFixed(0)} m, t=${hop1.simTime.toFixed(0)}s, tdSink=${hop1.tdSinkMps.toFixed(2)} m/s${hop1.crashed ? ` CRASH:${hop1.crashReason}` : ''}`
   );
 
   // Immediately depart from parked state at CYPR -> fly to alpine ridge CYED!
   const hop2 = runEndToEndHop(fdm, ap, AIRPORTS_DATA.find((a) => a.id === 'education'), 520);
   assert(
-    hop2.arrived && !hop2.crashed && hop2.onRunway,
-    `Haryana Airways A220 Hop 2 Chained (CYPR -> CYED Alpine): arrived=${hop2.arrived}, onRwy=${hop2.onRunway}, t=${hop2.simTime.toFixed(0)}s, tdSink=${hop2.tdSinkMps.toFixed(2)} m/s${hop2.crashed ? ` CRASH:${hop2.crashReason}` : ''}`
+    hop2.arrived && !hop2.crashed && hop2.onRunway && hop2.rolloutDistM >= 650 && hop2.rolloutDistM <= 1700,
+    `Haryana Airways A220 Hop 2 Chained (CYPR -> CYED Alpine): arrived=${hop2.arrived}, onRwy=${hop2.onRunway}, rollout=${hop2.rolloutDistM.toFixed(0)} m, t=${hop2.simTime.toFixed(0)}s, tdSink=${hop2.tdSinkMps.toFixed(2)} m/s${hop2.crashed ? ` CRASH:${hop2.crashReason}` : ''}`
   );
 }
 

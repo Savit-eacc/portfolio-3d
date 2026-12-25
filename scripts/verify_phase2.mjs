@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { AIRCRAFT_SPECS } from '../src/aircraft/specs.js';
-import { AIRPORTS_DATA } from '../src/core/config.js';
+import { AIRPORTS_DATA, RUNWAY_SPAWN_OFFSET } from '../src/core/config.js';
 import { AtmosphereModel } from '../src/physics/atmosphere.js';
 import { computeAerodynamicForcesAndMoments } from '../src/physics/aero.js';
 import { FlightDynamicsModel } from '../src/physics/fdm.js';
@@ -103,7 +103,7 @@ for (const id of ['a220']) {
     const fdm = new FlightDynamicsModel(id, flatGround);
     fdm.atmosphere.surfaceWindSpeedKts = 0;
     fdm.atmosphere.turbulenceIntensity = 0;
-    fdm.resetToAirport(AIRPORTS_DATA[0], 680);
+    fdm.resetToAirport(AIRPORTS_DATA[0], RUNWAY_SPAWN_OFFSET);
 
     for (let i = 0; i < 360; i++) { // 3.0 s settle at 120 Hz
       fdm.stepFixed(DT, { throttle: 0, brake: 1, pitch: 0, roll: 0, yaw: 0 });
@@ -121,7 +121,7 @@ for (const id of ['a220']) {
     assert(fdm.onRunway === true, `Dual-runway CYMX parallel RWY 36L (-190m) recognized as ON-RUNWAY`);
 
     // Calm Straight-Line Ground Roll Stability + 10 kt Crosswind Centerline Tracking
-    fdm.resetToAirport(AIRPORTS_DATA[0], 780);
+    fdm.resetToAirport(AIRPORTS_DATA[0], RUNWAY_SPAWN_OFFSET);
     fdm.atmosphere.surfaceWindSpeedKts = 0;
     fdm.atmosphere.turbulenceIntensity = 0;
     for (let i = 0; i < 120 * 22; i++) {
@@ -133,7 +133,7 @@ for (const id of ['a220']) {
       `Calm Straight-Line Ground Roll (-> ${fdm.iasKts.toFixed(0)} KIAS hands-off): latDrift=${calmDrift.toFixed(3)} m`);
 
     // 10 kt Crosswind Ground Roll with Pilot Rudder Centerline Correction
-    fdm.resetToAirport(AIRPORTS_DATA[0], 780);
+    fdm.resetToAirport(AIRPORTS_DATA[0], RUNWAY_SPAWN_OFFSET);
     fdm.atmosphere.surfaceWindSpeedKts = 10;
     fdm.atmosphere.surfaceWindDirDeg = 270;
     fdm.atmosphere.turbulenceIntensity = 0.05;
@@ -151,26 +151,26 @@ for (const id of ['a220']) {
     assert(fdm.onGround && fdm.iasKts > 95 && latDrift < 4.5 && maxRollGround < 2.5,
       `Crosswind Ground Roll (10 kt xwind -> ${fdm.iasKts.toFixed(0)} KIAS): latDrift=${latDrift.toFixed(2)} m, maxRoll=${maxRollGround.toFixed(2)}°`);
 
-    // Wet vs Dry vs Icy Braking Distance Verification
+    // Wet vs Dry vs Icy Realistic Airliner Braking Distance Verification (87.5 kt -> 10 kt)
     const brakeDist = {};
     for (const cond of ['dry', 'wet', 'icy']) {
-      fdm.resetToAirport(AIRPORTS_DATA[0], 780);
+      fdm.resetToAirport(AIRPORTS_DATA[0], RUNWAY_SPAWN_OFFSET);
       fdm.atmosphere.surfaceWindSpeedKts = 0;
       fdm.atmosphere.turbulenceIntensity = 0;
       fdm.atmosphere.runwayCondition = cond;
       fdm.velocity.set(0, 0, -45); // 87.5 kt
       const startZ = fdm.position.z;
-      for (let i = 0; i < 120 * 35; i++) {
+      for (let i = 0; i < 120 * 65; i++) {
         fdm.stepFixed(DT, { throttle: 0, brake: 1, pitch: 0, roll: 0, yaw: 0 });
         if (fdm.speedMps < 5) break;
       }
       brakeDist[cond] = Math.abs(fdm.position.z - startZ);
     }
-    assert(brakeDist.icy > brakeDist.wet * 1.3 && brakeDist.wet > brakeDist.dry * 1.12,
-      `Runway Braking Friction: DRY=${brakeDist.dry.toFixed(0)} m < WET=${brakeDist.wet.toFixed(0)} m < ICY=${brakeDist.icy.toFixed(0)} m`);
+    assert(brakeDist.dry >= 220 && brakeDist.icy > brakeDist.wet * 1.3 && brakeDist.wet > brakeDist.dry * 1.12,
+      `Runway Braking Friction (87.5->10 kt): DRY=${brakeDist.dry.toFixed(0)} m < WET=${brakeDist.wet.toFixed(0)} m < ICY=${brakeDist.icy.toFixed(0)} m`);
 
     // Engine Shutdown & Restart Spool Verification
-    fdm.resetToAirport(AIRPORTS_DATA[0], 680);
+    fdm.resetToAirport(AIRPORTS_DATA[0], RUNWAY_SPAWN_OFFSET);
     fdm.toggleEngines(); // Shutdown
     for (let i = 0; i < 120 * 6; i++) fdm.stepFixed(DT, { throttle: 0, brake: 1, pitch: 0, roll: 0, yaw: 0 });
     const n1Off = fdm.n1Pct;
@@ -284,7 +284,7 @@ for (const id of ['a220']) {
     const fdmG = new FlightDynamicsModel(id, flatGround);
     fdmG.atmosphere.surfaceWindSpeedKts = 0;
     fdmG.atmosphere.turbulenceIntensity = 0;
-    fdmG.resetToAirport(AIRPORTS_DATA[0], 780);
+    fdmG.resetToAirport(AIRPORTS_DATA[0], RUNWAY_SPAWN_OFFSET);
     fdmG.velocity.set(0, 0, -32); // 62 KIAS (< 78% Vr)
     let maxPreVrPitch = -99;
     for (let i = 0; i < 120 * 2; i++) {
@@ -295,7 +295,7 @@ for (const id of ['a220']) {
       `Pre-Vr Ground Rotation Block (62 KIAS full back-stick): maxPitch=${maxPreVrPitch.toFixed(2)}° (< 1.5°)`);
 
     // 7b. Tailstrike physical stop during rotation (Vr + 8 KIAS, full back stick!)
-    fdmG.resetToAirport(AIRPORTS_DATA[0], 780);
+    fdmG.resetToAirport(AIRPORTS_DATA[0], RUNWAY_SPAWN_OFFSET);
     fdmG.velocity.set(0, 0, -(spec.vSpeeds.vr + 5) / MPS_TO_KTS);
     let maxGroundPitch = -99;
     for (let i = 0; i < 120 * 2.5; i++) {

@@ -6,6 +6,10 @@ import {
   WATER_LEVEL,
   WORLD_HALF_SIZE
 } from '../core/config.js';
+import {
+  buildMontrealSkylineAndInfra,
+  createMontrealFacadeAtlas
+} from './montrealSkyline.js';
 
 function smoothstep(edge0, edge1, x) {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -106,12 +110,14 @@ export function getTerrainHeight(x, z) {
     h = h * (1 - seaBlend) + (-18) * seaBlend;
   }
 
-  // Smooth exact plateau flattening around all 6 airports (expanded west pad for CYMX dual parallel runway!)
+  // Smooth exact plateau flattening around all 6 airports (tracks RUNWAY_HALF_LEN dynamically + expanded west pad for CYMX dual runway!)
+  const padBound = RUNWAY_HALF_LEN + 1050;
+  const padHalfZ = RUNWAY_HALF_LEN + 180;
   for (let i = 0; i < AIRPORTS_DATA.length; i++) {
     const ap = AIRPORTS_DATA[i];
     const dx = x - ap.x;
     const dz = z - ap.z;
-    if (Math.abs(dx) > 1950 || Math.abs(dz) > 1950) continue;
+    if (Math.abs(dx) > padBound || Math.abs(dz) > padBound) continue;
 
     const cos = Math.cos(ap.angle);
     const sin = Math.sin(ap.angle);
@@ -121,7 +127,7 @@ export function getTerrainHeight(x, z) {
     const minX = ap.hasDualRunway ? -440 : -310;
     const maxX = 330;
     const ex = lx < minX ? minX - lx : lx > maxX ? lx - maxX : 0;
-    const ez = Math.max(0, Math.abs(lz) - 1080);
+    const ez = Math.max(0, Math.abs(lz) - padHalfZ);
     const padDist = Math.hypot(ex, ez);
 
     if (padDist < 540) {
@@ -212,86 +218,9 @@ function createTerrainDetailTextures() {
   return { map, bumpMap };
 }
 
-function createSkyscraperTextures() {
-  if (typeof document === 'undefined') return { map: null, emissiveMap: null };
-  const w = 512, h = 1024;
-  const cCol = document.createElement('canvas'); cCol.width = w; cCol.height = h;
-  const ctx = cCol.getContext('2d');
-  const cEm = document.createElement('canvas'); cEm.width = w; cEm.height = h;
-  const eCtx = cEm.getContext('2d');
-
-  ctx.fillStyle = '#334155'; ctx.fillRect(0, 0, w, h);
-  eCtx.fillStyle = '#000000'; eCtx.fillRect(0, 0, w, h);
-
-  const floors = 32, cols = 12, floorH = h / floors, colW = w / cols;
-  for (let f = 0; f < floors; f++) {
-    const y = f * floorH;
-    ctx.fillStyle = f % 8 === 0 ? '#475569' : '#1e293b';
-    ctx.fillRect(0, y, w, 7);
-    const floorLitBias = hash2(f * 3.7, 9.1);
-    for (let c = 0; c < cols; c++) {
-      const x = c * colW;
-      const paneRnd = hash2(c * 7.3 + 2.1, f * 13.7 + 4.3);
-      const isLit = paneRnd > 0.54 && floorLitBias > 0.28 && f % 8 !== 0;
-      const gGrad = ctx.createLinearGradient(x, y + 7, x, y + floorH - 2);
-      gGrad.addColorStop(0, isLit ? '#6b8cad' : '#273a52');
-      gGrad.addColorStop(1, isLit ? '#415d7c' : '#152233');
-      ctx.fillStyle = gGrad;
-      ctx.fillRect(x + 3, y + 7, colW - 6, floorH - 9);
-      if (isLit) {
-        eCtx.fillStyle = hash2(c * 4.1, f * 6.7) > 0.3 ? '#ffd494' : '#c8e7ff';
-        eCtx.fillRect(x + 5, y + 9, colW - 10, floorH - 13);
-        if (hash2(c, f) > 0.5) {
-          eCtx.fillStyle = 'rgba(0,0,0,0.42)';
-          eCtx.fillRect(x + 5, y + 9, colW - 10, (floorH - 13) * 0.4);
-        }
-      }
-    }
-  }
-  const map = new THREE.CanvasTexture(cCol);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.anisotropy = 16;
-  const emissiveMap = new THREE.CanvasTexture(cEm);
-  emissiveMap.colorSpace = THREE.SRGBColorSpace;
-  emissiveMap.wrapS = emissiveMap.wrapT = THREE.RepeatWrapping;
-  return { map, emissiveMap };
-}
-
-function createMasonryTextures() {
-  if (typeof document === 'undefined') return { map: null, emissiveMap: null };
-  const w = 256, h = 512;
-  const cCol = document.createElement('canvas'); cCol.width = w; cCol.height = h;
-  const ctx = cCol.getContext('2d');
-  const cEm = document.createElement('canvas'); cEm.width = w; cEm.height = h;
-  const eCtx = cEm.getContext('2d');
-  ctx.fillStyle = '#c8c2b8'; ctx.fillRect(0, 0, w, h);
-  eCtx.fillStyle = '#000000'; eCtx.fillRect(0, 0, w, h);
-
-  for (let row = 0; row < 14; row++) {
-    const y = 12 + row * 35;
-    ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(0, y - 4, w, 3);
-    for (let col = 0; col < 6; col++) {
-      const x = 10 + col * 41;
-      ctx.fillStyle = '#1e293b'; ctx.fillRect(x, y, 22, 22);
-      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(x - 2, y + 22, 26, 3);
-      if (hash2(col * 5.9, row * 11.3) > 0.62) {
-        eCtx.fillStyle = '#ffcf86'; eCtx.fillRect(x + 2, y + 2, 18, 18);
-      }
-    }
-  }
-  const map = new THREE.CanvasTexture(cCol);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  const emissiveMap = new THREE.CanvasTexture(cEm);
-  emissiveMap.colorSpace = THREE.SRGBColorSpace;
-  emissiveMap.wrapS = emissiveMap.wrapT = THREE.RepeatWrapping;
-  return { map, emissiveMap };
-}
-
 /**
- * Procedural 256x128 Low-Rise Residential / Suburban Commercial Building Facade Texture (Albedo + Warm Window Emissive)
- * Keeps every street-block infill house, townhouse, and rural building detailed from both 150 ft & 4,000 ft!
+ * Procedural 256x128 Quebec Low-Rise Residential / Light-Commercial Facade Texture
+ * Muted architectural brick/stucco + dark recessed windows + sparse (~18%) warm interior lights (ZERO glowing yellow boxes!)
  */
 function createLowRiseTextures() {
   if (typeof document === 'undefined') return { map: null, emissiveMap: null };
@@ -301,37 +230,42 @@ function createLowRiseTextures() {
   const cEm = document.createElement('canvas'); cEm.width = w; cEm.height = h;
   const eCtx = cEm.getContext('2d');
 
-  // Subtle horizontal clapboard / stucco siding base + darker concrete foundation plinth
-  ctx.fillStyle = '#ddd6cc';
+  // Weathered muted Quebec stucco/brick base + dark concrete foundation plinth
+  ctx.fillStyle = '#b9b2a8';
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#9aa3ad';
+  ctx.fillStyle = '#737982';
   ctx.fillRect(0, h - 18, w, 18);
-  ctx.fillStyle = 'rgba(0,0,0,0.06)';
+  ctx.fillStyle = 'rgba(0,0,0,0.08)';
   for (let y = 8; y < h - 18; y += 8) ctx.fillRect(0, y, w, 1);
 
   eCtx.fillStyle = '#000000';
   eCtx.fillRect(0, 0, w, h);
 
-  // Two tidy residential/commercial window bands + ground-floor doorways
+  // Two tidy residential/commercial window bands + ground-floor doorways (sparse muted dusk lighting!)
   for (let row = 0; row < 2; row++) {
     const wy = row === 0 ? 18 : 66;
-    const wh = row === 0 ? 30 : 32;
+    const wh = row === 0 ? 28 : 30;
     for (let col = 0; col < 6; col++) {
-      const wx = 12 + col * 41;
+      const wx = 13 + col * 41;
       const isDoor = row === 1 && col === 2;
       if (isDoor) {
-        ctx.fillStyle = '#334155';
-        ctx.fillRect(wx + 2, wy + 2, 20, h - wy - 18);
+        ctx.fillStyle = '#2b3440';
+        ctx.fillRect(wx + 2, wy + 2, 18, h - wy - 18);
         continue;
       }
-      ctx.fillStyle = '#1e2b3c';
-      ctx.fillRect(wx, wy, 24, wh);
-      ctx.fillStyle = '#f1f5f9';
-      ctx.fillRect(wx - 2, wy + wh, 28, 3);
-      ctx.fillRect(wx + 11, wy, 2, wh);
-      if (hash2(col * 7.1 + row * 3.3, row * 9.7 + 1.4) > 0.45) {
-        eCtx.fillStyle = hash2(col * 2.3, row * 5.1) > 0.35 ? '#ffd694' : '#ffe8bc';
-        eCtx.fillRect(wx + 2, wy + 2, 20, wh - 4);
+      ctx.fillStyle = '#151e28';
+      ctx.fillRect(wx, wy, 22, wh);
+      ctx.fillStyle = '#8b9096';
+      ctx.fillRect(wx - 2, wy + wh, 26, 3);
+      ctx.fillRect(wx + 10, wy, 2, wh);
+      // Sparse realistic ~18-22% muted warm interior windows (never bright yellow!)
+      const rnd = hash2(col * 7.1 + row * 3.3, row * 9.7 + 1.4);
+      if (rnd > 0.78) {
+        eCtx.save();
+        eCtx.globalAlpha = 0.52 + (rnd - 0.78) * 1.4;
+        eCtx.fillStyle = rnd > 0.88 ? '#ebd09e' : '#dfb97e';
+        eCtx.fillRect(wx + 2, wy + 2, 18, wh - 4);
+        eCtx.restore();
       }
     }
   }
@@ -547,62 +481,117 @@ function createTerrainNoiseDataTexture(size = 256) {
   return tex;
 }
 
-function createRoadNetworkTexture() {
-  if (typeof document === 'undefined') return null;
-  const w = 256, h = 256;
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  const ctx = c.getContext('2d');
+/**
+ * Photorealistic 512x512 Weathered Quebec Autoroute Asphalt PBR Textures (Albedo + Bump + Roughness, generated ONCE!)
+ * - Fine asphalt mineral aggregate grain + subtle tar-sealed cracks
+ * - Darker rubberized tire-wear wheel ruts down the center of each travel lane
+ * - Weathered white dashed lane dividers & solid yellow median lines
+ * - Gravel/concrete paved shoulders tapering into feathered earth/grass verges along the embankment skirts!
+ */
+function createRoadNetworkTextures() {
+  if (typeof document === 'undefined') return { map: null, bumpMap: null, roughnessMap: null };
+  const S = 512;
+  const mk = () => { const c = document.createElement('canvas'); c.width = S; c.height = S; return c; };
+  const cCol = mk(), ctx = cCol.getContext('2d');
+  const cBmp = mk(), bCtx = cBmp.getContext('2d');
+  const cRgh = mk(), rCtx = cRgh.getContext('2d');
 
-  // High-legibility weathered urban asphalt-concrete roadbed (reads clearly from both 30 ft & 6,000 ft!)
-  ctx.fillStyle = '#3a4350';
-  ctx.fillRect(0, 0, w, h);
+  // Weathered mid-dark Quebec autoroute asphalt base (never flat black tape!)
+  ctx.fillStyle = '#363b42';
+  ctx.fillRect(0, 0, S, S);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, S, S);
+  rCtx.fillStyle = '#dadada';
+  rCtx.fillRect(0, 0, S, S);
 
-  // Realistic darker rubberized wheel tracks in each travel lane
-  ctx.fillStyle = 'rgba(15, 20, 28, 0.22)';
-  ctx.fillRect(w * 0.17, 0, w * 0.24, h);
-  ctx.fillRect(w * 0.59, 0, w * 0.24, h);
-  for (let i = 0; i < 650; i++) {
-    const rx = hash2(i * 1.7, 3.1) * w;
-    const ry = hash2(i * 4.3, 7.9) * h;
-    const sh = 48 + (i % 24);
-    ctx.fillStyle = `rgb(${sh}, ${sh + 5}, ${sh + 11})`;
+  // Feathered earth/grass embankment verge along outer skirt edges (U = 0..0.06 and 0.94..1.0)
+  // Blends road embankments seamlessly into the existing Laurentian landscape!
+  const leftVerge = ctx.createLinearGradient(0, 0, 56, 0);
+  leftVerge.addColorStop(0.00, '#4f553f');
+  leftVerge.addColorStop(0.38, '#5f5b4a');
+  leftVerge.addColorStop(0.72, '#5c5d58');
+  leftVerge.addColorStop(1.00, '#363b42');
+  ctx.fillStyle = leftVerge;
+  ctx.fillRect(0, 0, 56, S);
+
+  const rightVerge = ctx.createLinearGradient(S - 56, 0, S, 0);
+  rightVerge.addColorStop(0.00, '#363b42');
+  rightVerge.addColorStop(0.28, '#5c5d58');
+  rightVerge.addColorStop(0.62, '#5f5b4a');
+  rightVerge.addColorStop(1.00, '#4f553f');
+  ctx.fillStyle = rightVerge;
+  ctx.fillRect(S - 56, 0, 56, S);
+
+  // Subtle darker rubberized tire-wear wheel ruts down each of the 4 travel lanes
+  const wheelRuts = [0.19, 0.27, 0.34, 0.42, 0.58, 0.66, 0.73, 0.81];
+  wheelRuts.forEach((u) => {
+    const cx = u * S;
+    const rg = ctx.createLinearGradient(cx - 14, 0, cx + 14, 0);
+    rg.addColorStop(0.0, 'rgba(18, 21, 25, 0.0)');
+    rg.addColorStop(0.5, 'rgba(18, 21, 25, 0.34)');
+    rg.addColorStop(1.0, 'rgba(18, 21, 25, 0.0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(cx - 14, 0, 28, S);
+    // Slightly smoother rubber-polished roughness inside wheel tracks
+    rCtx.fillStyle = 'rgba(175, 175, 175, 0.55)';
+    rCtx.fillRect(cx - 8, 0, 16, S);
+  });
+
+  // High-frequency weathered asphalt aggregate mineral speckle + bump grain
+  for (let i = 0; i < 4200; i++) {
+    const rx = hash2(i * 1.73, 3.17) * S;
+    const ry = hash2(4.31, i * 7.91) * S;
+    const delta = ((i % 7) - 3) * 5;
+    const isVerge = rx < 36 || rx > S - 36;
+    if (isVerge) {
+      const vg = 72 + (i % 24);
+      ctx.fillStyle = `rgb(${vg + 4},${vg + 6},${vg - 8})`;
+    } else {
+      const sh = 50 + delta;
+      ctx.fillStyle = `rgb(${sh},${sh + 3},${sh + 7})`;
+    }
     ctx.fillRect(rx, ry, 2, 3);
+    const bv = Math.max(90, Math.min(168, 128 + delta * 3));
+    bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bCtx.fillRect(rx, ry, 2, 3);
   }
 
-  // Bright paved concrete sidewalks & raised curbs along both edges (also wraps cleanly onto 3D embankments!)
-  ctx.fillStyle = '#8b97a8';
-  ctx.fillRect(0, 0, 22, h);
-  ctx.fillRect(w - 22, 0, 22, h);
-  ctx.fillStyle = '#5e6b7c';
-  ctx.fillRect(20, 0, 3, h);
-  ctx.fillRect(w - 23, 0, 3, h);
+  // Subtle weathered bitumen tar-sealed repair cracks
+  ctx.strokeStyle = 'rgba(16, 19, 24, 0.42)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(132, 0); ctx.lineTo(146, 170); ctx.lineTo(128, 340); ctx.lineTo(140, S);
+  ctx.moveTo(368, 0); ctx.lineTo(354, 210); ctx.lineTo(372, 380); ctx.lineTo(360, S);
+  ctx.stroke();
 
-  // Crisp solid white outer shoulder markings
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(28, 0, 6, h);
-  ctx.fillRect(w - 34, 0, 6, h);
+  // Weathered solid outer white shoulder fog lines
+  ctx.fillStyle = 'rgba(218, 222, 226, 0.82)';
+  ctx.fillRect(62, 0, 6, S);
+  ctx.fillRect(S - 68, 0, 6, S);
 
-  // High-visibility double-yellow center median lines
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(w * 0.5 - 8, 0, 5, h);
-  ctx.fillRect(w * 0.5 + 3, 0, 5, h);
+  // Authentic Quebec solid double-yellow median lines (slightly weathered aviation/highway ochre)
+  ctx.fillStyle = 'rgba(216, 172, 48, 0.90)';
+  ctx.fillRect(S * 0.5 - 10, 0, 6, S);
+  ctx.fillRect(S * 0.5 + 4, 0, 6, S);
 
-  // Crisp dashed white multi-lane dividers
-  ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
-  for (let y = 12; y < h; y += 64) {
-    ctx.fillRect(w * 0.30, y, 4.5, 32);
-    ctx.fillRect(w * 0.70 - 4.5, y, 4.5, 32);
+  // Weathered dashed white multi-lane dividers
+  ctx.fillStyle = 'rgba(216, 220, 224, 0.80)';
+  for (let y = 18; y < S; y += 96) {
+    ctx.fillRect(S * 0.305, y, 5, 42);
+    ctx.fillRect(S * 0.695 - 5, y, 5, 42);
   }
 
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.anisotropy = 8;
-  return tex;
+  const setup = (c, isColor) => {
+    const t = new THREE.CanvasTexture(c);
+    if (isColor) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.ClampToEdgeWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.anisotropy = 16;
+    return t;
+  };
+  return { map: setup(cCol, true), bumpMap: setup(cBmp, false), roughnessMap: setup(cRgh, false) };
 }
 
 function createStreetLampGlowTexture() {
@@ -669,70 +658,7 @@ function bakeColoredWorldGeo(srcGeo, hex, px, py, pz, sx = 1, sy = 1, sz = 1, rx
 }
 
 /**
- * Append Lake St-Laurent Cable-Stayed Bridge into the shared static world-props, road, and lamp batches
- * (0 dedicated GPU draw calls — eliminates 5 separate bridge draw calls!)
- */
-function appendLakeBridgeBatched(worldPropGeos, roadPos, roadNorm, roadUv, roadIdx, lampPos, lampCol) {
-  const bridgeLen = 2592;
-  const bx = 1408, by = WATER_LEVEL + 16, bz = -1520;
-  const unitBox = new THREE.BoxGeometry(1, 1, 1);
-  const unitCyl = new THREE.CylinderGeometry(0.26, 0.26, 1.0, 6);
-
-  // Bridge structural steel/asphalt deck
-  worldPropGeos.push(bakeColoredWorldGeo(unitBox, 0x3a4350, bx, by, bz, bridgeLen, 3.0, 24));
-
-  // Marked asphalt roadway surface pushed directly into shared `roadMesh` (0 extra draw calls!)
-  const halfL = bridgeLen * 0.5;
-  const halfW = 11.2;
-  const ry = by + 1.56;
-  const vSpan = bridgeLen / 38.0;
-  const base = roadPos.length / 3;
-  roadPos.push(
-    bx - halfL, ry, bz - halfW,
-    bx - halfL, ry, bz + halfW,
-    bx + halfL, ry, bz - halfW,
-    bx + halfL, ry, bz + halfW
-  );
-  roadNorm.push(0, 1, 0,  0, 1, 0,  0, 1, 0,  0, 1, 0);
-  roadUv.push(0.04, 0,  0.96, 0,  0.04, vSpan,  0.96, vSpan);
-  roadIdx.push(base, base + 1, base + 2,  base + 1, base + 3, base + 2);
-
-  // Concrete barriers, twin towers & crossbeams
-  const concreteParts = [
-    { p: [0, 2.0, -11.5], s: [bridgeLen, 2.0, 1.2] },
-    { p: [0, 2.0,  11.5], s: [bridgeLen, 2.0, 1.2] },
-    { p: [-480, 25, -12], s: [6.2, 74, 5.4] },
-    { p: [-480, 25,  12], s: [6.2, 74, 5.4] },
-    { p: [ 480, 25, -12], s: [6.2, 74, 5.4] },
-    { p: [ 480, 25,  12], s: [6.2, 74, 5.4] },
-    { p: [-480, 58,   0], s: [6.2, 5.2, 28] },
-    { p: [ 480, 58,   0], s: [6.2, 5.2, 28] }
-  ];
-  concreteParts.forEach((cp) => {
-    worldPropGeos.push(bakeColoredWorldGeo(unitBox, 0xcbd5e1, bx + cp.p[0], by + cp.p[1], bz + cp.p[2], cp.s[0], cp.s[1], cp.s[2]));
-  });
-
-  // 32 Cable-Stayed Suspender Cables
-  [-480, 480].forEach((tx) => {
-    for (let c = 1; c <= 8; c++) {
-      [-1, 1].forEach((dir) => {
-        const spanX = c * 42, dropY = 50, len = Math.hypot(spanX, dropY);
-        worldPropGeos.push(bakeColoredWorldGeo(unitCyl, 0xe2e8f0, bx + tx + dir * spanX * 0.5, by + 29, bz, 1, len, 1, 0, 0, dir * Math.atan2(spanX, dropY)));
-      });
-    }
-  });
-
-  // Bridge deck sodium lamps pushed into shared streetlight Points cloud
-  for (let lx = -1248; lx <= 1248; lx += 96) {
-    lampPos.push(bx + lx, by + 5.5, bz);
-    lampCol.push(1.0, 0.88, 0.54);
-  }
-  unitBox.dispose();
-  unitCyl.dispose();
-}
-
-/**
- * Build Multi-Biome High-Resolution Terrain, Botanical Forests, Multi-Part Cities & Landmarks
+ * Build Multi-Biome High-Resolution Terrain, Botanical Forests, Montreal Skyline & Quebec Autoroutes
  * Parented cleanly under `worldRoot` so FloatingOrigin rebasing stays jitter-free at global flight distances!
  */
 function* buildTerrainWorldGen(worldRoot) {
@@ -804,7 +730,10 @@ function* buildTerrainWorldGen(worldRoot) {
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.92,
-    metalness: 0.02
+    metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: 4,
+    polygonOffsetUnits: 12
   });
   terrainMat.onBeforeCompile = (shader) => {
     shader.uniforms.uCloudShadowOffset = terrainUniforms.uCloudShadowOffset;
@@ -884,9 +813,10 @@ function* buildTerrainWorldGen(worldRoot) {
   worldRoot.add(terrainMesh);
   yield;
 
-  // Shared high-contrast road texture & static world-prop accumulator (bridge + penthouses + spires + pasture fences = 1 draw call!)
-  const roadTex = createRoadNetworkTexture();
+  // Shared weathered Quebec autoroute PBR textures & static world-prop accumulator (bridges + landmarks + barriers + fences = 1 call!)
+  const roadPbr = createRoadNetworkTextures();
   const worldPropGeos = [];
+  const highwayPoleTransforms = []; // [x, y, z, yaw] -> 1 InstancedMesh of slender cobra-head highway streetlight poles!
 
   // Exact barycentric height sampler against the rendered 256x256 terrain mesh triangles
   // Guarantees ZERO road polygons can ever get buried underneath coarse 101.5 m terrain triangles!
@@ -915,53 +845,84 @@ function* buildTerrainWorldGen(worldRoot) {
   };
   const sampleRoadGroundY = (x, z) => Math.max(sampleMeshTerrainY(x, z), getTerrainHeight(x, z));
 
-  // Multi-Part 3D Urban Architecture (Reflective Glass Curtain-Wall Skyscrapers + Penthouses + Spires + Limestone Blocks)
-  const { map: skyMap, emissiveMap: skyEmMap } = createSkyscraperTextures();
-  const skyMat = new THREE.MeshStandardMaterial({
-    map: skyMap,
-    emissive: 0xffd188,
-    emissiveMap: skyEmMap,
-    emissiveIntensity: 0.95,
-    roughness: 0.16,
-    metalness: 0.78,
-    envMapIntensity: 1.45
+  // =========================================================================
+  // AUTHENTIC MONTREAL SKYLINE + SHARED 1024x1024 PBR ARCHITECTURAL FACADE ATLAS
+  // Replaces generic cyan/yellow boxes with 4 Montreal facade styles + PMREM sky reflections!
+  // =========================================================================
+  const facadeAtlas = createMontrealFacadeAtlas();
+  const montrealTowerMat = new THREE.MeshStandardMaterial({
+    map: facadeAtlas.map,
+    roughnessMap: facadeAtlas.roughnessMap,
+    metalnessMap: facadeAtlas.metalnessMap,
+    emissive: 0xffffff,
+    emissiveMap: facadeAtlas.emissiveMap,
+    emissiveIntensity: 0.55,
+    roughness: 1.0,
+    metalness: 1.0,
+    envMapIntensity: 1.38
+  });
+  montrealTowerMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aFacadeStyle;')
+      .replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>
+        float fCol = mod(aFacadeStyle, 2.0);
+        float fRow = floor(aFacadeStyle * 0.5);
+        vec2 atlUv = vec2(fCol * 0.5 + 0.008 + uv.x * 0.484, (1.0 - fRow * 0.5 - 0.008) - (1.0 - uv.y) * 0.484);
+        #ifdef USE_MAP
+          vMapUv = atlUv;
+        #endif
+        #ifdef USE_EMISSIVEMAP
+          vEmissiveMapUv = atlUv;
+        #endif
+        #ifdef USE_ROUGHNESSMAP
+          vRoughnessMapUv = atlUv;
+        #endif
+        #ifdef USE_METALNESSMAP
+          vMetalnessMapUv = atlUv;
+        #endif`
+      );
+  };
+
+  const heroFacadeMat = new THREE.MeshStandardMaterial({
+    map: facadeAtlas.map,
+    roughnessMap: facadeAtlas.roughnessMap,
+    metalnessMap: facadeAtlas.metalnessMap,
+    emissive: 0xffffff,
+    emissiveMap: facadeAtlas.emissiveMap,
+    emissiveIntensity: 0.58,
+    vertexColors: true,
+    roughness: 1.0,
+    metalness: 1.0,
+    envMapIntensity: 1.48
   });
 
-  const { map: masMap, emissiveMap: masEmMap } = createMasonryTextures();
-  const masMat = new THREE.MeshStandardMaterial({
-    map: masMap,
-    emissive: 0xffd088,
-    emissiveMap: masEmMap,
-    emissiveIntensity: 0.72,
-    roughness: 0.72,
-    metalness: 0.08
-  });
-
-  const numTowers = 300;
-  const numMidrise = 540;
+  const numTowers = 280;
+  const numMidrise = 480;
+  const totalCityBldgs = numTowers + numMidrise;
   const boxUnit = new THREE.BoxGeometry(1, 1, 1);
   boxUnit.translate(0, 0.5, 0);
+  const cityBoxGeo = boxUnit.clone();
+  const facadeStyles = new Float32Array(totalCityBldgs);
+  cityBoxGeo.setAttribute('aFacadeStyle', new THREE.InstancedBufferAttribute(facadeStyles, 1));
+  const cityBuildingsMesh = new THREE.InstancedMesh(cityBoxGeo, montrealTowerMat, totalCityBldgs);
+  cityBuildingsMesh.castShadow = false;
+  cityBuildingsMesh.receiveShadow = false;
+  const spireGeo = new THREE.CylinderGeometry(0.32, 0.65, 20, 6);
+  spireGeo.translate(0, 10, 0);
 
-  const towersMesh = new THREE.InstancedMesh(boxUnit, skyMat, numTowers);
-  towersMesh.castShadow = false; towersMesh.receiveShadow = false;
-  const spireGeo = new THREE.CylinderGeometry(0.4, 0.8, 22, 6);
-  spireGeo.translate(0, 11, 0);
-
-  const midriseMesh = new THREE.InstancedMesh(boxUnit, masMat, numMidrise);
-  midriseMesh.castShadow = false; midriseMesh.receiveShadow = false;
-
+  // District 0 anchored tightly around Downtown Montreal Hero Skyline (-1580, -4820), District 1 around Olympic Stadium!
   const cityDistricts = [
-    { cx: -1840, cz: -5440, r: 1200, maxH: 155, density: 0.32, grid: 120 },
-    { cx:  2480, cz: -4480, r: 1080, maxH: 118, density: 0.22, grid: 120 },
-    { cx: -3360, cz:  3360, r: 1180, maxH:  84, density: 0.20, grid: 120 },
-    { cx:  3440, cz:  3120, r: 1120, maxH: 105, density: 0.16, grid: 120 },
-    { cx: -2640, cz: -2800, r:  960, maxH:  70, density: 0.10, grid: 120 }
+    { cx: -1580, cz: -4820, r: 1260, maxH: 156, density: 0.36, grid: 120 },
+    { cx:  2480, cz: -4480, r: 1080, maxH: 112, density: 0.22, grid: 120 },
+    { cx: -3360, cz:  3360, r: 1140, maxH:  78, density: 0.18, grid: 120 },
+    { cx:  3440, cz:  3120, r: 1100, maxH:  94, density: 0.14, grid: 120 },
+    { cx: -2640, cz: -2800, r:  920, maxH:  64, density: 0.10, grid: 120 }
   ];
 
   // =========================================================================
-  // 3D RAISED-EMBANKMENT ROAD, URBAN STREET GRID & AIRPORT BOULEVARD NETWORK
-  // Samples exact rendered terrain mesh triangles + adds 3D curb skirts -> ZERO buried or floating roads!
-  // Batched into 1 single GPU draw call + 1 warm-sodium streetlight Points cloud for locked 60 FPS!
+  // 3D QUEBEC AUTOROUTE, URBAN STREET GRID, BRIDGES & AIRPORT BOULEVARD NETWORK
   // =========================================================================
   const roadPos = [];
   const roadNorm = [];
@@ -970,9 +931,34 @@ function* buildTerrainWorldGen(worldRoot) {
   const lampPos = [];
   const lampCol = [];
   const roadSegmentsForTreeClear = [];
+  const buildingColliders = [];
 
-  // Scenic Lake St-Laurent Cable-Stayed Bridge folded into shared road, world-prop & lamp batches!
-  appendLakeBridgeBatched(worldPropGeos, roadPos, roadNorm, roadUv, roadIdx, lampPos, lampCol);
+  // Build Iconic Montreal Hero Landmarks (1000 DLG, 1250 RL, PVM + Rotating Beacon, Tour de la Bourse, Big O, Mont-Royal Cross),
+  // Samuel De Champlain Bridge, Jacques-Cartier Bridge, Quebec MTQ Overhead Gantry Signs & Concrete Overpasses!
+  const montreal = buildMontrealSkylineAndInfra({
+    worldRoot,
+    worldPropGeos,
+    roadPos,
+    roadNorm,
+    roadUv,
+    roadIdx,
+    lampPos,
+    lampCol,
+    bakeColoredWorldGeo,
+    getTerrainHeight,
+    sampleRoadGroundY,
+    buildingColliders
+  });
+  if (montreal.heroFacadeGeos.length > 0) {
+    const mergedHero = mergeGeometries(montreal.heroFacadeGeos, false);
+    montreal.heroFacadeGeos.forEach((g) => g.dispose());
+    if (mergedHero) {
+      const heroMesh = new THREE.Mesh(mergedHero, heroFacadeMat);
+      heroMesh.matrixAutoUpdate = false;
+      heroMesh.updateMatrix();
+      worldRoot.add(heroMesh);
+    }
+  }
 
   const airportLocalToWorld = (ap, lx, lz) => {
     const cos = Math.cos(ap.angle);
@@ -1100,10 +1086,29 @@ function* buildTerrainWorldGen(worldRoot) {
           base + 2, base + 3, base + 6,   base + 3, base + 7, base + 6
         );
 
+        const isAutoroute = Boolean(opts.isAutoroute);
         if (lampSpacing > 0 && Math.floor(vAccum / lampSpacing) !== Math.floor((vAccum - subLen) / lampSpacing)) {
           const side = (i + s) % 2 === 0 ? 1 : -1;
-          lampPos.push(mx + nx * side * (halfW + 1.8), Math.max(yA, yB) + 6.8, mz + nz * side * (halfW + 1.8));
-          lampCol.push(1.0, 0.84, 0.52);
+          const lx = mx + nx * side * (halfW + 1.4);
+          const lz = mz + nz * side * (halfW + 1.4);
+          const ly = Math.max(yA, yB);
+          lampPos.push(lx - nx * side * 2.1, ly + 8.6, lz - nz * side * 2.1);
+          lampCol.push(1.0, 0.88, 0.62);
+          // Place slender 3D cobra-head streetlight poles along Quebec autoroutes (batched into 1 InstancedMesh!)
+          if (isAutoroute && highwayPoleTransforms.length < 360) {
+            const poleYaw = Math.atan2(-nx * side, -nz * side);
+            highwayPoleTransforms.push([lx, ly - 0.3, lz, poleYaw]);
+          }
+        }
+        // Continuous 3D Concrete Jersey Median Barriers & W-Beam Embankment Guardrails on divided Quebec Autoroutes!
+        if (isAutoroute && !allowOverWater && i % 2 === 0) {
+          const segYaw = Math.atan2(bx - ax, bz - az);
+          const midY = (yA + yB) * 0.5;
+          // Center concrete Jersey barrier
+          worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0xb6bec6, mx, midY - 0.05, mz, 0.72, 0.95, subLen * 1.98, 0, segYaw, 0));
+          // Outer metallic galvanized W-beam highway guardrails
+          worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x8f99a4, mx - nx * (halfW - 0.4), midY + 0.35, mz - nz * (halfW - 0.4), 0.24, 0.42, subLen * 1.98, 0, segYaw, 0));
+          worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x8f99a4, mx + nx * (halfW - 0.4), midY + 0.35, mz + nz * (halfW - 0.4), 0.24, 0.42, subLen * 1.98, 0, segYaw, 0));
         }
       }
       distSoFar += segLen;
@@ -1164,31 +1169,34 @@ function* buildTerrainWorldGen(worldRoot) {
   const cyskOut  = airportLocalToWorld(apById.skills, 260, 420);
 
   const arterialHighways = [
-    // West Valley Expressway (NW District -> Mid-West District -> East of West Lake -> SW District)
-    { width: 26, pts: [[-1840, -5440], [-2640, -2800], [-1568, -1728], [-1472, 416], [-2320, 2048], [-3360, 3360]] },
-    // Lake St-Laurent West & East Bridge Approaches (smooth viaduct ramp directly onto Bridge Deck y=23.5m!)
-    { width: 24, pts: [[-2640, -2800], [-1312, -1792], [-384, -1520]] },
-    { width: 23, allowOverWater: true, yEndOverride: WATER_LEVEL + 17.45, pts: [[-384, -1520], [120, -1520]] },
-    { width: 23, allowOverWater: true, yStartOverride: WATER_LEVEL + 17.45, pts: [[2696, -1520], [3232, -1520]] },
-    { width: 25, pts: [[3232, -1520], [3488, -2752], [2480, -4480]] },
-    { width: 25, pts: [[3232, -1520], [3808, -128], [3904, 1536], [3440, 3120]] },
-    // Central Mirabel Valley Parkway (SW District -> North of CYMX valley -> SE District — visible immediately after takeoff!)
-    { width: 22, pts: [[-1472, 416], [-288, 512], [1024, 736], [2176, 1568], [3440, 3120]] },
-    // Northern Lakefront Parkway (NW District -> South of CYAB -> NE District)
-    { width: 24, pts: [[-1840, -5440], [-896, -3872], [1024, -3872], [2480, -4480]] },
-    // Southern Mirabel Ring Expressway (SW District -> South of CYMX -> SE District)
-    { width: 26, pts: [[-3360, 3360], [-2000, 4736], [864, 4736], [2368, 3872], [3440, 3120]] },
+    // Autoroute 15 West Valley (Downtown Montreal -> Mid-West -> SW District)
+    { width: 26, isAutoroute: true, pts: [[-1580, -4820], [-2640, -2800], [-1568, -1728], [-1472, 416], [-2320, 2048], [-3360, 3360]] },
+    // Autoroute 10 / Samuel De Champlain Bridge West & East Viaduct Approaches (deck y = WATER_LEVEL + 20.0 m!)
+    { width: 24, isAutoroute: true, pts: [[-2640, -2800], [-1312, -1792], [-420, -1520]] },
+    { width: 24, isAutoroute: true, allowOverWater: true, yEndOverride: WATER_LEVEL + 20.05, pts: [[-420, -1520], [-210, -1520]] },
+    { width: 24, isAutoroute: true, allowOverWater: true, yStartOverride: WATER_LEVEL + 20.05, pts: [[3930, -1520], [4160, -1520]] },
+    { width: 25, isAutoroute: true, pts: [[4160, -1520], [3488, -2752], [2480, -4480]] },
+    { width: 25, isAutoroute: true, pts: [[4160, -1520], [3960, -128], [3904, 1536], [3440, 3120]] },
+    // Autoroute 134 / Jacques-Cartier Bridge Approaches (z = -2950, x = 1040..2760, deck y = WATER_LEVEL + 21.0 m!)
+    { width: 22, isAutoroute: true, yEndOverride: WATER_LEVEL + 21.05, pts: [[1024, -3720], [1040, -2950]] },
+    { width: 22, isAutoroute: true, yStartOverride: WATER_LEVEL + 21.05, pts: [[2760, -2950], [3488, -2752]] },
+    // Autoroute 50 / Central Mirabel Valley Parkway (SW District -> North of CYMX valley -> SE District — visible immediately after takeoff!)
+    { width: 24, isAutoroute: true, pts: [[-1472, 416], [-288, 512], [1024, 736], [2176, 1568], [3440, 3120]] },
+    // Autoroute 40 / Northern Metropolitan Expressway (Downtown Montreal -> South of CYAB ALSF-2 -> Olympic Park / NE District)
+    { width: 25, isAutoroute: true, pts: [[-1580, -4820], [-896, -3720], [1024, -3720], [2480, -4480]] },
+    // Southern Mirabel Ring Expressway (SW District -> South of CYMX ALSF-2 -> SE District)
+    { width: 26, isAutoroute: true, pts: [[-3360, 3360], [-2000, 5040], [864, 5040], [2368, 3872], [3440, 3120]] },
 
     // Airport Terminal Expressways connecting ALL 6 Airports seamlessly to the City & Ring Road Network!
     // 1. CYMX Mirabel Home Base -> SE District + North Parkway + South Ring
-    { width: 22, allowNearApron: true, pts: [cymxGate, cymxOut, [1888, 3072], [3440, 3120]] },
+    { width: 22, isAutoroute: true, allowNearApron: true, pts: [cymxGate, cymxOut, [1888, 3072], [3440, 3120]] },
     { width: 20, allowNearApron: true, pts: [cymxOut, [896, 1728], [1024, 736]] },
-    { width: 20, allowNearApron: true, pts: [cymxOut, [864, 4736]] },
+    { width: 20, allowNearApron: true, pts: [cymxOut, [864, 5040]] },
     // 2. CYAB Lakefront HQ -> NE District & Northern Parkway
     { width: 22, allowNearApron: true, pts: [cyabGate, cyabOut, [1696, -5088], [2480, -4480]] },
-    { width: 20, allowNearApron: true, pts: [cyabOut, [1024, -3872]] },
-    // 3. CYED Concordia Alpine Airfield -> NW District & Mid-West Foothills Pass
-    { width: 22, allowNearApron: true, pts: [cyedGate, cyedOut, [-4512, -5408], [-3232, -5568], [-1840, -5440]] },
+    { width: 20, allowNearApron: true, pts: [cyabOut, [1024, -3720]] },
+    // 3. CYED Concordia Alpine Airfield -> Downtown Montreal & Mid-West Foothills Pass
+    { width: 22, allowNearApron: true, pts: [cyedGate, cyedOut, [-4512, -5408], [-3232, -5568], [-1580, -4820]] },
     { width: 20, allowNearApron: true, pts: [[-4512, -5408], [-3968, -3872], [-2640, -2800]] },
     // 4. CYEX Airbus Assembly Complex -> SW District & West Foothills Connector
     { width: 22, allowNearApron: true, pts: [cyexGate, cyexOut, [-4384, 2016], [-3808, 2784], [-3360, 3360]] },
@@ -1201,12 +1209,13 @@ function* buildTerrainWorldGen(worldRoot) {
   ];
   arterialHighways.forEach((hw) => pushRoadPolyline(hw.pts, {
     width: hw.width,
-    lampSpacing: 120,
+    lampSpacing: hw.isAutoroute ? 135 : 145,
+    isAutoroute: Boolean(hw.isAutoroute),
     allowNearApron: Boolean(hw.allowNearApron),
     allowOverWater: Boolean(hw.allowOverWater),
     yStartOverride: hw.yStartOverride ?? null,
     yEndOverride: hw.yEndOverride ?? null,
-    deckLift: hw.allowNearApron ? 1.28 : 1.36
+    deckLift: hw.allowNearApron ? 1.24 : 1.32
   }));
 
   if (roadPos.length > 0) {
@@ -1216,10 +1225,13 @@ function* buildTerrainWorldGen(worldRoot) {
     roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(roadUv, 2));
     roadGeo.setIndex(roadIdx);
     const roadMat = new THREE.MeshStandardMaterial({
-      map: roadTex,
-      color: 0xe6edf5,
-      roughness: 0.84,
-      metalness: 0.05,
+      map: roadPbr.map,
+      bumpMap: roadPbr.bumpMap,
+      bumpScale: 0.015,
+      roughnessMap: roadPbr.roughnessMap,
+      color: 0xffffff,
+      roughness: 1.0,
+      metalness: 0.04,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -4
@@ -1229,6 +1241,39 @@ function* buildTerrainWorldGen(worldRoot) {
     roadMesh.matrixAutoUpdate = false;
     roadMesh.updateMatrix();
     worldRoot.add(roadMesh);
+  }
+
+  // Slender Cobra-Head Highway Streetlight Poles along Major Quebec Autoroutes (1 InstancedMesh draw call!)
+  if (highwayPoleTransforms.length > 0) {
+    const pShaft = new THREE.CylinderGeometry(0.11, 0.17, 9.2, 6);
+    pShaft.translate(0, 4.6, 0);
+    const pArm = new THREE.CylinderGeometry(0.07, 0.09, 2.6, 5);
+    pArm.rotateX(Math.PI / 2 - 0.18);
+    pArm.translate(0, 9.15, 1.15);
+    const pHead = new THREE.BoxGeometry(0.45, 0.22, 0.95);
+    pHead.translate(0, 9.25, 2.25);
+    const poleParts = [pShaft, pArm, pHead].map((g) => {
+      const ng = g.index ? g.toNonIndexed() : g;
+      ng.deleteAttribute('uv');
+      return ng;
+    });
+    const poleGeo = mergeGeometries(poleParts, false);
+    [pShaft, pArm, pHead, ...poleParts].forEach((g) => g.dispose());
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x8b95a2, roughness: 0.42, metalness: 0.68 });
+    const polesInst = new THREE.InstancedMesh(poleGeo, poleMat, highwayPoleTransforms.length);
+    const pDummy = new THREE.Object3D();
+    for (let i = 0; i < highwayPoleTransforms.length; i++) {
+      const [px, py, pz, yaw] = highwayPoleTransforms[i];
+      pDummy.position.set(px, py, pz);
+      pDummy.rotation.set(0, yaw, 0);
+      pDummy.scale.set(1, 1, 1);
+      pDummy.updateMatrix();
+      polesInst.setMatrixAt(i, pDummy.matrix);
+    }
+    polesInst.instanceMatrix.needsUpdate = true;
+    polesInst.matrixAutoUpdate = false;
+    polesInst.updateMatrix();
+    worldRoot.add(polesInst);
   }
 
   let lampsPoints = null;
@@ -1267,13 +1312,22 @@ function* buildTerrainWorldGen(worldRoot) {
     return false;
   };
 
-  const towerTints = [0xdbeafe, 0xcbd5e1, 0xbfdbfe, 0xe2e8f0, 0xa5f3fc, 0x93c5fd];
-  const masonryTints = [0xe7ded2, 0xd6c7b4, 0xc9b49c, 0xcbd5e1, 0xb89685, 0xd8d3cb];
+  // Natural muted architectural tint palettes (ZERO bright cyan, ZERO neon yellow!)
+  const towerTints = [0xd6dee6, 0xcad3dc, 0xdfe4e8, 0xd4cfc7, 0xc7c2ba, 0xd0d8e0];
+  const midriseTints = [0xdad4cb, 0xcbc2b5, 0xc4b8a8, 0xc9ced4, 0xbca698, 0xd4cfc7];
 
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
-  const buildingColliders = [];
+  const extraRedBeacons = [];
+  const isClearOfHeroLandmarks = (bx, bz, pad = 16) => {
+    for (let i = 0; i < montreal.heroExclusions.length; i++) {
+      const ex = montreal.heroExclusions[i];
+      if (Math.hypot(bx - ex.x, bz - ex.z) < ex.r + pad) return false;
+    }
+    return true;
+  };
 
+  let bIdx = 0;
   let tCount = 0, att = 0;
   while (tCount < numTowers && att < numTowers * 28) {
     att++;
@@ -1282,48 +1336,85 @@ function* buildTerrainWorldGen(worldRoot) {
     for (const d of cityDistricts) { acc += d.density; if (roll <= acc) { dist = d; break; } }
 
     const ang = hash2(att * 3.7, tCount * 0.9) * Math.PI * 2;
-    const rad = Math.sqrt(hash2(att * 5.3, tCount * 1.7)) * dist.r * 0.76;
-    const w = 22 + hash2(att * 7.1, 1.3) * 26;
-    const d = 22 + hash2(att * 2.9, 4.7) * 26;
+    const rad = Math.sqrt(hash2(att * 5.3, tCount * 1.7)) * dist.r * 0.78;
+    const w = 22 + hash2(att * 7.1, 1.3) * 24;
+    const d = 22 + hash2(att * 2.9, 4.7) * 24;
     const [bx, bz] = snapToCityBlock(dist, dist.cx + Math.cos(ang) * rad, dist.cz + Math.sin(ang) * rad, Math.max(w, d) * 0.52);
 
-    if (!isClearOfAirports(bx, bz, 220, true)) continue;
+    if (!isClearOfAirports(bx, bz, 220, true) || !isClearOfHeroLandmarks(bx, bz, Math.max(w, d) * 0.5)) continue;
     const gh = getTerrainHeight(bx, bz);
     if (gh <= WATER_LEVEL + 4.5 || gh > 130) continue;
 
-    const core = 1.0 - Math.min(1, Math.hypot(bx - dist.cx, bz - dist.cz) / (dist.r * 0.80));
-    const h = 38 + Math.pow(hash2(att * 6.3, tCount * 3.1), 1.25) * dist.maxH * (0.4 + 0.75 * core);
+    const core = 1.0 - Math.min(1, Math.hypot(bx - dist.cx, bz - dist.cz) / (dist.r * 0.82));
+    // Respect Montreal's Mont-Royal height cap (procedural towers <= 162 m so hero landmarks 188-226 m command the skyline!)
+    const h = Math.min(162, 34 + Math.pow(hash2(att * 6.3, tCount * 3.1), 1.3) * dist.maxH * (0.38 + 0.72 * core));
     const rotY = Math.floor(hash2(att, 9.1) * 4) * (Math.PI / 2);
 
-    dummy.position.set(bx, gh - 1.5, bz);
+    dummy.position.set(bx, gh - 2.0, bz);
     dummy.scale.set(w, h, d);
     dummy.rotation.set(0, rotY, 0);
     dummy.updateMatrix();
-    towersMesh.setMatrixAt(tCount, dummy.matrix);
+    cityBuildingsMesh.setMatrixAt(bIdx, dummy.matrix);
+    // Mix Montreal Glass Curtain Wall (Q0), Limestone Tower (Q1), and Dark Bronze Modernist (Q2)
+    const stRoll = hash2(att * 4.1, tCount * 5.3);
+    facadeStyles[bIdx] = stRoll < 0.52 ? 0.0 : stRoll < 0.78 ? 1.0 : 2.0;
     col.setHex(towerTints[tCount % towerTints.length]);
-    towersMesh.setColorAt(tCount, col);
+    cityBuildingsMesh.setColorAt(bIdx, col);
 
-    const phH = 5 + hash2(att, 3.3) * 8;
-    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x334155, bx, gh - 1.5 + h, bz, w * 0.62, phH, d * 0.62, 0, rotY, 0));
+    // Rooftop mechanical penthouse + crisp architectural parapet lip (merged into worldPropGeos = 0 extra calls!)
+    const phH = 4.5 + hash2(att, 3.3) * 7.5;
+    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3b424c, bx, gh - 2.0 + h, bz, w * 1.02, 1.4, d * 1.02, 0, rotY, 0));
+    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x2f353e, bx, gh - 2.0 + h + 1.2, bz, w * 0.58, phH, d * 0.58, 0, rotY, 0));
 
-    if (h > 85) {
-      worldPropGeos.push(bakeColoredWorldGeo(spireGeo, 0x475569, bx, gh - 1.5 + h + phH, bz, 1, 1, 1));
-      lampPos.push(bx, gh - 1.5 + h + phH + 22.5, bz);
-      lampCol.push(1.0, 0.14, 0.20);
+    if (h > 88) {
+      worldPropGeos.push(bakeColoredWorldGeo(spireGeo, 0x626c78, bx, gh - 2.0 + h + phH + 1.0, bz, 1, 1, 1));
+      extraRedBeacons.push([bx, gh - 2.0 + h + phH + 21.5, bz, hash2(bx, bz)]);
     }
 
     buildingColliders.push({ x: bx, z: bz, r: Math.max(w, d) * 0.65, topY: gh + h });
     tCount++;
+    bIdx++;
   }
   spireGeo.dispose();
-  towersMesh.count = tCount;
-  towersMesh.instanceMatrix.needsUpdate = true;
-  if (towersMesh.instanceColor) towersMesh.instanceColor.needsUpdate = true;
-  towersMesh.matrixAutoUpdate = false;
-  towersMesh.updateMatrix();
-  worldRoot.add(towersMesh);
 
-  // Commit ALL streetlamps, bridge lamps & red tower obstruction beacons in 1 single Points draw call!
+  // Pack Old Montreal Heritage Brick (Q3) & Limestone (Q1) Mid-Rise Blocks into the SAME single InstancedMesh!
+  let mCount = 0, mAtt = 0;
+  while (mCount < numMidrise && mAtt < numMidrise * 25 && bIdx < totalCityBldgs) {
+    mAtt++;
+    const roll = hash2(mAtt * 2.13, mCount * 1.41);
+    let dist = cityDistricts[0], acc = 0;
+    for (const d of cityDistricts) { acc += d.density; if (roll <= acc) { dist = d; break; } }
+    const ang = hash2(mAtt * 4.3, mCount * 1.1) * Math.PI * 2;
+    const rad = (0.30 + Math.sqrt(hash2(mAtt * 6.7, mCount * 2.3)) * 0.86) * dist.r;
+    const w = 16 + hash2(mAtt * 3.1, 2.3) * 24;
+    const d = 16 + hash2(mAtt * 1.9, 5.7) * 22;
+    const [bx, bz] = snapToCityBlock(dist, dist.cx + Math.cos(ang) * rad, dist.cz + Math.sin(ang) * rad, Math.max(w, d) * 0.52);
+    if (!isClearOfAirports(bx, bz, 200, true) || !isClearOfHeroLandmarks(bx, bz, Math.max(w, d) * 0.5)) continue;
+    const gh = getTerrainHeight(bx, bz);
+    if (gh <= WATER_LEVEL + 4.5 || gh > 140) continue;
+
+    const h = 11 + hash2(mAtt * 7.7, mCount * 2.9) * 25;
+    const rotY = Math.floor(hash2(mAtt, 4.9) * 4) * (Math.PI / 2);
+    dummy.position.set(bx, gh - 2.0, bz);
+    dummy.scale.set(w, h, d);
+    dummy.rotation.set(0, rotY, 0);
+    dummy.updateMatrix();
+    cityBuildingsMesh.setMatrixAt(bIdx, dummy.matrix);
+    facadeStyles[bIdx] = hash2(mAtt * 5.7, mCount * 3.1) > 0.42 ? 3.0 : 1.0;
+    col.setHex(midriseTints[mCount % midriseTints.length]);
+    cityBuildingsMesh.setColorAt(bIdx, col);
+    mCount++;
+    bIdx++;
+  }
+  cityBuildingsMesh.count = bIdx;
+  cityBuildingsMesh.instanceMatrix.needsUpdate = true;
+  if (cityBuildingsMesh.instanceColor) cityBuildingsMesh.instanceColor.needsUpdate = true;
+  cityBoxGeo.attributes.aFacadeStyle.needsUpdate = true;
+  cityBuildingsMesh.matrixAutoUpdate = false;
+  cityBuildingsMesh.updateMatrix();
+  worldRoot.add(cityBuildingsMesh);
+
+  // Commit ALL streetlamp halos (1 call), GPU blinking red obstruction lights + Mont-Royal Cross (1 call), & flowing traffic (1 call)!
   if (lampPos.length > 0) {
     const lampGeo = new THREE.BufferGeometry();
     lampGeo.setAttribute('position', new THREE.Float32BufferAttribute(lampPos, 3));
@@ -1332,10 +1423,10 @@ function* buildTerrainWorldGen(worldRoot) {
       map: createStreetLampGlowTexture(),
       color: 0xffffff,
       vertexColors: true,
-      size: 17,
+      size: 13.5,
       sizeAttenuation: true,
       transparent: true,
-      opacity: 0.84,
+      opacity: 0.78,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
@@ -1344,38 +1435,8 @@ function* buildTerrainWorldGen(worldRoot) {
     lampsPoints.updateMatrix();
     worldRoot.add(lampsPoints);
   }
-
-  let mCount = 0, mAtt = 0;
-  while (mCount < numMidrise && mAtt < numMidrise * 25) {
-    mAtt++;
-    const roll = hash2(mAtt * 2.13, mCount * 1.41);
-    let dist = cityDistricts[0], acc = 0;
-    for (const d of cityDistricts) { acc += d.density; if (roll <= acc) { dist = d; break; } }
-    const ang = hash2(mAtt * 4.3, mCount * 1.1) * Math.PI * 2;
-    const rad = (0.35 + Math.sqrt(hash2(mAtt * 6.7, mCount * 2.3)) * 0.85) * dist.r;
-    const w = 16 + hash2(mAtt * 3.1, 2.3) * 24;
-    const d = 16 + hash2(mAtt * 1.9, 5.7) * 22;
-    const [bx, bz] = snapToCityBlock(dist, dist.cx + Math.cos(ang) * rad, dist.cz + Math.sin(ang) * rad, Math.max(w, d) * 0.52);
-    if (!isClearOfAirports(bx, bz, 200, true)) continue;
-    const gh = getTerrainHeight(bx, bz);
-    if (gh <= WATER_LEVEL + 4.5 || gh > 140) continue;
-
-    const h = 11 + hash2(mAtt * 7.7, mCount * 2.9) * 26;
-    dummy.position.set(bx, gh - 1.5, bz);
-    dummy.scale.set(w, h, d);
-    dummy.rotation.set(0, Math.floor(hash2(mAtt, 4.9) * 4) * (Math.PI / 2), 0);
-    dummy.updateMatrix();
-    midriseMesh.setMatrixAt(mCount, dummy.matrix);
-    col.setHex(masonryTints[mCount % masonryTints.length]);
-    midriseMesh.setColorAt(mCount, col);
-    mCount++;
-  }
-  midriseMesh.count = mCount;
-  midriseMesh.instanceMatrix.needsUpdate = true;
-  if (midriseMesh.instanceColor) midriseMesh.instanceColor.needsUpdate = true;
-  midriseMesh.matrixAutoUpdate = false;
-  midriseMesh.updateMatrix();
-  worldRoot.add(midriseMesh);
+  const obstructionLayer = montreal.createObstructionLayer(extraRedBeacons);
+  const trafficLayer = montreal.createTrafficLayer(arterialHighways);
   yield;
 
   // =========================================================================
@@ -1386,11 +1447,11 @@ function* buildTerrainWorldGen(worldRoot) {
   const { map: lowMap, emissiveMap: lowEmMap } = createLowRiseTextures();
   const lowRiseMat = new THREE.MeshStandardMaterial({
     map: lowMap,
-    emissive: 0xffd28a,
+    emissive: 0xffffff,
     emissiveMap: lowEmMap,
-    emissiveIntensity: 0.78,
-    roughness: 0.78,
-    metalness: 0.05
+    emissiveIntensity: 0.42,
+    roughness: 0.84,
+    metalness: 0.04
   });
   const roofMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -1805,11 +1866,34 @@ function* buildTerrainWorldGen(worldRoot) {
   return {
     terrainMesh,
     terrainUniforms,
-    bldgMat: skyMat,
-    masonryMat: masMat,
+    bldgMat: montrealTowerMat,
+    masonryMat: heroFacadeMat,
     lowRiseMat,
     lampsPoints,
-    buildingColliders
+    buildingColliders,
+    update(dt, time, skyState, fog) {
+      const dusk = Math.max(skyState?.nightFactor || 0, (skyState?.goldenFactor || 0) * 0.78);
+      if (montreal.pvmBeaconGroup) {
+        montreal.pvmBeaconGroup.visible = dusk > 0.14;
+        if (montreal.pvmBeaconGroup.visible) {
+          montreal.pvmBeaconGroup.rotation.y = time * 0.42;
+          montreal.pvmBeaconGroup.material.opacity = 0.08 + dusk * 0.24;
+        }
+      }
+      if (obstructionLayer) {
+        obstructionLayer.uniforms.uTime.value = time;
+        obstructionLayer.uniforms.uDusk.value = dusk;
+        if (fog) {
+          obstructionLayer.uniforms.uFogColor.value.copy(fog.color);
+          obstructionLayer.uniforms.uFogDensity.value = fog.density;
+        }
+      }
+      if (trafficLayer) {
+        trafficLayer.uniforms.uTime.value = time;
+        trafficLayer.uniforms.uDusk.value = dusk;
+        if (fog) trafficLayer.uniforms.uFogDensity.value = fog.density;
+      }
+    }
   };
 }
 

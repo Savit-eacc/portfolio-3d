@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AIRPORTS_DATA, RUNWAY_HALF_LEN } from '../core/config.js';
+import { AIRPORTS_DATA, RUNWAY_HALF_LEN, TAXIWAY_CONN_Z } from '../core/config.js';
 import { evaluateRunwaySurface } from './fdm.js';
 
 /**
@@ -71,7 +71,7 @@ export class AtcController {
       useA,
       rwyNum: ap.hasDualRunway ? `${useA ? ap.rwyNumA : ap.rwyNumB}${useA ? 'R' : 'L'}` : (useA ? ap.rwyNumA : ap.rwyNumB),
       connectorName: useA ? 'A1' : 'A3',
-      connectorZ: useA ? 650 : -650,
+      connectorZ: useA ? TAXIWAY_CONN_Z : -TAXIWAY_CONN_Z,
       takeoffHeadingAngle: useA ? ap.angle : ap.angle + Math.PI
     };
   }
@@ -127,7 +127,7 @@ export class AtcController {
     const route = [];
     // If on apron east of TWY A, steer smoothly onto TWY A spine (lx = 94)
     if (lx > 102 || Math.abs(lx - 94) > 12) {
-      const entryZ = THREE.MathUtils.clamp(lz + (dep.connectorZ > lz ? 55 : -55), -620, 620);
+      const entryZ = THREE.MathUtils.clamp(lz + (dep.connectorZ > lz ? 55 : -55), -(TAXIWAY_CONN_Z - 30), TAXIWAY_CONN_Z - 30);
       route.push({
         ...this._localToWorld(ap, 94, entryZ),
         label: 'JOIN TWY A',
@@ -269,11 +269,11 @@ export class AtcController {
     this.activeAirport = ap;
     const { lx, lz } = this._worldToLocal(ap, fdm.position.x, fdm.position.z);
 
-    // Pick closest taxiway connector (A3=-650, A2=0, A1=+650)
+    // Pick closest taxiway connector (A3=-TAXIWAY_CONN_Z, A2=0, A1=+TAXIWAY_CONN_Z)
     const connectors = [
-      { name: 'A3', z: -650 },
+      { name: 'A3', z: -TAXIWAY_CONN_Z },
       { name: 'A2', z: 0 },
-      { name: 'A1', z: 650 }
+      { name: 'A1', z: TAXIWAY_CONN_Z }
     ];
     let bestConn = connectors[1];
     let bestDz = Infinity;

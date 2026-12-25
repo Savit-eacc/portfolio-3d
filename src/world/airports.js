@@ -5,7 +5,8 @@ import {
   RUNWAY_HALF_LEN,
   RUNWAY_HALF_WID,
   RUNWAY_LENGTH,
-  RUNWAY_WIDTH
+  RUNWAY_WIDTH,
+  TAXIWAY_CONN_Z
 } from '../core/config.js';
 
 /**
@@ -72,55 +73,62 @@ function getTiledRunwayAsphaltTextures() {
     bCtx.fillRect(0, y, s, 2);
   }
 
-  // High-frequency mineral aggregate speckle across albedo, bump & roughness
-  for (let i = 0; i < 14000; i++) {
+  // Smooth weathered dark charcoal-slate asphalt aggregate (anti-aliased for zero grazing-angle moire flicker!)
+  for (let i = 0; i < 6500; i++) {
     const x = Math.abs((Math.sin(i * 12.9898 + 1.3) * 43758.5453) % 1) * s;
     const y = Math.abs((Math.sin(i * 78.233 + 4.7) * 43758.5453) % 1) * s;
-    const bright = (i % 5 === 0) ? 14 : (i % 3 === 0) ? -12 : ((i % 15) - 7);
-    const v = Math.min(72, Math.max(24, 42 + bright));
+    const bright = (i % 5 === 0) ? 10 : (i % 3 === 0) ? -9 : ((i % 11) - 5);
+    const v = Math.min(64, Math.max(28, 42 + bright));
     ctx.fillStyle = `rgb(${v}, ${v + 2}, ${v + 5})`;
-    ctx.fillRect(x, y, 1 + (i % 2), 1 + (i % 2));
+    ctx.fillRect(x, y, 2 + (i % 2), 2 + (i % 2));
 
-    const bv = Math.min(200, Math.max(60, 128 + bright * 3));
+    const bv = Math.min(168, Math.max(92, 128 + bright * 2));
     bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
-    bCtx.fillRect(x, y, 2, 2);
+    bCtx.fillRect(x, y, 3, 3);
 
-    const rv = Math.min(242, Math.max(188, 218 - bright * 2));
+    const rv = Math.min(242, Math.max(204, 224 - bright));
     rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
-    rCtx.fillRect(x, y, 2, 2);
+    rCtx.fillRect(x, y, 3, 3);
   }
 
-  // Fine transverse rainwater-drainage micro-grooves
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
-  bCtx.fillStyle = 'rgba(84, 84, 84, 0.55)';
-  for (let y = 0; y < s; y += 6) {
-    ctx.fillRect(0, y, s, 1);
-    bCtx.fillRect(0, y, s, 1);
+  // Subtle weathered broad transverse joint bands (wide & soft — zero 1px grazing-angle moire shimmer!)
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.045)';
+  bCtx.fillStyle = 'rgba(108, 108, 108, 0.28)';
+  for (let y = 0; y < s; y += 32) {
+    ctx.fillRect(0, y, s, 3);
+    bCtx.fillRect(0, y, s, 3);
   }
 
   // Subtle bitumen tar-sealed hairline cracks
-  ctx.strokeStyle = 'rgba(13, 16, 20, 0.42)';
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = 'rgba(13, 16, 20, 0.34)';
+  ctx.lineWidth = 2.0;
   ctx.beginPath();
   ctx.moveTo(92, 0); ctx.lineTo(104, 140); ctx.lineTo(88, 310); ctx.lineTo(96, 512);
   ctx.moveTo(370, 0); ctx.lineTo(356, 190); ctx.lineTo(378, 390); ctx.lineTo(368, 512);
   ctx.stroke();
 
+  const rwyRepeatZ = Math.round(RUNWAY_LENGTH / 60);
   const map = new THREE.CanvasTexture(cCol);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(2, 34);
-  map.anisotropy = 8;
+  map.repeat.set(2, rwyRepeatZ);
+  map.generateMipmaps = true;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.anisotropy = 16;
 
   const bumpMap = new THREE.CanvasTexture(cBump);
   bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(2, 34);
-  bumpMap.anisotropy = 4;
+  bumpMap.repeat.set(2, rwyRepeatZ);
+  bumpMap.generateMipmaps = true;
+  bumpMap.minFilter = THREE.LinearMipmapLinearFilter;
+  bumpMap.anisotropy = 16;
 
   const roughnessMap = new THREE.CanvasTexture(cRough);
   roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(2, 34);
-  roughnessMap.anisotropy = 4;
+  roughnessMap.repeat.set(2, rwyRepeatZ);
+  roughnessMap.generateMipmaps = true;
+  roughnessMap.minFilter = THREE.LinearMipmapLinearFilter;
+  roughnessMap.anisotropy = 16;
 
   _cachedTiledAsphalt = { map, bumpMap, roughnessMap };
   return _cachedTiledAsphalt;
@@ -147,7 +155,7 @@ function createRunwayShoulderTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 38);
+  tex.repeat.set(3, Math.round((RUNWAY_LENGTH + 110) / 50));
   tex.anisotropy = 4;
   return tex;
 }
@@ -511,10 +519,12 @@ function mergeStaticMeshesByMaterial(rootGroup, skipObjects = new Set(), sharedV
     g.applyMatrix4(relMat);
     if (!g.attributes.normal) g.computeVertexNormals();
 
-    // Collapse untextured, opaque, non-emissive MeshStandardMaterials into 1 shared vertex-colored PBR mesh!
+    // Collapse untextured, matte-opaque, non-emissive MeshStandardMaterials into 1 shared vertex-colored PBR mesh
+    // while preserving glossy reflective anti-glare ATC cab glass (roughness < 0.20)!
     const canBakeVC =
       sharedVertexColorMat &&
       mat.isMeshStandardMaterial &&
+      mat.roughness >= 0.20 &&
       !mat.map &&
       !mat.bumpMap &&
       !mat.roughnessMap &&
@@ -572,11 +582,12 @@ function mergeStaticMeshesByMaterial(rootGroup, skipObjects = new Set(), sharedV
 
     let bucket = buckets.get(mat);
     if (!bucket) {
-      bucket = { geos: [], castShadow: false, receiveShadow: false };
+      bucket = { geos: [], castShadow: false, receiveShadow: false, renderOrder: 0 };
       buckets.set(mat, bucket);
     }
     bucket.geos.push(g);
     if (obj.receiveShadow) bucket.receiveShadow = true;
+    if (obj.renderOrder > bucket.renderOrder) bucket.renderOrder = obj.renderOrder;
     toRemove.push(obj);
   });
 
@@ -631,6 +642,7 @@ function mergeStaticMeshesByMaterial(rootGroup, skipObjects = new Set(), sharedV
       const mesh = new THREE.Mesh(merged, mat);
       mesh.castShadow = false;
       mesh.receiveShadow = bucket.receiveShadow;
+      if (bucket.renderOrder) mesh.renderOrder = bucket.renderOrder;
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       rootGroup.add(mesh);
@@ -738,13 +750,15 @@ function createTaxiwayAsphaltTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 46);
+  tex.repeat.set(2, Math.round((TAXIWAY_CONN_Z * 2 + 52) / 30));
   tex.anisotropy = 8;
   return tex;
 }
 
 /**
- * Procedural Corrugated Steel MRO Hangar Cladding Texture (256x256) with Clerestory Window Band!
+ * Procedural Mirabel / A220 Final Assembly Hangar Corrugated Ribbed Steel Cladding (256x256)
+ * Muted architectural off-white & cool slate steel panels, vertical ribbed corrugation, subtle lower grime,
+ * and recessed dark reflective office strip windows (#0b1016 — ZERO bright cyan!)
  */
 function createHangarCladdingTexture() {
   if (typeof document === 'undefined') return null;
@@ -754,37 +768,93 @@ function createHangarCladdingTexture() {
   c.height = s;
   const ctx = c.getContext('2d');
 
-  ctx.fillStyle = '#d9e1eb';
+  // Architectural muted off-white galvanized steel cladding
+  ctx.fillStyle = '#ccd3db';
   ctx.fillRect(0, 0, s, s);
 
-  // Vertical standing-seam ribbed steel ribs
-  for (let x = 0; x < s; x += 8) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+  // Subtle horizontal structural panel seams & cool slate upper fascia band
+  ctx.fillStyle = '#535e6b';
+  ctx.fillRect(0, 0, s, 26);
+  ctx.fillStyle = '#2d3540';
+  ctx.fillRect(0, 26, s, 5);
+
+  // Vertical standing-seam ribbed steel corrugation shading
+  for (let x = 0; x < s; x += 6) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
     ctx.fillRect(x, 0, 2, s);
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.14)';
-    ctx.fillRect(x + 4, 0, 2, s);
+    ctx.fillStyle = 'rgba(24, 32, 42, 0.16)';
+    ctx.fillRect(x + 3, 0, 2, s);
   }
 
-  // Horizontal structural girt band & lower reinforced concrete plinth
-  ctx.fillStyle = '#94a3b8';
-  ctx.fillRect(0, 206, s, 50);
-  ctx.fillStyle = '#475569';
-  ctx.fillRect(0, 202, s, 5);
-
-  // Upper translucent industrial clerestory ribbon windows
-  ctx.fillStyle = '#1e3a5f';
-  ctx.fillRect(0, 34, s, 32);
-  ctx.fillStyle = '#60a5fa';
-  for (let x = 6; x < s; x += 24) {
-    ctx.fillRect(x, 38, 18, 24);
+  // Recessed dark reflective architectural office window ribbon (dark charcoal glass #0b1016, ZERO bright cyan!)
+  ctx.fillStyle = '#232a33';
+  ctx.fillRect(0, 44, s, 30);
+  for (let x = 4; x < s; x += 24) {
+    const wg = ctx.createLinearGradient(0, 48, 0, 70);
+    wg.addColorStop(0.0, '#141d26');
+    wg.addColorStop(0.55, '#0b1016');
+    wg.addColorStop(1.0, '#101720');
+    ctx.fillStyle = wg;
+    ctx.fillRect(x, 48, 20, 22);
+    // Subtle brushed-aluminum vertical window mullion
+    ctx.fillStyle = '#626d7a';
+    ctx.fillRect(x + 20, 46, 2, 26);
   }
+
+  // Lower precast weathered concrete plinth + subtle apron splash/grime weathering along bottom edge
+  ctx.fillStyle = '#858d96';
+  ctx.fillRect(0, 202, s, 54);
+  ctx.fillStyle = '#3d4550';
+  ctx.fillRect(0, 198, s, 4);
+  const grime = ctx.createLinearGradient(0, 224, 0, s);
+  grime.addColorStop(0.0, 'rgba(18, 22, 28, 0.0)');
+  grime.addColorStop(1.0, 'rgba(18, 22, 28, 0.42)');
+  ctx.fillStyle = grime;
+  ctx.fillRect(0, 224, s, 32);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.repeat.set(3, 1);
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Soft Grounded Contact Ambient Occlusion Perimeter Pad Texture (128x128)
+ * Grounds every airport hangar, terminal, ATC tower, ARFF station, and fuel farm onto the tarmac with zero floating!
+ */
+function createBuildingContactAoTexture() {
+  if (typeof document === 'undefined') return null;
+  const s = 128;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, s, s);
+
+  const img = ctx.createImageData(s, s);
+  for (let y = 0; y < s; y++) {
+    const ny = Math.abs((y / (s - 1)) * 2 - 1);
+    for (let x = 0; x < s; x++) {
+      const nx = Math.abs((x / (s - 1)) * 2 - 1);
+      // Rounded-box smooth perimeter falloff: strong dark shadow under footprint + soft feathered rim outside!
+      const d = Math.max(nx, ny);
+      const corner = Math.hypot(Math.max(0, nx - 0.65), Math.max(0, ny - 0.65));
+      const edge = Math.max(d, 0.65 + corner);
+      const t = Math.max(0, Math.min(1, (1.0 - edge) / 0.32));
+      const a = t * t * (3 - 2 * t) * 0.56;
+      const idx = (y * s + x) * 4;
+      img.data[idx] = 8;
+      img.data[idx + 1] = 10;
+      img.data[idx + 2] = 14;
+      img.data[idx + 3] = Math.round(a * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -894,80 +964,100 @@ function createCheckeredOpsTexture() {
 }
 
 /**
- * Architectural MRO Aircraft Maintenance Hangar 3D Builder:
- * Ribbed steel cladding, curved vaulted roof with red obstruction beacons, segmented bi-fold hangar doors,
- * overhead guide beam, apron bay floodlights, and 2-story glazed engineering annex wing!
+ * Authentic Mirabel / A220 Final Assembly Aerospace Hangar 3D Builder:
+ * Corrugated ribbed steel cladding, wide-span trussed industrial flat-pitched roof with standing-seam parapets,
+ * rooftop HVAC louver packs, wide multi-panel sliding hangar doors with weathered lower grime,
+ * recessed dark reflective engineering annex, and apron floodlight booms!
  */
 function createHangar3D(width, height, depth, accentHex, sharedMats) {
   const g = new THREE.Group();
-  const wallMat = sharedMats?.hangarWallMat || new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5, metalness: 0.28 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.34, metalness: 0.48 });
-  const bayMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
-  const doorPanelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.52, metalness: 0.45 });
-  const steelTrimMat = sharedMats?.jetwayLegMat || new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.72 });
+  const wallMat = sharedMats?.hangarWallMat || new THREE.MeshStandardMaterial({ color: 0xcfd6de, roughness: 0.56, metalness: 0.30 });
+  const roofDeckMat = new THREE.MeshStandardMaterial({ color: 0x5c6672, roughness: 0.58, metalness: 0.34 });
+  const parapetMat = new THREE.MeshStandardMaterial({ color: 0x353e49, roughness: 0.48, metalness: 0.45 });
+  const bayMat = new THREE.MeshStandardMaterial({ color: 0x10151c, roughness: 0.90 });
+  const doorPanelMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.56, metalness: 0.38 });
+  const doorGrimeMat = new THREE.MeshStandardMaterial({ color: 0x2d343e, roughness: 0.84, metalness: 0.20 });
+  const steelTrimMat = sharedMats?.jetwayLegMat || new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42, metalness: 0.65 });
 
-  const wallGeo = new THREE.BoxGeometry(width, height * 0.66, depth);
+  // Main wide-span corrugated steel hangar walls
+  const wallH = height * 0.72;
+  const wallGeo = new THREE.BoxGeometry(width, wallH, depth);
   const wUv = wallGeo.attributes.uv;
   for (let i = 0; i < wUv.count; i++) {
     wUv.setXY(i, wUv.getX(i) * 3.0, 0.51 + wUv.getY(i) * 0.48);
   }
   const walls = new THREE.Mesh(wallGeo, wallMat);
-  walls.position.y = height * 0.33;
+  walls.position.y = wallH * 0.5;
   walls.castShadow = true;
   walls.receiveShadow = true;
   g.add(walls);
 
-  // Curved vaulted aerospace roof + overhanging eaves
-  const archGeo = new THREE.CylinderGeometry(width * 0.53, width * 0.53, depth + 3.2, 18, 1, false, 0, Math.PI);
-  archGeo.rotateZ(Math.PI / 2);
-  archGeo.rotateY(Math.PI / 2);
-  const roof = new THREE.Mesh(archGeo, roofMat);
-  roof.scale.set(1, 0.42, 1);
-  roof.position.y = height * 0.63;
-  roof.castShadow = true;
-  g.add(roof);
+  // Authentic Mirabel wide-span industrial shallow-slope trussed roof deck + dark steel fascia parapet!
+  const roofBox = new THREE.Mesh(new THREE.BoxGeometry(width + 1.8, 1.8, depth + 1.8), parapetMat);
+  roofBox.position.y = wallH + 0.9;
+  roofBox.castShadow = true;
+  g.add(roofBox);
+  const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(width * 0.84, 2.2, depth * 0.94), roofDeckMat);
+  upperDeck.position.y = wallH + 2.4;
+  g.add(upperDeck);
 
-  // Segmented sliding steel hangar doors facing west apron (-X) + overhead structural guide rail
-  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.4, height * 0.58, depth * 0.76), bayMat);
-  doorFrame.position.set(-width / 2 - 0.15, height * 0.29, 0);
-  g.add(doorFrame);
-
-  const railBeam = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.3, depth * 0.84), steelTrimMat);
-  railBeam.position.set(-width / 2 - 0.5, height * 0.60, 0);
-  g.add(railBeam);
-
-  // 4 sliding corrugated door leaves (slightly parted in center revealing warm illuminated MRO bay interior!)
-  const leafSpan = (depth * 0.72) / 4;
-  [-1.55, -0.58, 0.58, 1.55].forEach((mult, idx) => {
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.65, height * 0.54, leafSpan * 0.90), doorPanelMat);
-    leaf.position.set(-width / 2 - 0.55 - (idx % 2) * 0.28, height * 0.27, mult * leafSpan);
-    leaf.castShadow = true;
-    g.add(leaf);
+  // Rooftop industrial HVAC exhaust units, condenser packs & structural trusses
+  [-depth * 0.28, 0, depth * 0.28].forEach((hz) => {
+    const hvac = new THREE.Mesh(new THREE.BoxGeometry(8.5, 2.6, 6.2), steelTrimMat);
+    hvac.position.set(width * 0.14, wallH + 4.4, hz);
+    const fanCap = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.5, 0.8, 8), parapetMat);
+    fanCap.position.set(width * 0.14, wallH + 6.0, hz);
+    g.add(hvac, fanCap);
   });
 
-  // Glowing overhead apron floodlight fixtures along hangar fascia
-  const floodMat = sharedMats?.floodLampMat || new THREE.MeshBasicMaterial({ color: 0xfef08a });
-  for (let lz = -depth * 0.34; lz <= depth * 0.34; lz += depth * 0.22) {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 2.8), floodMat);
-    lamp.position.set(-width / 2 - 1.0, height * 0.61, lz);
-    g.add(lamp);
-  }
+  // Wide multi-panel sliding hangar bay doors facing west apron (-X) + overhead structural box beam + lower weathering strip!
+  const doorH = wallH * 0.80;
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.4, doorH, depth * 0.78), bayMat);
+  doorFrame.position.set(-width / 2 - 0.12, doorH * 0.5, 0);
+  g.add(doorFrame);
 
-  // Attached 2-story MRO Engineering Office Annex on south/east side
-  const annex = new THREE.Mesh(new THREE.BoxGeometry(width * 0.34, height * 0.38, depth * 0.55), sharedMats?.termGlassMat || wallMat);
-  annex.position.set(width * 0.52, height * 0.19, depth * 0.12);
+  const railBeam = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.6, depth * 0.88), parapetMat);
+  railBeam.position.set(-width / 2 - 0.65, doorH + 0.8, 0);
+  g.add(railBeam);
+
+  // 6 realistic sliding hangar door panels with weathered dark bottom splash/grime bands
+  const leafSpan = (depth * 0.74) / 6;
+  [-2.55, -1.55, -0.58, 0.58, 1.55, 2.55].forEach((mult, idx) => {
+    const lx = -width / 2 - 0.55 - (idx % 2) * 0.30;
+    const lz = mult * leafSpan;
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.62, doorH - 0.4, leafSpan * 0.92), doorPanelMat);
+    leaf.position.set(lx, doorH * 0.5, lz);
+    leaf.castShadow = true;
+    const grimeStrip = new THREE.Mesh(new THREE.BoxGeometry(0.66, 2.2, leafSpan * 0.92), doorGrimeMat);
+    grimeStrip.position.set(lx, 1.1, lz);
+    g.add(leaf, grimeStrip);
+  });
+
+  // Subtle recessed dark-tinted glass office strip along south/east 2-story engineering annex
+  const annex = new THREE.Mesh(new THREE.BoxGeometry(width * 0.34, height * 0.40, depth * 0.58), sharedMats?.termGlassMat || wallMat);
+  annex.position.set(width * 0.52, height * 0.20, depth * 0.10);
   annex.castShadow = true;
   annex.receiveShadow = true;
   g.add(annex);
-  const annexRoof = new THREE.Mesh(new THREE.BoxGeometry(width * 0.38, 0.8, depth * 0.59), steelTrimMat);
-  annexRoof.position.set(width * 0.52, height * 0.39, depth * 0.12);
+  const annexRoof = new THREE.Mesh(new THREE.BoxGeometry(width * 0.38, 1.0, depth * 0.62), parapetMat);
+  annexRoof.position.set(width * 0.52, height * 0.41, depth * 0.10);
   g.add(annexRoof);
 
-  // Red roof corner obstruction lights
+  // Overhead apron floodlight booms along hangar door fascia
+  const floodMat = sharedMats?.floodLampMat || new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
+  for (let lz = -depth * 0.36; lz <= depth * 0.36; lz += depth * 0.24) {
+    const boom = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.25, 0.35), parapetMat);
+    boom.position.set(-width / 2 - 1.1, doorH + 1.5, lz);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.42, 2.2), floodMat);
+    lamp.position.set(-width / 2 - 1.7, doorH + 1.35, lz);
+    g.add(boom, lamp);
+  }
+
+  // Red roof corner aviation obstruction lights
   if (sharedMats?.redEndMat) {
     [[-width * 0.48, -depth * 0.48], [-width * 0.48, depth * 0.48], [width * 0.48, -depth * 0.48], [width * 0.48, depth * 0.48]].forEach(([rx, rz]) => {
       const ob = new THREE.Mesh(sharedMats.taxiBulbGeo, sharedMats.redEndMat);
-      ob.position.set(rx, height * 0.68, rz);
+      ob.position.set(rx, wallH + 2.0, rz);
       g.add(ob);
     });
   }
@@ -976,8 +1066,9 @@ function createHangar3D(width, height, depth, accentHex, sharedMats) {
 }
 
 /**
- * Procedural 512x256 Architectural Glass Concourse Curtain-Wall Texture (Albedo + Emissive)
- * Renders multi-level illuminated airport terminal windows, aluminum mullions & Gates A1/A2/A3!
+ * Procedural 512x256 Photorealistic Architectural Dark-Glass Airport Terminal Curtain-Wall Texture (Albedo + Emissive)
+ * Dark reflective slate glass (#0b1118) + brushed aluminum mullions & spandrels + understated dusk departure lounge glow!
+ * ZERO bright cyan bands, ZERO cartoonish neon yellow panels!
  */
 function createTerminalFacadeTextures() {
   if (typeof document === 'undefined') return { map: null, emissiveMap: null };
@@ -989,68 +1080,79 @@ function createTerminalFacadeTextures() {
   const cEm = make();
   const eCtx = cEm.getContext('2d');
 
-  // Architectural dark tinted blue-slate glass base + dark unlit spandrels
-  ctx.fillStyle = '#0d2136';
+  // Deep architectural charcoal-slate glass base (#0b1016)
+  ctx.fillStyle = '#0c1219';
   ctx.fillRect(0, 0, w, h);
   eCtx.fillStyle = '#000000';
   eCtx.fillRect(0, 0, w, h);
 
   // Two concourse glazing bands (upper departures lounge + lower apron ops level)
   const bands = [
-    { y: 24, bh: 92, warm: '#ffdfa4', cool: '#bae6fd' },
-    { y: 146, bh: 82, warm: '#fde68a', cool: '#93c5fd' }
+    { y: 24, bh: 92, warm: '#d8be96', cool: '#b4cce0' },
+    { y: 146, bh: 82, warm: '#cbb088', cool: '#a3bdd2' }
   ];
   bands.forEach((b, bIdx) => {
     for (let col = 0; col < 16; col++) {
       const x = col * 32;
-      const lit = ((col * 7 + bIdx * 5) % 4) !== 0;
+      const lit = ((col * 7 + bIdx * 5) % 5) < 2;
       const g = ctx.createLinearGradient(x, b.y, x, b.y + b.bh);
-      g.addColorStop(0, lit ? '#1e4b73' : '#0b1e30');
-      g.addColorStop(0.55, lit ? '#2d638c' : '#0f2740');
-      g.addColorStop(1, lit ? '#173854' : '#0a1929');
+      g.addColorStop(0.0, lit ? '#16212c' : '#0b1016');
+      g.addColorStop(0.55, lit ? '#1c2a38' : '#0e151d');
+      g.addColorStop(1.0, lit ? '#111a24' : '#090e14');
       ctx.fillStyle = g;
-      ctx.fillRect(x + 3, b.y, 26, b.bh);
+      ctx.fillRect(x + 2, b.y, 28, b.bh);
 
-      // Subtle architectural interior ceiling ribs & glass sky reflection streak
-      ctx.fillStyle = 'rgba(226, 240, 255, 0.14)';
-      ctx.fillRect(x + 5, b.y + 4, 22, 10);
+      // Subtle architectural interior ceiling baffle reflection
+      ctx.fillStyle = 'rgba(200, 215, 232, 0.08)';
+      ctx.fillRect(x + 4, b.y + 4, 24, 9);
 
       if (lit) {
         const eg = eCtx.createLinearGradient(x, b.y, x, b.y + b.bh);
-        eg.addColorStop(0, bIdx === 0 ? b.warm : b.cool);
-        eg.addColorStop(1, '#3b2e1a');
+        eg.addColorStop(0.0, bIdx === 0 ? b.warm : b.cool);
+        eg.addColorStop(0.65, '#3b3328');
+        eg.addColorStop(1.0, '#12100d');
         eCtx.fillStyle = eg;
-        eCtx.fillRect(x + 4, b.y + 4, 24, b.bh - 8);
+        eCtx.fillRect(x + 4, b.y + 6, 24, b.bh - 12);
       }
     }
   });
 
-  // Brushed aluminum horizontal slab spandrel & roof fascia + vertical curtain-wall mullions
-  ctx.fillStyle = '#cbd5e1';
+  // Brushed architectural aluminum horizontal slab spandrel & roof fascia + dark vertical curtain-wall mullions
+  ctx.fillStyle = '#a8b1bc';
   ctx.fillRect(0, 0, w, 20);
   ctx.fillRect(0, 120, w, 22);
+  ctx.fillStyle = '#7b838e';
   ctx.fillRect(0, 232, w, 24);
-  ctx.fillStyle = '#64748b';
+  ctx.fillStyle = '#333c47';
   for (let x = 0; x <= w; x += 32) {
     ctx.fillRect(x - 1.5, 0, 3, h);
   }
 
-  // Illuminated Gate Headers on mid spandrel
+  // Crisp aspect-compensated dark-slate Gate Header Plaques (A1, A2, A3 — zero horizontal stretch on 112m terminal!)
   const gates = ['GATE A1', 'GATE A2', 'GATE A3'];
-  ctx.font = 'bold 13px "Inter", "Arial", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  eCtx.font = 'bold 13px "Inter", "Arial", sans-serif';
-  eCtx.textAlign = 'center';
-  eCtx.textBaseline = 'middle';
   gates.forEach((label, idx) => {
     const gx = 92 + idx * 164;
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(gx - 38, 122, 76, 18);
-    ctx.fillStyle = '#facc15';
-    ctx.fillText(label, gx, 131);
-    eCtx.fillStyle = '#fde047';
-    eCtx.fillText(label, gx, 131);
+    ctx.fillStyle = '#141920';
+    ctx.fillRect(gx - 22, 123, 44, 16);
+    ctx.save();
+    ctx.translate(gx, 131);
+    ctx.scale(0.32, 1.0);
+    ctx.font = '800 13px "Inter", "Arial", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#e5e7eb';
+    ctx.fillText(label, 0, 0);
+    ctx.restore();
+
+    eCtx.save();
+    eCtx.translate(gx, 131);
+    eCtx.scale(0.32, 1.0);
+    eCtx.font = '800 13px "Inter", "Arial", sans-serif';
+    eCtx.textAlign = 'center';
+    eCtx.textBaseline = 'middle';
+    eCtx.fillStyle = '#d4c39a';
+    eCtx.fillText(label, 0, 0);
+    eCtx.restore();
   });
 
   const map = new THREE.CanvasTexture(cCol);
@@ -1131,31 +1233,33 @@ function createDistanceSignTexture(digit) {
  */
 function createTerminal3D(ap, sharedMats) {
   const g = new THREE.Group();
-  const accentMat = new THREE.MeshStandardMaterial({ color: ap.accent, roughness: 0.34, metalness: 0.45 });
+  // Realistic brushed dark-charcoal architectural aluminum fascia (NO bright cyan stripe!)
+  const fasciaMat = new THREE.MeshStandardMaterial({ color: 0x2c343f, roughness: 0.42, metalness: 0.56 });
+  const concretePlinthMat = new THREE.MeshStandardMaterial({ color: 0x8e96a0, roughness: 0.82, metalness: 0.08 });
 
-  // Main 2-story glazed departure concourse (centered at local (0, 0, 0), spanning z = -56..+56)
+  // Grounded reinforced concrete base plinth + main 2-story dark-glazed concourse
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(35.6, 1.4, 113.6), concretePlinthMat);
+  plinth.position.y = 0.7;
+  g.add(plinth);
   const body = new THREE.Mesh(new THREE.BoxGeometry(34, 14.5, 112), sharedMats.termGlassMat);
   body.position.y = 7.25;
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
 
-  // Swept cantilevered aerospace wing-profile roof canopy with bright soffit overhang
-  const mainRoof = new THREE.Mesh(new THREE.BoxGeometry(44, 1.8, 120), sharedMats.termRoofMat);
+  // Swept cantilevered aerospace wing-profile roof canopy with dark anodized steel fascia
+  const mainRoof = new THREE.Mesh(new THREE.BoxGeometry(44, 1.6, 120), sharedMats.termRoofMat);
   mainRoof.position.set(-1.5, 15.2, 0);
   mainRoof.castShadow = true;
   g.add(mainRoof);
 
-  // Curved aerodynamic roof crest + linear skylight spine
-  const roofCrest = new THREE.Mesh(new THREE.CylinderGeometry(10.5, 10.5, 116, 12, 1, false, 0, Math.PI), sharedMats.termRoofMat);
-  roofCrest.rotation.z = Math.PI / 2;
-  roofCrest.rotation.y = Math.PI / 2;
-  roofCrest.scale.set(1.0, 0.24, 1.0);
-  roofCrest.position.set(-1, 16.0, 0);
+  // Subtle architectural steel clerestory skylight spine
+  const roofCrest = new THREE.Mesh(new THREE.BoxGeometry(16, 1.8, 108), fasciaMat);
+  roofCrest.position.set(-1.0, 16.6, 0);
   g.add(roofCrest);
 
-  // Accent airline architectural fascia band along roof lip
-  const fascia = new THREE.Mesh(new THREE.BoxGeometry(44.4, 0.75, 120.4), accentMat);
+  // Sleek dark-anodized architectural fascia lip (ZERO neon cyan!)
+  const fascia = new THREE.Mesh(new THREE.BoxGeometry(44.6, 0.85, 120.6), fasciaMat);
   fascia.position.set(-1.5, 14.4, 0);
   g.add(fascia);
 
@@ -1252,75 +1356,104 @@ function createTerminal3D(ap, sharedMats) {
 }
 
 /**
- * Upgraded Architectural ATC Control Tower with TRACON Operations Base, Catwalk Gallery,
- * Slanted Panoramic Cab, Interior Consoles, Rotating Aerodrome Beacon & ASR Surveillance Radar!
+ * Authentic Mirabel / NAV CANADA ATC Control Tower:
+ * Tapered architectural precast concrete shaft, flared observation deck, OUTWARD-CANTED dark anti-glare cab glass
+ * with crisp angled mullions & interior console ring, rooftop fiberglass radar radome, antenna cluster & red beacons!
+ * ZERO bright cyan stripe, ZERO glowing yellow terminal windows on the cab!
  */
 function createControlTower3D(towerColorHex, accentHex, sharedMats) {
   const g = new THREE.Group();
-  const concreteMat = new THREE.MeshStandardMaterial({ color: towerColorHex, roughness: 0.58, metalness: 0.12 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.3, metalness: 0.45 });
+  const concreteMat = new THREE.MeshStandardMaterial({ color: 0xbcc3cb, roughness: 0.72, metalness: 0.08 });
+  const darkCladMat = new THREE.MeshStandardMaterial({ color: 0x2c343f, roughness: 0.48, metalness: 0.48 });
+  const mullionMat = new THREE.MeshStandardMaterial({ color: 0x1c222a, roughness: 0.44, metalness: 0.62 });
 
-  // 2-story TRACON / Airport Ops Base Building with glazed windows & rooftop HVAC
+  // 2-story NAV CANADA TRACON / Operations Base Building with dark recessed strip windows
   const base = new THREE.Mesh(new THREE.BoxGeometry(24, 9.2, 24), concreteMat);
   base.position.y = 4.6;
   base.castShadow = true;
   base.receiveShadow = true;
   g.add(base);
-  const baseWin = new THREE.Mesh(new THREE.BoxGeometry(24.3, 3.2, 20.5), sharedMats.towerGlassMat);
+  const baseWin = new THREE.Mesh(new THREE.BoxGeometry(24.3, 2.8, 20.5), sharedMats.atcCabGlassMat);
   baseWin.position.y = 6.2;
   g.add(baseWin);
-  const baseTrim = new THREE.Mesh(new THREE.BoxGeometry(25.2, 0.85, 25.2), accentMat);
+  const baseTrim = new THREE.Mesh(new THREE.BoxGeometry(25.2, 0.9, 25.2), darkCladMat);
   baseTrim.position.y = 9.4;
   g.add(baseTrim);
 
-  // Tapered fluted tower shaft + external elevator core spine
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 6.4, 32.5, 8), concreteMat);
+  // Tapered precast concrete tower shaft + external elevator/stairwell core spine
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 6.6, 32.5, 8), concreteMat);
   shaft.position.y = 25.2;
   shaft.castShadow = true;
   g.add(shaft);
-  const liftCore = new THREE.Mesh(new THREE.BoxGeometry(3.2, 33, 3.6), sharedMats.jetwayLegMat);
+  const liftCore = new THREE.Mesh(new THREE.BoxGeometry(3.2, 33, 3.8), darkCladMat);
   liftCore.position.set(4.8, 25.2, 0);
   liftCore.castShadow = true;
   g.add(liftCore);
 
-  // Sub-cab equipment deck + cantilevered exterior observation catwalk balcony & railing
-  const deck = new THREE.Mesh(new THREE.CylinderGeometry(9.8, 6.6, 3.4, 8), accentMat);
+  // Flared sub-cab equipment level (dark architectural steel cladding — ZERO cyan!) + exterior catwalk gallery
+  const deck = new THREE.Mesh(new THREE.CylinderGeometry(9.6, 6.2, 3.8, 8), darkCladMat);
   deck.position.y = 41.6;
   deck.castShadow = true;
   g.add(deck);
   const catwalk = new THREE.Mesh(new THREE.CylinderGeometry(11.4, 11.2, 0.65, 8), concreteMat);
-  catwalk.position.y = 43.4;
+  catwalk.position.y = 43.5;
   g.add(catwalk);
   const railing = new THREE.Mesh(new THREE.CylinderGeometry(11.3, 11.3, 1.15, 8, 1, true), sharedMats.jetwayLegMat);
-  railing.position.y = 44.2;
+  railing.position.y = 44.3;
   g.add(railing);
 
-  // Slanted outward-angled panoramic ATC glass cab + visible glowing radar controller consoles inside
-  const cab = new THREE.Mesh(new THREE.CylinderGeometry(11.0, 9.1, 6.4, 8), sharedMats.towerGlassMat);
-  cab.position.y = 46.6;
+  // Authentic OUTWARD-CANTED Dark Anti-Glare Panoramic ATC Cab Glass (wider top than base to eliminate glare!)
+  const cab = new THREE.Mesh(new THREE.CylinderGeometry(11.6, 8.6, 6.2, 8), sharedMats.atcCabGlassMat);
+  cab.position.y = 46.8;
   g.add(cab);
-  const consoleRing = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.6, 1.6, 8), sharedMats.papiHousingMat);
-  consoleRing.position.y = 44.8;
+  // 8 Angled Dark Steel Corner Window Mullions + Interior Radar Console Desk Ring
+  for (let m = 0; m < 8; m++) {
+    const a = (m / 8) * Math.PI * 2 + Math.PI / 8;
+    const midR = 10.15;
+    const mul = new THREE.Mesh(new THREE.BoxGeometry(0.28, 6.8, 0.36), mullionMat);
+    mul.position.set(Math.cos(a) * midR, 46.8, Math.sin(a) * midR);
+    mul.rotation.y = -a;
+    mul.rotation.z = -0.44; // Canted outward matching the exact anti-glare window slope!
+    g.add(mul);
+  }
+  const consoleRing = new THREE.Mesh(new THREE.CylinderGeometry(7.0, 7.4, 1.7, 8), sharedMats.papiHousingMat);
+  consoleRing.position.y = 44.9;
   g.add(consoleRing);
 
-  // Overhanging aerodynamic sunshade roof + twin VHF communication masts + red obstruction lights
-  const roof = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 11.4, 1.8, 8), concreteMat);
-  roof.position.y = 50.6;
+  // Overhanging aerodynamic sunshade concrete/steel roof + fiberglass radar radome + VHF/UHF antenna cluster!
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(12.6, 11.6, 1.8, 8), concreteMat);
+  roof.position.y = 50.8;
   roof.castShadow = true;
   g.add(roof);
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 8.2, 8), concreteMat);
-  mast.position.y = 55.0;
+  const roofParapet = new THREE.Mesh(new THREE.CylinderGeometry(12.8, 12.8, 0.6, 8), darkCladMat);
+  roofParapet.position.y = 51.8;
+  g.add(roofParapet);
+
+  // White Fiberglass Rooftop ASDE-X / Ground-Radar Geodesic Radome on Pedestal
+  const radomePed = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.7, 2.6, 10), darkCladMat);
+  radomePed.position.set(-4.2, 53.0, -2.6);
+  const radomeBall = new THREE.Mesh(new THREE.SphereGeometry(2.35, 12, 10), sharedMats.gseWhiteMat);
+  radomeBall.position.set(-4.2, 55.6, -2.6);
+  g.add(radomePed, radomeBall);
+
+  // Central beacon mast + multi-mast VHF/UHF communication antenna cluster + red obstruction beacons
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.44, 8.2, 8), concreteMat);
+  mast.position.y = 55.2;
   g.add(mast);
-  const vhfMast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 6.8, 6), sharedMats.poleMat);
-  vhfMast.position.set(-5.2, 54.6, 3.6);
-  g.add(vhfMast);
-  const obLight = new THREE.Mesh(sharedMats.taxiBulbGeo, sharedMats.redEndMat);
-  obLight.position.set(-5.2, 58.2, 3.6);
-  g.add(obLight);
+  [[-5.2, 3.6, 6.8], [-2.2, 5.2, 5.4], [2.8, -4.6, 5.8]].forEach(([ax, az, ah], idx) => {
+    const vhf = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.19, ah, 6), sharedMats.poleMat);
+    vhf.position.set(ax, 51.8 + ah * 0.5, az);
+    g.add(vhf);
+    if (idx < 2) {
+      const obLight = new THREE.Mesh(sharedMats.taxiBulbGeo, sharedMats.redEndMat);
+      obLight.position.set(ax, 52.0 + ah, az);
+      g.add(obLight);
+    }
+  });
 
   // Rotating Green-White Aerodrome Beacon (1 single basicVcMat draw call!)
   const beaconGroup = new THREE.Group();
-  beaconGroup.position.y = 59.2;
+  beaconGroup.position.y = 59.4;
   const housing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.2, 1.2), sharedMats.taxiBlackMat);
   const bulbW = new THREE.Mesh(sharedMats.beaconBulbGeo, sharedMats.edgeWhiteMat);
   bulbW.position.x = 1.4;
@@ -1331,10 +1464,10 @@ function createControlTower3D(towerColorHex, accentHex, sharedMats) {
 
   // Rotating Airport Surveillance Radar (ASR) Antenna Dish on Tower Roof Deck
   const radarPed = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 3.2, 8), sharedMats.poleMat);
-  radarPed.position.set(5.6, 52.9, 0);
+  radarPed.position.set(5.4, 53.0, 0.4);
   g.add(radarPed);
   const radarGroup = new THREE.Group();
-  radarGroup.position.set(5.6, 54.8, 0);
+  radarGroup.position.set(5.4, 54.9, 0.4);
   const dish = new THREE.Mesh(
     new THREE.CylinderGeometry(2.9, 2.9, 1.85, 10, 1, true, -0.75, 1.5),
     sharedMats.radarDishMat
@@ -1342,7 +1475,7 @@ function createControlTower3D(towerColorHex, accentHex, sharedMats) {
   dish.rotation.z = Math.PI / 2;
   dish.rotation.y = Math.PI / 2;
   dish.position.z = -1.6;
-  const feedArm = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 2.2), accentMat);
+  const feedArm = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 2.2), darkCladMat);
   feedArm.position.z = 0.8;
   radarGroup.add(dish, feedArm);
   g.add(radarGroup);
@@ -1739,33 +1872,34 @@ function createMountedTaxiSign(boardGeo, sharedMats) {
 
 function createAirportLandmark(ap, sharedMats) {
   const g = new THREE.Group();
-  const accentMat = new THREE.MeshStandardMaterial({ color: ap.accent, roughness: 0.3, metalness: 0.5 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4, metalness: 0.2 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.65 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x0c4a6e, roughness: 0.14, metalness: 0.42 });
+  // Realistic muted architectural aerospace materials (ZERO bright neon primitives!)
+  const slateMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.48, metalness: 0.45 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xcbd2da, roughness: 0.56, metalness: 0.18 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x262e38, roughness: 0.48, metalness: 0.58 });
+  const glassMat = sharedMats?.atcCabGlassMat || new THREE.MeshStandardMaterial({ color: 0x0b1118, roughness: 0.08, metalness: 0.65 });
 
   if (ap.landmark === 'propulsion_lab') {
     const duct1 = new THREE.Mesh(new THREE.CylinderGeometry(9, 12, 48, 18), whiteMat);
     duct1.rotation.x = Math.PI / 2; duct1.position.set(170, 14, -140); duct1.castShadow = true;
-    const duct2 = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 44, 18), accentMat);
+    const duct2 = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 44, 18), slateMat);
     duct2.rotation.x = Math.PI / 2; duct2.position.set(205, 14, -140);
     const cross1 = new THREE.Mesh(new THREE.BoxGeometry(42, 18, 16), darkMat); cross1.position.set(187, 14, -165);
     const cross2 = new THREE.Mesh(new THREE.BoxGeometry(42, 18, 16), darkMat); cross2.position.set(187, 14, -115);
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(10, 44, 10), accentMat); tower.position.set(195, 22, -230); tower.castShadow = true;
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(10, 44, 10), slateMat); tower.position.set(195, 22, -230); tower.castShadow = true;
     const rocketBody = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 26, 16), whiteMat); rocketBody.position.set(182, 15, -230);
-    const rocketCone = new THREE.Mesh(new THREE.ConeGeometry(2.2, 6, 16), accentMat); rocketCone.position.set(182, 31, -230);
+    const rocketCone = new THREE.Mesh(new THREE.ConeGeometry(2.2, 6, 16), darkMat); rocketCone.position.set(182, 31, -230);
     g.add(duct1, duct2, cross1, cross2, tower, rocketBody, rocketCone);
   } else if (ap.landmark === 'assembly_plant') {
-    const fal1 = createHangar3D(88, 34, 110, '#1d4ed8', sharedMats); fal1.position.set(195, 0, -165);
-    const fal2 = createHangar3D(88, 34, 110, '#0284c7', sharedMats); fal2.position.set(195, 0, 150);
+    const fal1 = createHangar3D(88, 34, 110, '#3a4654', sharedMats); fal1.position.set(195, 0, -165);
+    const fal2 = createHangar3D(88, 34, 110, '#465260', sharedMats); fal2.position.set(195, 0, 150);
     g.add(fal1, fal2);
   } else if (ap.landmark === 'hq_tower') {
-    const t1 = new THREE.Mesh(new THREE.BoxGeometry(46, 82, 36), glassMat); t1.position.set(198, 41, -150); t1.castShadow = true;
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(50, 5, 40), accentMat); crown.position.set(198, 83, -150);
+    const t1 = new THREE.Mesh(new THREE.BoxGeometry(46, 72, 36), glassMat); t1.position.set(198, 36, -150); t1.castShadow = true;
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(49, 4.5, 39), darkMat); crown.position.set(198, 73, -150);
     g.add(t1, crown);
   } else if (ap.landmark === 'campus') {
     const hall = new THREE.Mesh(new THREE.BoxGeometry(64, 22, 42), whiteMat); hall.position.set(192, 11, -155); hall.castShadow = true;
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(20, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), accentMat); dome.position.set(192, 22, -155);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(20, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), slateMat); dome.position.set(192, 22, -155);
     g.add(hall, dome);
   } else {
     [-165, -105].forEach((zz) => {
@@ -1781,37 +1915,40 @@ function createAirportLandmark(ap, sharedMats) {
  * Helper to add a complete lighted runway strip at local offset `offsetX` inside an airport group.
  * Static edge/threshold/end light halos are pushed into `haloPts` for single-draw-call GPU Points batching!
  */
-function addRunwayStrip(group, offsetX, endIdxA, endIdxB, decalAtlasMat, decalRows, sharedMats, haloPts, whiteLineSpecs, lightBatch, dynLightsBatch, addDistSigns = false) {
-  // 1. High-Frequency Tiled Weathered Grooved Asphalt Runway + Gravel/Asphalt Shoulder
+function addRunwayStrip(group, offsetX, endIdxA, endIdxB, decalAtlasMat, decalRows, sharedMats, haloPts, runwayWhiteSpecs, lightBatch, dynLightsBatch, addDistSigns = false) {
+  // 1. High-Frequency Tiled Weathered Grooved Asphalt Runway (top = +0.060 m) + Gravel Shoulder (top = +0.015 m)
+  //    Strictly ordered in both Y and polygonOffset so zero z-fighting ever occurs from 5 m to 5 km!
   const rwMesh = new THREE.Mesh(new THREE.BoxGeometry(RUNWAY_WIDTH, 1.2, RUNWAY_LENGTH), sharedMats.runwayAsphaltMat);
-  rwMesh.position.set(offsetX, -0.52, 0);
+  rwMesh.position.set(offsetX, -0.540, 0);
   rwMesh.receiveShadow = true;
   group.add(rwMesh);
 
   const shoulder = new THREE.Mesh(new THREE.BoxGeometry(RUNWAY_WIDTH + 22, 1.0, RUNWAY_LENGTH + 110), sharedMats.shoulderMat);
-  shoulder.position.set(offsetX, -0.475, 0);
+  shoulder.position.set(offsetX, -0.485, 0);
   shoulder.receiveShadow = true;
   group.add(shoulder);
 
-  // 2. Crisp Un-Stretched Runway End Markings + Tapering Dark Rubber Touchdown Skid Marks (1 shared atlas per airport!)
+  // 2. Crisp Un-Stretched Runway End Markings + Tapering Dark Rubber Touchdown Skid Marks (y = +0.072 m, renderOrder = 1!)
   if (decalAtlasMat) {
     const decalA = new THREE.Mesh(createSubUvPlaneGeo(48, 480, endIdxA % 2, Math.floor(endIdxA / 2), 2, decalRows), decalAtlasMat);
-    decalA.position.set(offsetX, 0.086, RUNWAY_HALF_LEN - 240);
+    decalA.position.set(offsetX, 0.072, RUNWAY_HALF_LEN - 240);
     decalA.receiveShadow = true;
+    decalA.renderOrder = 1;
     group.add(decalA);
 
     const decalB = new THREE.Mesh(createSubUvPlaneGeo(48, 480, endIdxB % 2, Math.floor(endIdxB / 2), 2, decalRows), decalAtlasMat);
-    decalB.position.set(offsetX, 0.086, -RUNWAY_HALF_LEN + 240);
+    decalB.position.set(offsetX, 0.072, -RUNWAY_HALF_LEN + 240);
     decalB.rotation.y = Math.PI;
     decalB.receiveShadow = true;
+    decalB.renderOrder = 1;
     group.add(decalB);
   }
 
-  // Runway weathered white side edge stripes & centerline dashes (batched into airport's 1 markings draw call!)
-  whiteLineSpecs.push({ x: offsetX - RUNWAY_HALF_WID + 1.8, z: 0, sx: 0.92, sz: RUNWAY_LENGTH - 32 });
-  whiteLineSpecs.push({ x: offsetX + RUNWAY_HALF_WID - 1.8, z: 0, sx: 0.92, sz: RUNWAY_LENGTH - 32 });
+  // Runway weathered white side edge stripes & centerline dashes (drawn strictly ABOVE runway top at y = +0.078 m!)
+  runwayWhiteSpecs.push({ x: offsetX - RUNWAY_HALF_WID + 1.8, z: 0, sx: 0.92, sz: RUNWAY_LENGTH - 32 });
+  runwayWhiteSpecs.push({ x: offsetX + RUNWAY_HALF_WID - 1.8, z: 0, sx: 0.92, sz: RUNWAY_LENGTH - 32 });
   for (let cz = -RUNWAY_HALF_LEN + 115; cz <= RUNWAY_HALF_LEN - 115; cz += 58) {
-    whiteLineSpecs.push({ x: offsetX, z: cz, sx: 0.95, sz: 30 });
+    runwayWhiteSpecs.push({ x: offsetX, z: cz, sx: 0.95, sz: 30 });
   }
 
   const pushPointHalo = (x, y, z, colorHex) => {
@@ -1823,7 +1960,7 @@ function addRunwayStrip(group, offsetX, endIdxA, endIdxB, decalAtlasMat, decalRo
   };
 
   // 3-4. Collect all grounded runway/threshold/end edge-light fixtures into airport-wide batched arrays!
-  const numEdgePairs = 26;
+  const numEdgePairs = Math.max(26, Math.round(RUNWAY_LENGTH / 72));
   for (let i = 0; i < numEdgePairs; i++) {
     const lz = -RUNWAY_HALF_LEN + 36 + (i / (numEdgePairs - 1)) * (RUNWAY_LENGTH - 72);
     const lxL = offsetX - RUNWAY_HALF_WID - 2.0;
@@ -1924,8 +2061,8 @@ function createChainLinkFenceTexture() {
 function addAirportPerimeterFence(group, ap, sharedMats) {
   const minX = ap.hasDualRunway ? -268 : -86;
   const maxX = 248;
-  const minZ = -976;
-  const maxZ = 976;
+  const minZ = -(RUNWAY_HALF_LEN + 76);
+  const maxZ = RUNWAY_HALF_LEN + 76;
   const fenceH = 3.8;
   const gateHalfW = 14;
 
@@ -2031,6 +2168,7 @@ export function buildAirports(worldRoot) {
   const shoulderTex = createRunwayShoulderTexture();
   const hangarCladdingTex = createHangarCladdingTexture();
   const firehouseTex = createFirehouseFacadeTexture();
+  const bldgAoTex = createBuildingContactAoTexture();
   // Pack corrugated hangar cladding (top half, horizontal wrap) + ARFF firehouse facade (bottom half) into 1 atlas (-1 draw call!)
   let buildingAtlasTex = hangarCladdingTex;
   if (typeof document !== 'undefined' && hangarCladdingTex?.image && firehouseTex?.image) {
@@ -2064,28 +2202,40 @@ export function buildAirports(worldRoot) {
     runwayAsphaltMat: new THREE.MeshStandardMaterial({
       map: runwayPbr.map,
       bumpMap: runwayPbr.bumpMap,
-      bumpScale: 0.035,
+      bumpScale: 0.012,
       roughnessMap: runwayPbr.roughnessMap,
       roughness: 1.0,
-      metalness: 0.04
+      metalness: 0.03,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -3
     }),
     apronMat: new THREE.MeshStandardMaterial({
       map: apronConcreteTex,
       color: apronConcreteTex ? 0xffffff : 0x4b5563,
       roughness: 0.88,
-      metalness: 0.04
+      metalness: 0.04,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 3
     }),
     taxiwayMat: new THREE.MeshStandardMaterial({
       map: taxiwayAsphaltTex,
       color: taxiwayAsphaltTex ? 0xffffff : 0x333c48,
       roughness: 0.90,
-      metalness: 0.05
+      metalness: 0.05,
+      polygonOffset: true,
+      polygonOffsetFactor: 0,
+      polygonOffsetUnits: 0
     }),
     shoulderMat: new THREE.MeshStandardMaterial({
       map: shoulderTex,
       color: shoulderTex ? 0xffffff : 0x3a3a36,
       roughness: 0.96,
-      metalness: 0.02
+      metalness: 0.02,
+      polygonOffset: true,
+      polygonOffsetFactor: 2,
+      polygonOffsetUnits: 6
     }),
     taxiYellowMat: new THREE.MeshBasicMaterial({ color: 0xc99c30 }),
     taxiBlackMat: new THREE.MeshBasicMaterial({ color: 0x11151c }),
@@ -2102,15 +2252,36 @@ export function buildAirports(worldRoot) {
     papiHousingMat: new THREE.MeshStandardMaterial({ color: 0x1a2028, roughness: 0.65, metalness: 0.45 }),
     papiLensMat: new THREE.MeshBasicMaterial({ color: 0xffffff }),
     instancedLightMat: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-    instancedMarkingMat: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    instancedMarkingMat: new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -5,
+      polygonOffsetUnits: -16
+    }),
     staticVcMat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.56, metalness: 0.26, side: THREE.DoubleSide }),
     basicVcMat: new THREE.MeshBasicMaterial({ vertexColors: true }),
     poleMat: new THREE.MeshStandardMaterial({ color: 0x8a95a3, metalness: 0.58, roughness: 0.44 }),
     junctionBoxMat: new THREE.MeshStandardMaterial({ color: 0x6f7882, metalness: 0.42, roughness: 0.56 }),
     concretePadMat: new THREE.MeshStandardMaterial({ color: 0x70747a, metalness: 0.05, roughness: 0.92 }),
     towerGlassMat: null, // aliased cleanly to termGlassMat below (-1 draw call!)
+    atcCabGlassMat: new THREE.MeshStandardMaterial({
+      color: 0x090e14,
+      roughness: 0.06,
+      metalness: 0.72,
+      envMapIntensity: 1.65
+    }),
+    bldgAoMat: new THREE.MeshBasicMaterial({
+      map: bldgAoTex,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -5,
+      polygonOffsetUnits: -15
+    }),
     gseGlassMat: new THREE.MeshStandardMaterial({
-      color: 0x0c2135, roughness: 0.12, metalness: 0.55
+      color: 0x0b1520, roughness: 0.10, metalness: 0.62
     }),
     radarDishMat: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.72, roughness: 0.28, side: THREE.DoubleSide }),
     termRoofMat: new THREE.MeshStandardMaterial({ color: 0xe6edf5, roughness: 0.36, metalness: 0.32 }),
@@ -2165,7 +2336,8 @@ export function buildAirports(worldRoot) {
       emissiveIntensity: 0.48,
       roughness: 0.42,
       polygonOffset: true,
-      polygonOffsetFactor: -2
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -12
     }),
     distSignGeos: [0, 1, 2].map((cell) => createAtlasBoxGeo(2.1, 1.85, 0.32, cell)),
     taxiSignGeos: {
@@ -2177,12 +2349,13 @@ export function buildAirports(worldRoot) {
     },
     termGlassMat: new THREE.MeshStandardMaterial({
       map: termTex.map,
-      emissive: 0xffdf99,
+      emissive: 0xffffff,
       emissiveMap: termTex.emissiveMap,
-      emissiveIntensity: 0.55,
-      color: termTex.map ? 0xffffff : 0x0f2a42,
-      roughness: 0.18,
-      metalness: 0.36
+      emissiveIntensity: 0.36,
+      color: termTex.map ? 0xffffff : 0x0d151e,
+      roughness: 0.12,
+      metalness: 0.58,
+      envMapIntensity: 1.45
     })
   };
   sharedMats.towerGlassMat = sharedMats.termGlassMat;
@@ -2201,7 +2374,8 @@ export function buildAirports(worldRoot) {
     const dynLightsBatch = []; // { x, y, z, radius, hex } -> PAPI lenses + ALSF-2 strobes + Wig-Wags in 1 InstancedMesh!
     const yellowLineSpecs = []; // { x, z, sx, sz, rotY? }
     const blackLineSpecs = [];  // High-contrast backing behind yellow taxiway markings
-    const whiteLineSpecs = [];  // Service road lanes, crosswalks, ERA dashes
+    const whiteLineSpecs = [];  // Apron service road lanes, crosswalks, ERA dashes
+    const runwayWhiteSpecs = []; // Runway centerline dashes & side edge stripes (strictly above runway top!)
     const redLineSpecs = [];    // Equipment Restraint Area (ERA) red safety perimeters
 
     // Helper: push high-contrast black-backed yellow taxiway centerline segment
@@ -2240,32 +2414,32 @@ export function buildAirports(worldRoot) {
       ? new THREE.MeshStandardMaterial({
           map: decalAtlasTex,
           transparent: true,
-          roughness: 0.84,
-          metalness: 0.04,
+          roughness: 0.86,
+          metalness: 0.03,
           depthWrite: false,
           polygonOffset: true,
-          polygonOffsetFactor: -2,
-          polygonOffsetUnits: -2
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -9
         })
       : null;
 
-    const { papiLights } = addRunwayStrip(group, 0, 0, 1, decalAtlasMat, decalRows, sharedMats, haloPts, whiteLineSpecs, lightBatch, dynLightsBatch, true);
+    const { papiLights } = addRunwayStrip(group, 0, 0, 1, decalAtlasMat, decalRows, sharedMats, haloPts, runwayWhiteSpecs, lightBatch, dynLightsBatch, true);
     let dualPapiLights = [];
 
     if (ap.hasDualRunway) {
-      const dualRes = addRunwayStrip(group, -190, 2, 3, decalAtlasMat, decalRows, sharedMats, haloPts, whiteLineSpecs, lightBatch, dynLightsBatch, false);
+      const dualRes = addRunwayStrip(group, -190, 2, 3, decalAtlasMat, decalRows, sharedMats, haloPts, runwayWhiteSpecs, lightBatch, dynLightsBatch, false);
       dualPapiLights = dualRes.papiLights;
 
       // Single Balanced Warm Apron & Runway Threshold Floodlight at CYMX
       const floodA = new THREE.PointLight(0xffeacc, 24, 290, 1.35);
-      floodA.position.set(22, 36, 655);
+      floodA.position.set(22, 36, TAXIWAY_CONN_Z + 5);
       group.add(floodA);
       apronFloodLights.push(floodA);
 
-      // Cross-taxiway connectors linking parallel runways 36L & 36R with shoulder stripes & Pattern-A hold bars
-      [-650, 0, 650].forEach((cz) => {
+      // Cross-taxiway connectors linking parallel runways 36L & 36R (top = +0.045 m, stopping cleanly at runway edges!)
+      [-TAXIWAY_CONN_Z, 0, TAXIWAY_CONN_Z].forEach((cz) => {
         const cross = new THREE.Mesh(new THREE.BoxGeometry(190 - RUNWAY_WIDTH, 1.0, 28), sharedMats.taxiwayMat);
-        cross.position.set(-95, -0.44, cz);
+        cross.position.set(-95, -0.455, cz);
         cross.receiveShadow = true;
         group.add(cross);
 
@@ -2284,52 +2458,59 @@ export function buildAirports(worldRoot) {
     }
 
     // 2. Concrete Apron + Full-Length Parallel Taxiway Alpha (TWY A @ lx = +94 m) + Connectors A1/A2/A3!
-    // Top elevations strictly layered above grass (0.00 m): shoulder +0.025, concrete apron +0.045, taxiway asphalt +0.060, runway +0.080!
+    // Strictly non-overlapping, polygonOffset-biased elevation ladder above terrain (0.000 m):
+    //   shoulder +0.015 m -> concrete apron +0.030 m -> taxiway asphalt +0.045 m -> runway +0.060 m!
     const apron = new THREE.Mesh(new THREE.BoxGeometry(182, 1.0, 410), sharedMats.apronMat);
-    apron.position.set(RUNWAY_HALF_WID + 94, -0.455, 5);
+    apron.position.set(RUNWAY_HALF_WID + 94, -0.470, 5);
     apron.receiveShadow = true;
     group.add(apron);
 
-    // Full-Length Parallel Taxiway Alpha (TWY A: lx = +94 m, width 24 m, lz = -676..+676 m!)
-    const twyAlpha = new THREE.Mesh(new THREE.BoxGeometry(24, 1.0, 1352), sharedMats.taxiwayMat);
-    twyAlpha.position.set(94, -0.44, 0);
+    // Full-Length Parallel Taxiway Alpha (TWY A: lx = +94 m, width 24 m, spans full connector length!)
+    const twyLen = TAXIWAY_CONN_Z * 2 + 52;
+    const twyAlpha = new THREE.Mesh(new THREE.BoxGeometry(24, 1.0, twyLen), sharedMats.taxiwayMat);
+    twyAlpha.position.set(94, -0.455, 0);
     twyAlpha.receiveShadow = true;
     group.add(twyAlpha);
 
     // Paved Asphalt Shoulders flanking Taxiway Alpha
-    const twyShoulderW = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.0, 1340), sharedMats.shoulderMat);
-    twyShoulderW.position.set(79.2, -0.475, 0);
-    const twyShoulderE = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.0, 1340), sharedMats.shoulderMat);
-    twyShoulderE.position.set(108.8, -0.475, 0);
+    const twyShoulderW = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.0, twyLen - 12), sharedMats.shoulderMat);
+    twyShoulderW.position.set(79.2, -0.485, 0);
+    const twyShoulderE = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.0, twyLen - 12), sharedMats.shoulderMat);
+    twyShoulderE.position.set(108.8, -0.485, 0);
     group.add(twyShoulderW, twyShoulderE);
 
     // High-Contrast Black-Backed Continuous Yellow Centerline + Double Solid Yellow Edge Stripes on TWY A!
-    pushTaxiCenterline(94, 0, 1.15, 1300);
+    pushTaxiCenterline(94, 0, 1.15, TAXIWAY_CONN_Z * 2);
     // Double yellow taxiway edge markings along non-apron segments of TWY A
-    [-440, 440].forEach((segZ) => {
+    const edgeSegLen = TAXIWAY_CONN_Z - 235;
+    const edgeSegCenter = 225 + edgeSegLen * 0.5;
+    [-edgeSegCenter, edgeSegCenter].forEach((segZ) => {
       [82.6, 83.5, 104.5, 105.4].forEach((ex) => {
-        yellowLineSpecs.push({ x: ex, z: segZ, sx: 0.38, sz: 410 });
+        yellowLineSpecs.push({ x: ex, z: segZ, sx: 0.38, sz: edgeSegLen });
       });
     });
 
     // Blue ICAO Grounded Taxiway Edge-Light Stalks + Recessed Green Centerline Lights along TWY A (1 InstancedMesh!)
-    for (let tz = -620; tz <= 620; tz += 55) {
+    const twyLightSpan = TAXIWAY_CONN_Z - 30;
+    for (let tz = -twyLightSpan; tz <= twyLightSpan; tz += 65) {
       lightBatch.push([94, 0.04, tz, 0x22c55e, 0.25]);
       if (Math.abs(tz) < 210) continue; // Apron opens smoothly east here
       lightBatch.push([81.2, 0.02, tz, 0x2ca8e8, 1.0], [106.8, 0.02, tz, 0x2ca8e8, 1.0]);
     }
 
-    // Taxiway Connectors A3 (z=-650), A2 (z=0), A1 (z=+650) with Pattern-A Hold Bars, Red Pavement Hold Boxes,
+    // Taxiway Connectors A3 (-TAXIWAY_CONN_Z), A2 (0), A1 (+TAXIWAY_CONN_Z) with Pattern-A Hold Bars, Red Pavement Hold Boxes,
     // Flashing Amber Runway Guard Lights ("Wig-Wags") & Frangible Dual-Leg Illuminated Signs!
     const wigWagIdxA = [];
     const wigWagIdxB = [];
     [
-      { cz: -650, key: 'A3' },
-      { cz: 0,    key: 'A2' },
-      { cz: 650,  key: 'A1' }
+      { cz: -TAXIWAY_CONN_Z, key: 'A3' },
+      { cz: 0,               key: 'A2' },
+      { cz:  TAXIWAY_CONN_Z, key: 'A1' }
     ].forEach(({ cz, key }) => {
-      const conn = new THREE.Mesh(new THREE.BoxGeometry(82, 1.0, 26), sharedMats.taxiwayMat);
-      conn.position.set(66, -0.442, cz);
+      // Connector stops flush between runway edge (x=25) and TWY A west edge (x=82) -> ZERO co-planar overlap with TWY A or runway!
+      const connW = 82 - RUNWAY_HALF_WID;
+      const conn = new THREE.Mesh(new THREE.BoxGeometry(connW, 1.0, 26), sharedMats.taxiwayMat);
+      conn.position.set(RUNWAY_HALF_WID + connW * 0.5, -0.455, cz);
       conn.receiveShadow = true;
       group.add(conn);
 
@@ -2342,9 +2523,9 @@ export function buildAirports(worldRoot) {
       // True ICAO Pattern-A Hold-Short Marking (2 solid + 2 dashed bars) at lx = 43.0!
       pushPatternAHoldBar(RUNWAY_HALF_WID + 18.0, cz, 21.5, true);
 
-      // Authentic Red/White Surface-Painted Mandatory Runway Hold-Short Box (shares 1-call signAtlasMat!)
+      // Authentic Red/White Surface-Painted Mandatory Runway Hold-Short Box (strictly above taxiway connector +0.045 m!)
       const holdPaint = new THREE.Mesh(holdBoxGeoActive, sharedMats.signAtlasMat);
-      holdPaint.position.set(RUNWAY_HALF_WID + 26.8, 0.092, cz);
+      holdPaint.position.set(RUNWAY_HALF_WID + 26.8, 0.072, cz);
       group.add(holdPaint);
 
       // Illuminated Red Mandatory Hold-Short Cabinet Sign facing EAST toward approaching pilots (shared sign atlas!)
@@ -2414,10 +2595,11 @@ export function buildAirports(worldRoot) {
       }
     });
 
-    // Flush ALL 4 pavement marking layers (black, white, red, yellow) into ONE SINGLE InstancedMesh draw call!
-    const totalMarkings = blackLineSpecs.length + whiteLineSpecs.length + redLineSpecs.length + yellowLineSpecs.length;
+    // Flush ALL pavement marking layers into ONE SINGLE InstancedMesh draw call (depthWrite=false + polygonOffset=-5 -> ZERO flicker!)
+    const totalMarkings = blackLineSpecs.length + whiteLineSpecs.length + redLineSpecs.length + yellowLineSpecs.length + runwayWhiteSpecs.length;
     if (totalMarkings > 0) {
       const allMarkings = new THREE.InstancedMesh(sharedMats.unitLineGeo, sharedMats.instancedMarkingMat, totalMarkings);
+      allMarkings.renderOrder = 2;
       let mIdx = 0;
       const pushLayer = (specs, yH, hex) => {
         sharedMats.tmpColor.setHex(hex);
@@ -2432,10 +2614,11 @@ export function buildAirports(worldRoot) {
           mIdx++;
         }
       };
-      pushLayer(blackLineSpecs, 0.072, 0x11151c);
-      pushLayer(whiteLineSpecs, 0.078, 0xd6d8da);
-      pushLayer(redLineSpecs, 0.078, 0xb92b27);
-      pushLayer(yellowLineSpecs, 0.084, 0xc99c30);
+      pushLayer(blackLineSpecs, 0.056, 0x11151c);
+      pushLayer(whiteLineSpecs, 0.060, 0xd6d8da);
+      pushLayer(redLineSpecs, 0.060, 0xb92b27);
+      pushLayer(yellowLineSpecs, 0.064, 0xc99c30);
+      pushLayer(runwayWhiteSpecs, 0.078, 0xd6d8da);
       allMarkings.instanceMatrix.needsUpdate = true;
       if (allMarkings.instanceColor) allMarkings.instanceColor.needsUpdate = true;
       group.add(allMarkings);
@@ -2519,23 +2702,36 @@ export function buildAirports(worldRoot) {
     if (dynLightsInst.instanceColor) dynLightsInst.instanceColor.needsUpdate = true;
     group.add(dynLightsInst);
 
-    // 4. Architectural Airport Buildings: MRO Hangar, International Concourse Terminal + 3 Glass Jetways,
-    //    ARFF Fire Station, Jet-A1 Fuel Farm, Upgraded ATC Tower, ILS Equipment & Truss Floodlight Masts!
+    // 4. Architectural Airport Buildings: Mirabel A220 Assembly Hangar, International Concourse Terminal + 3 Glass Jetways,
+    //    ARFF Fire Station, Jet-A1 Fuel Farm, Canted-Glass NAV CANADA ATC Tower, ILS Equipment & Contact AO Pads!
+    const addBldgAoPad = (cx, cz, padW, padD) => {
+      if (!bldgAoTex) return;
+      const ao = new THREE.Mesh(sharedMats.unitLineGeo, sharedMats.bldgAoMat);
+      ao.position.set(cx, 0.048, cz);
+      ao.scale.set(padW, 1, padD);
+      ao.renderOrder = 1;
+      group.add(ao);
+    };
+
     const h1 = createHangar3D(54, 21, 70, ap.hangarColor, sharedMats);
     h1.position.set(RUNWAY_HALF_WID + 146, 0, 125);
     group.add(h1);
+    addBldgAoPad(RUNWAY_HALF_WID + 150, 125, 76, 86);
 
     const termGroup = createTerminal3D(ap, sharedMats);
     termGroup.position.set(RUNWAY_HALF_WID + 130, 0, -25);
     group.add(termGroup);
+    addBldgAoPad(RUNWAY_HALF_WID + 130, -25, 52, 128);
 
     const fireStation = createFireStation3D(sharedMats);
     fireStation.position.set(RUNWAY_HALF_WID + 144, 0, -108);
     group.add(fireStation);
+    addBldgAoPad(RUNWAY_HALF_WID + 144, -108, 30, 44);
 
     const fuelFarm = createFuelFarm3D(sharedMats);
     fuelFarm.position.set(RUNWAY_HALF_WID + 154, 0, 212);
     group.add(fuelFarm);
+    addBldgAoPad(RUNWAY_HALF_WID + 154, 212, 34, 44);
 
     group.add(createIlsEquipment3D(sharedMats));
 
@@ -2549,6 +2745,7 @@ export function buildAirports(worldRoot) {
     const { group: towerGroup, beaconGroup, radarGroup } = createControlTower3D(ap.towerColor, ap.accent, sharedMats);
     towerGroup.position.set(RUNWAY_HALF_WID + 118, 0, -162);
     group.add(towerGroup);
+    addBldgAoPad(RUNWAY_HALF_WID + 118, -162, 34, 34);
     group.add(createAirportLandmark(ap, sharedMats));
 
     // 5. Realistic Multi-Part Ground Support Equipment (GSE) Fleet — ALL parked safely east of lx = 118
@@ -2604,15 +2801,16 @@ export function buildAirports(worldRoot) {
 
     // 6. Realistic Grounded ICAO Windsock Mast + Concrete Base Pad + Electrical Junction Box!
     const sockX = ap.hasDualRunway ? -95 : -RUNWAY_HALF_WID - 18;
+    const sockZ = RUNWAY_HALF_LEN - 480;
     const sockPad = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.18, 1.6), sharedMats.concretePadMat);
-    sockPad.position.set(sockX, 0.09, 420);
+    sockPad.position.set(sockX, 0.09, sockZ);
     const sockJBox = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.82, 0.38), sharedMats.junctionBoxMat);
-    sockJBox.position.set(sockX + 0.52, 0.50, 420.38);
+    sockJBox.position.set(sockX + 0.52, 0.50, sockZ + 0.38);
     const sockPole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.11, 6.2, 8), sharedMats.poleMat);
-    sockPole.position.set(sockX, 3.18, 420);
+    sockPole.position.set(sockX, 3.18, sockZ);
     group.add(sockPad, sockJBox, sockPole);
     const windsockPivot = new THREE.Group();
-    windsockPivot.position.set(sockX, 6.08, 420);
+    windsockPivot.position.set(sockX, 6.08, sockZ);
     const sockDroopPivot = new THREE.Group();
     const sockCone = new THREE.Mesh(
       new THREE.CylinderGeometry(0.16, 0.38, 2.75, 12, 1, true),
@@ -2792,8 +2990,8 @@ export function buildAirports(worldRoot) {
         const distSq = dx * dx + dz * dz;
         const isActiveDest = Boolean(activeDestination && activeDestination.id === ap.id);
 
-        // Distance-based LOD culling: active airport group visible within 4.8 km (only 1 airport ever renders at once!)
-        obj.group.visible = distSq < 4800 * 4800;
+        // Distance-based LOD culling: active airport group visible within 5.6 km (clean 4.3 km final approach view, 1 airport at a time!)
+        obj.group.visible = distSq < 5600 * 5600;
         if (obj.archGroup) obj.archGroup.visible = distSq < 6800 * 6800;
 
         // Skip distant off-field animated airport updates (> 7.8 km) for extra CPU savings!

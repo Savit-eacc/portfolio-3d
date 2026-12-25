@@ -62,7 +62,8 @@ export class TurbofanPropulsion {
         this.running = true;
       }
     } else if (this.running && this.fuelRemainingKg > 1) {
-      const revEff = onGround && reverseCmd && thr < 0.12 && speedMps > 3 ? 0.65 : 0;
+      // Translating-cowl reverse thrust engages cleanly above ~47 KIAS (24 m/s) and stows below 60 KIAS to prevent FOD!
+      const revEff = onGround && reverseCmd && thr < 0.12 && speedMps > 24.0 ? 0.62 : 0;
       const effThr = Math.max(thr, revEff);
       targetN1 = p.n1Idle + effThr * (98.5 - p.n1Idle);
       targetN2 = p.n2Idle + effThr * (97.0 - p.n2Idle);
@@ -103,12 +104,15 @@ export class TurbofanPropulsion {
 
     const maxTotalN = p.numEngines * p.maxStaticThrustPerEngineN * densityLapse * machLapse * oatLapse;
 
-    this.reverseActive = this.running && onGround && reverseCmd && thr < 0.12 && speedMps > 3.5;
+    const revSpdScale = THREE.MathUtils.clamp((speedMps - 24.0) / 14.0, 0, 1);
+    this.reverseActive = this.running && onGround && reverseCmd && thr < 0.12 && speedMps > 24.0;
 
     let netThrustN = 0;
     if (this.running && this.fuelRemainingKg > 1) {
       if (this.reverseActive) {
-        netThrustN = -maxTotalN * p.reverseThrustFraction;
+        // Reverse force scales realistically with actual PW1500G fan spool-up (no instant frame-1 brick wall!)
+        const revSpool = THREE.MathUtils.clamp((this.n1 - p.n1Idle) / ((98.5 - p.n1Idle) * 0.62), 0.12, 1.0);
+        netThrustN = -maxTotalN * p.reverseThrustFraction * revSpool * revSpdScale;
       } else {
         const n1Frac = THREE.MathUtils.clamp((this.n1 - p.n1Idle) / (98.5 - p.n1Idle), 0, 1);
         const idleFrac = onGround && thr < 0.02 ? 0.0 : p.idleThrustFraction;

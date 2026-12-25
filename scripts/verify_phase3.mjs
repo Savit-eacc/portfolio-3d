@@ -3,7 +3,7 @@
  * Exact PAPI 3.0° Glidepath Switching, Ephemeris Sky, Volumetric Clouds, and Fresnel Water
  */
 import * as THREE from 'three';
-import { AIRPORTS_DATA, WEATHER_PRESETS, WATER_LEVEL } from '../src/core/config.js';
+import { AIRPORTS_DATA, RUNWAY_HALF_LEN, WEATHER_PRESETS, WATER_LEVEL } from '../src/core/config.js';
 import { FloatingOrigin } from '../src/core/floatingOrigin.js';
 import { getTerrainHeight, buildTerrainWorld } from '../src/world/terrain.js';
 import { buildWaterSurface } from '../src/world/water.js';
@@ -87,9 +87,9 @@ console.log('===================================================================
   assert(clouds.rainIntensity === 1.0 && clouds.lightningEnabled === true && clouds.cloudBaseM === 340,
     `Storm Weather Preset active: coverage=${clouds.cloudCoverage}, base=${clouds.cloudBaseM}m, rain=${clouds.rainIntensity}, lightning=${clouds.lightningEnabled}`);
 
-  // Check Exact 4-Light PAPI Switching on CYMX (RWY 36 @ z=1800, elev=20, TDZ at z=1800+620=2420)
+  // Check Exact 4-Light PAPI Switching on CYMX (RWY 36, TDZ at RUNWAY_HALF_LEN - 280 from center)
   const cymx = AIRPORTS_DATA[0];
-  const tdzZ = cymx.z + 620;
+  const tdzZ = cymx.z + (RUNWAY_HALF_LEN - 280);
   // Exact 3.0° glideslope 1000m before TDZ: altAbove = 1000 * tan(3.0°) = 52.41 m -> 2 WHITE, 2 RED!
   airports.update(1.0, new THREE.Vector3(0, cymx.elevation + 52.41, tdzZ + 1000), cymx, new THREE.Vector3(6, 0, 0));
   const cymxObj = airports.airportObjects[0];

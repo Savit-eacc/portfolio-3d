@@ -2,10 +2,12 @@
 
 export const WORLD_HALF_SIZE = 11200;
 export const WATER_LEVEL = 6.0;
-export const RUNWAY_LENGTH = 1800;
+export const RUNWAY_LENGTH = 2600;
 export const RUNWAY_WIDTH = 52;
 export const RUNWAY_HALF_LEN = RUNWAY_LENGTH / 2;
 export const RUNWAY_HALF_WID = RUNWAY_WIDTH / 2;
+export const TAXIWAY_CONN_Z = RUNWAY_HALF_LEN - 250; // ±1050 m connectors A1 / A3
+export const RUNWAY_SPAWN_OFFSET = RUNWAY_HALF_LEN - 220; // +1080 m (220 m past south threshold, 2,380 m ahead!)
 
 export const SURFACE_FRICTION = {
   dry: { label: 'DRY', mult: 1.0 },

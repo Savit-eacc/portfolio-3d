@@ -72,6 +72,7 @@ export class AutopilotSystem {
     this._atcRef = null;
     this.lastInhibitReason = '';
     this._climbClearTimer = 0;
+    this._rolloutTimer = 0;
     this._rolloutDoneCallback = null;
     this._speedInt = 0;
     this._altInt = 0;
@@ -450,6 +451,7 @@ export class AutopilotSystem {
     this.autoThrottle = true;
     this._rolloutDoneCallback = onArrivedCallback;
     this._climbClearTimer = 0;
+    this._rolloutTimer = 0;
     this._speedInt = 0;
     this._altInt = 0;
     this._locInt = 0;
@@ -487,7 +489,7 @@ export class AutopilotSystem {
       const d = Math.hypot(fdm.position.x - ap.x, fdm.position.z - ap.z);
       if (d < bestD) { bestD = d; curAp = ap; }
     }
-    if (!curAp || bestD > 1200) return;
+    if (!curAp || bestD > RUNWAY_HALF_LEN + 350) return;
 
     // Pick whichever runway heading faces INWARD toward the valley center (0, 0) to guarantee clear climbout!
     const f1x = -Math.sin(curAp.angle), f1z = -Math.cos(curAp.angle);
@@ -504,7 +506,7 @@ export class AutopilotSystem {
 
     // Always line up cleanly at the valley-facing departure threshold when starting from parked/stopped on any airfield!
     if (fdm.speedMps < 15) {
-      const startAlong = -RUNWAY_HALF_LEN + 160;
+      const startAlong = -RUNWAY_HALF_LEN + 200;
       fdm.position.x = curAp.x + fx * startAlong;
       fdm.position.z = curAp.z + fz * startAlong;
       fdm.position.y = curAp.elevation + fdm.spec.dimensions.gearHeight - 0.14;
@@ -611,7 +613,7 @@ export class AutopilotSystem {
     const distTotal = Math.hypot(dx, dz);
 
     // Localizer angular deviation: ±2.5° full-scale deflection (2 dots)
-    const locDist = Math.max(450, Math.abs(distToTdz) + 900);
+    const locDist = Math.max(450, Math.abs(distToTdz) + RUNWAY_HALF_LEN);
     const locAngleDeg = THREE.MathUtils.radToDeg(Math.atan2(cross, locDist));
     // Standard CDI convention: needle RIGHT (+1) when aircraft is LEFT of course (cross < 0)!
     this.locDeviation = THREE.MathUtils.clamp(-locAngleDeg / 2.5, -1.2, 1.2);
@@ -622,7 +624,7 @@ export class AutopilotSystem {
     const gsAngleErrDeg = THREE.MathUtils.radToDeg(Math.atan2(altErrM, Math.max(300, distToTdz)));
     // Standard GS convention: diamond BELOW (-1) when aircraft is ABOVE glidepath!
     this.gsDeviation = THREE.MathUtils.clamp(-gsAngleErrDeg / 0.85, -1.2, 1.2);
-    this.ilsValid = distTotal < 9500 && distToTdz > -800;
+    this.ilsValid = distTotal < 9500 && distToTdz > -RUNWAY_HALF_LEN;
 
     return { vx, vz, rx, rz, along, cross, tdzAlong, distToTdz, distTotal, idealAltM };
   }
@@ -1027,19 +1029,27 @@ export class AutopilotSystem {
       // Transition immediately to ROLLOUT on main-gear touchdown!
       if (fdm.onGround) {
         this.phase = 'ROLLOUT';
+        this._rolloutTimer = 0;
       }
 
       // Clean Go-Around ONLY if off-centerline past threshold or far past runway midpoint still airborne!
-      if (!fdm.onGround && (distToTdz < -1020 || (distToTdz < 80 && Math.abs(ils.cross) > 48))) {
+      if (!fdm.onGround && (distToTdz < -(RUNWAY_HALF_LEN * 0.85) || (distToTdz < 80 && Math.abs(ils.cross) > 48))) {
         this.phase = 'CLIMB';
         this._climbClearTimer = 0;
       }
 
     } else if (this.phase === 'ROLLOUT' && ap && ils) {
-      // AUTOBRAKE + REVERSE THRUST + GROUND SPOILERS + CENTERLINE TRACKING TO FULL STOP!
+      // AUTHENTIC COMMERCIAL AUTOBRAKE MED + PW1500G REVERSE THRUST (> 55 KT) + GROUND SPOILERS!
+      // Smooth ~0.20 G commercial deceleration (~950-1,180 m rollout on dry 2,600 m tarmac) with dynamic runway-end protection!
+      this._rolloutTimer += dt;
       throttleCmd = 0.0;
-      brakeCmd = 0.92;
       airbrakeCmd = 1.0;
+      const brakeRamp = THREE.MathUtils.clamp((this._rolloutTimer - 0.35) / 1.5, 0.15, 1.0);
+      const remRwyM = Math.max(80, RUNWAY_HALF_LEN - ils.along - 110);
+      const reqDecel = (fdm.speedMps * fdm.speedMps) / (2 * remRwyM);
+      const safetyBoost = reqDecel > 1.50 ? THREE.MathUtils.clamp((reqDecel - 1.50) * 0.38, 0, 0.56) : 0;
+      const lowSpdFinish = fdm.speedMps < 10.0 ? 0.68 : 0.0;
+      brakeCmd = Math.max(lowSpdFinish, THREE.MathUtils.clamp(0.42 * brakeRamp + safetyBoost, 0.12, 0.98));
       targetPitchDeg = 0.0;
       targetBankDeg = 0.0;
 

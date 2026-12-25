@@ -184,7 +184,7 @@ export const AIRCRAFT_SPECS = {
       numEngines: 2,
       maxStaticThrustPerEngineN: 104000, // 208 kN total (~46,760 lbf / 23,380 lbf per PW1500G!)
       idleThrustFraction: 0.042,
-      reverseThrustFraction: 0.44,
+      reverseThrustFraction: 0.30, // Authentic PW1500G translating-cowl reverse effectiveness (~30% static thrust!)
       n1Idle: 21.5,
       n2Idle: 58.0,
       n1SpoolUpTau: 1.75,

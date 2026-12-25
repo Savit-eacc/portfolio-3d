@@ -325,17 +325,18 @@ export class SkyAtmosphereSystem {
 
   _applySceneEmissives() {
     const night = this.state.nightFactor;
-    const dusk = Math.max(night, this.state.goldenFactor * 0.72);
+    const dusk = Math.max(night, this.state.goldenFactor * 0.68);
     if (this.worldRefs) {
-      if (this.worldRefs.bldgMat) this.worldRefs.bldgMat.emissiveIntensity = 0.22 + dusk * 1.65;
-      if (this.worldRefs.masonryMat) this.worldRefs.masonryMat.emissiveIntensity = 0.16 + dusk * 1.35;
-      if (this.worldRefs.lowRiseMat) this.worldRefs.lowRiseMat.emissiveIntensity = 0.14 + dusk * 1.25;
+      // Restrained photoreal Montreal dusk/night office lighting (catches PMREM golden glass reflections first, NEVER glowing yellow blocks!)
+      if (this.worldRefs.bldgMat) this.worldRefs.bldgMat.emissiveIntensity = 0.06 + dusk * 0.88;
+      if (this.worldRefs.masonryMat) this.worldRefs.masonryMat.emissiveIntensity = 0.08 + dusk * 0.96;
+      if (this.worldRefs.lowRiseMat) this.worldRefs.lowRiseMat.emissiveIntensity = 0.04 + dusk * 0.62;
       if (this.worldRefs.lampsPoints) {
-        this.worldRefs.lampsPoints.visible = dusk > 0.18;
+        this.worldRefs.lampsPoints.visible = dusk > 0.16;
       }
     }
     if (this.airportRefs && this.airportRefs.beaconMaterials) {
-      const bInt = 0.75 + dusk * 1.85;
+      const bInt = 0.35 + dusk * 1.15;
       this.airportRefs.beaconMaterials.forEach((m) => {
         m.emissiveIntensity = bInt;
       });

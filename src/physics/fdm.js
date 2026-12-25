@@ -4,6 +4,8 @@ import {
   AIRPORTS_DATA,
   RUNWAY_HALF_LEN,
   RUNWAY_HALF_WID,
+  RUNWAY_SPAWN_OFFSET,
+  TAXIWAY_CONN_Z,
   WATER_LEVEL,
   WORLD_HALF_SIZE
 } from '../core/config.js';
@@ -75,8 +77,8 @@ export function evaluateRunwaySurface(x, z) {
       localZ = lz;
       break;
     }
-    // Full-Length Parallel Taxiway Alpha (TWY A @ localX = +94 m, width 24 m, lz = -700..+700 m!)
-    if (lx >= 78 && lx <= 114 && Math.abs(lz) <= 710) {
+    // Full-Length Parallel Taxiway Alpha (TWY A @ localX = +94 m, width 24 m, spans full connector length!)
+    if (lx >= 78 && lx <= 114 && Math.abs(lz) <= TAXIWAY_CONN_Z + 60) {
       onRunway = true;
       surfaceKind = 'TAXIWAY';
       airport = ap;
@@ -84,8 +86,8 @@ export function evaluateRunwaySurface(x, z) {
       localZ = lz;
       break;
     }
-    // Connector Taxiways A1 (+650), A2 (0), A3 (-650) between Runway & TWY A!
-    if (lx >= RUNWAY_HALF_WID - 4 && lx <= 114 && (Math.abs(lz) <= 28 || Math.abs(Math.abs(lz) - 650) <= 28)) {
+    // Connector Taxiways A1 (+TAXIWAY_CONN_Z), A2 (0), A3 (-TAXIWAY_CONN_Z) between Runway & TWY A!
+    if (lx >= RUNWAY_HALF_WID - 4 && lx <= 114 && (Math.abs(lz) <= 28 || Math.abs(Math.abs(lz) - TAXIWAY_CONN_Z) <= 28)) {
       onRunway = true;
       surfaceKind = 'TAXIWAY';
       airport = ap;
@@ -94,7 +96,7 @@ export function evaluateRunwaySurface(x, z) {
       break;
     }
     // Cross-taxiway connectors between dual parallel runways at CYMX
-    if (ap.hasDualRunway && lx >= -190 - RUNWAY_HALF_WID && lx <= RUNWAY_HALF_WID && (Math.abs(lz) <= 55 || Math.abs(Math.abs(lz) - 650) <= 45)) {
+    if (ap.hasDualRunway && lx >= -190 - RUNWAY_HALF_WID && lx <= RUNWAY_HALF_WID && (Math.abs(lz) <= 55 || Math.abs(Math.abs(lz) - TAXIWAY_CONN_Z) <= 45)) {
       onRunway = true;
       surfaceKind = 'TAXIWAY';
       airport = ap;
@@ -292,7 +294,7 @@ export class FlightDynamicsModel {
     this._updateTelemetry(0.016, 1.0);
   }
 
-  resetToAirport(airport = AIRPORTS_DATA[0], alongOffset = 680) {
+  resetToAirport(airport = AIRPORTS_DATA[0], alongOffset = RUNWAY_SPAWN_OFFSET) {
     const sin = Math.sin(airport.angle);
     const cos = Math.cos(airport.angle);
     // Compute exact equilibrium static oleo compression so aircraft settles smoothly with zero initial bounce!
@@ -497,7 +499,7 @@ export class FlightDynamicsModel {
     if (this.parkingBrake && this.throttle > 0.25) this.parkingBrake = false;
 
     // Step dual-spool turbofan propulsion
-    const reverseReq = this.wheelBrake > 0.4 && this.throttle < 0.12;
+    const reverseReq = this.wheelBrake > 0.34 && this.throttle < 0.12;
     this.propulsion.step(dt, this.throttle, reverseReq, this.onGround, this.speedMps, atm, _fProp);
 
     // =========================================================================

@@ -136,16 +136,18 @@ export class LandingGearSolver {
       const vLong = _wVelWorld.dot(_tireFwd);
       const vLat = _wVelWorld.dot(_tireRight);
 
-      // Longitudinal rolling resistance (low during takeoff, firmer natural coast-to-stop damping at idle!)
+      // Authentic Airbus A220 radial tire rolling resistance + carbon anti-skid braking friction!
+      // Dry max manual wheel brake ~0.28 mu (~0.25-0.34 G total decel with aero & reversers -> ~720-1,150 m realistic rollout!)
       const idleCoast = (controls.throttle || 0) < 0.05;
-      const rollCoeff = onRunway ? (idleCoast ? 0.048 : 0.015) : (idleCoast ? 0.095 : 0.055);
+      const lowSpdStop = (idleCoast && Math.abs(vLong) < 2.2) ? 0.024 * (1 - Math.abs(vLong) / 2.2) : 0;
+      const rollCoeff = (onRunway ? (idleCoast ? 0.017 : 0.012) : (idleCoast ? 0.072 : 0.048)) + lowSpdStop;
       let brakeCmd = 0;
       if (w.braked) {
         const toe = w.id === 'main_L' ? (controls.brakeLeft || 0) : (controls.brakeRight || 0);
         brakeCmd = Math.max(controls.brake || 0, toe, controls.parkingBrake ? 1.0 : 0);
       }
       // Smooth Pacejka-like tanh slip transition with progressive low-speed static grip (zero micro-buzz on tarmac!)
-      const muLong = (rollCoeff + brakeCmd * 0.78 * surfMult);
+      const muLong = (rollCoeff + brakeCmd * 0.28 * surfMult);
       const fLong = -normalN * muLong * Math.tanh(vLong * 2.2);
 
       // Anisotropic Lateral Cornering Force (strong Pacejka-style tire grip prevents ice-skating & wheel shimmy!)

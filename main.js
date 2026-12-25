@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AIRPORTS_DATA, RUNWAY_HALF_WID, WEATHER_PRESETS, WORLD_HALF_SIZE } from './src/core/config.js';
+import { AIRPORTS_DATA, RUNWAY_HALF_LEN, RUNWAY_HALF_WID, RUNWAY_SPAWN_OFFSET, WEATHER_PRESETS, WORLD_HALF_SIZE } from './src/core/config.js';
 import { FloatingOrigin } from './src/core/floatingOrigin.js';
 import { FixedStepLoop } from './src/core/loop.js';
 import { AIRCRAFT_SPECS } from './src/aircraft/specs.js';
@@ -114,7 +114,7 @@ const els = {
 // Lightweight core state objects (zero GPU cost at parse time!)
 const canvas = document.getElementById('gameCanvas');
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.5, 65000);
+const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 1.5, 65000);
 const floatingOrigin = new FloatingOrigin(2500);
 const worldRoot = new THREE.Group();
 scene.add(worldRoot);
@@ -223,8 +223,9 @@ function checkRunwayArchCrossing() {
 
     const dx = fdm.position.x - ap.x;
     const dz = fdm.position.z - ap.z;
-    // Only re-arm this airport's arch after the aircraft has genuinely departed the airfield (> 1.5 km away)
-    if (dx * dx + dz * dz > 1500 * 1500) {
+    // Only re-arm this airport's arch after the aircraft has genuinely departed the airfield (> 1.85 km away)
+    const rearmR = RUNWAY_HALF_LEN + 550;
+    if (dx * dx + dz * dz > rearmR * rearmR) {
       archPrevLocalZ.delete(ap.id);
       archTriggeredSet.delete(ap.id);
       continue;
@@ -317,7 +318,7 @@ function applySpawnPosition(mode = selectedSpawnMode) {
   if (mode === 'gate') {
     fdm.resetToGate(AIRPORTS_DATA[0]);
   } else {
-    fdm.resetToAirport(AIRPORTS_DATA[0], 680);
+    fdm.resetToAirport(AIRPORTS_DATA[0], RUNWAY_SPAWN_OFFSET);
   }
   atc.syncSpawnState(fdm, mode);
   autopilot._atcRef = atc;
@@ -550,10 +551,15 @@ window.addEventListener('pointermove', (e) => {
 });
 window.addEventListener('pointerup', () => { figDragging = false; });
 
-function openStandardPortfolio() {
-  if (els.staticContent && !els.staticContent.innerHTML) {
+function hydrateStandardPortfolio() {
+  if (els.staticContent && !els.staticContent.dataset.hydrated) {
     els.staticContent.innerHTML = buildStandardPortfolioHTML();
+    els.staticContent.dataset.hydrated = '1';
   }
+}
+
+function openStandardPortfolio() {
+  hydrateStandardPortfolio();
   els.staticPortfolio.classList.remove('hidden');
   els.staticPortfolio.scrollTop = 0;
   manualPortfolioSlideLock = false;
@@ -1655,6 +1661,9 @@ function animate(nowMs) {
     terrainWorld.terrainUniforms.uCloudShadowOffset.value.copy(cloudWeather.windOffset);
     terrainWorld.terrainUniforms.uCloudCoverage.value = cloudWeather.cloudCoverage;
   }
+  if (terrainWorld.update) {
+    terrainWorld.update(frameDt, simClock, skySystem.state, skySystem.fog);
+  }
   waterSystem.update(frameDt, skySystem.state, fdm.atmosphere.surfaceWindSpeedKts, skySystem.fog, floatingOrigin);
   airportsSystem.update(
     simClock,
@@ -1843,9 +1852,7 @@ async function bootSimulatorSmooth() {
   requestAnimationFrame(animate);
 
   const populateStatic = () => {
-    if (els.staticContent && !els.staticContent.innerHTML) {
-      els.staticContent.innerHTML = buildStandardPortfolioHTML();
-    }
+    hydrateStandardPortfolio();
   };
   if (typeof requestIdleCallback === 'function') requestIdleCallback(populateStatic);
   else setTimeout(populateStatic, 1400);

@@ -2345,15 +2345,16 @@ function createCadA220Model() {
       opacity: 1.0,
       depthWrite: false,
       polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4
+      polygonOffsetFactor: -6,
+      polygonOffsetUnits: -20
     });
     const aoGeo = new THREE.PlaneGeometry(20, 36);
     aoGeo.rotateX(-Math.PI / 2);
     const aoMesh = new THREE.Mesh(aoGeo, aoShadowMat);
-    aoMesh.position.set(0, -3.39, 0);
-    aoMesh.renderOrder = 2;
+    aoMesh.position.set(0, -3.368, 0);
+    aoMesh.renderOrder = 3;
     aoShadowGroup.add(aoMesh);
+    aoShadowGroup.userData.aoMesh = aoMesh;
   }
   effectsRoot.add(aoShadowGroup);
 
@@ -2618,12 +2619,15 @@ function createCadA220Model() {
       });
       gearDoorsInst.instanceMatrix.needsUpdate = true;
 
-      // Smooth visual oleo compression (eliminates any micro-vibration on tarmac!)
+      // Exact 1:1 physical oleo compression + smooth runway crown offset (+0.064 m) so rubber tires
+      // rest strictly flush ON TOP of the +0.060 m runway asphalt (0.000 m submersion, 0.000 m floating!)
+      const strutTravel = AIRCRAFT_SPECS.a220.gear.strutTravel;
       const comp = state.wheelCompressions || [0.18, 0.22, 0.22];
       const bogieK = 0.28;
-      noseGear.bogie.position.y += (comp[0] * 0.42 - noseGear.bogie.position.y) * bogieK;
-      leftGear.bogie.position.y += (comp[1] * 0.42 - leftGear.bogie.position.y) * bogieK;
-      rightGear.bogie.position.y += (comp[2] * 0.42 - rightGear.bogie.position.y) * bogieK;
+      const targetBogieY = (c) => c * strutTravel + (c > 0.001 ? Math.min(1, c / 0.10) * 0.064 : 0);
+      noseGear.bogie.position.y += (targetBogieY(comp[0]) - noseGear.bogie.position.y) * bogieK;
+      leftGear.bogie.position.y += (targetBogieY(comp[1]) - leftGear.bogie.position.y) * bogieK;
+      rightGear.bogie.position.y += (targetBogieY(comp[2]) - rightGear.bogie.position.y) * bogieK;
 
       // Nosewheel Steer RIGHT (steerRad > 0) -> ry < 0!
       noseGear.steerPivot.rotation.y = -(state.noseSteerRad || 0);
@@ -2637,12 +2641,17 @@ function createCadA220Model() {
         rightGear.tireMeshes.forEach((t) => { t.rotation.x -= dThetaMain; });
       }
 
-      // Grounded Ambient-Occlusion Tire & Belly Contact Shadows (fades cleanly as aircraft climbs off tarmac!)
+      // Grounded Ambient-Occlusion Tire & Belly Contact Shadows (tracks compressed gear patch right on top of asphalt!)
       const agl = state.aglM !== undefined ? state.aglM : (state.onGround ? 0 : 20);
       const aoVisFactor = isInt ? 0 : Math.max(0, 1 - agl / 9.5) * Math.min(1, gd * 1.4);
       aoShadowGroup.visible = aoVisFactor > 0.015;
       if (aoShadowMat && aoShadowGroup.visible) {
         aoShadowMat.opacity = aoVisFactor;
+        const aoMeshRef = aoShadowGroup.userData.aoMesh;
+        if (aoMeshRef) {
+          const avgComp = Math.max(comp[0], comp[1], comp[2]);
+          aoMeshRef.position.y = -3.450 + avgComp * strutTravel + 0.066;
+        }
       }
 
       // Dynamic Dusk / Night Aircraft Lighting Modulation (guarantees crystal-clear visibility at night, ZERO tan daylight windows!)
