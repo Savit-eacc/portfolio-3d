@@ -2345,8 +2345,8 @@ function createCadA220Model() {
       opacity: 1.0,
       depthWrite: false,
       polygonOffset: true,
-      polygonOffsetFactor: -6,
-      polygonOffsetUnits: -20
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -2
     });
     const aoGeo = new THREE.PlaneGeometry(20, 36);
     aoGeo.rotateX(-Math.PI / 2);
@@ -2619,15 +2619,32 @@ function createCadA220Model() {
       });
       gearDoorsInst.instanceMatrix.needsUpdate = true;
 
-      // Exact 1:1 physical oleo compression + smooth runway crown offset (+0.064 m) so rubber tires
-      // rest strictly flush ON TOP of the +0.060 m runway asphalt (0.000 m submersion, 0.000 m floating!)
+      // Exact 1:1 physical oleo compression + exact tarmac surface crown (+0.080 m runway markings,
+      // +0.052 m taxiway, +0.038 m apron) so nose & main rubber tires sit strictly FLUSH ON TOP
+      // of asphalt & painted centerlines at intro/spawn, idle, takeoff roll, and max braking (0.000 m submersion!)
       const strutTravel = AIRCRAFT_SPECS.a220.gear.strutTravel;
       const comp = state.wheelCompressions || [0.18, 0.22, 0.22];
-      const bogieK = 0.28;
-      const targetBogieY = (c) => c * strutTravel + (c > 0.001 ? Math.min(1, c / 0.10) * 0.064 : 0);
-      noseGear.bogie.position.y += (targetBogieY(comp[0]) - noseGear.bogie.position.y) * bogieK;
-      leftGear.bogie.position.y += (targetBogieY(comp[1]) - leftGear.bogie.position.y) * bogieK;
-      rightGear.bogie.position.y += (targetBogieY(comp[2]) - rightGear.bogie.position.y) * bogieK;
+      const pensM = state.wheelPenetrationsM || [comp[0] * strutTravel, comp[1] * strutTravel, comp[2] * strutTravel];
+      const surfKind = state.surfaceKind || 'RUNWAY';
+      const surfaceCrown =
+        surfKind === 'RUNWAY' ? 0.082
+          : surfKind === 'TAXIWAY' ? 0.054
+          : surfKind === 'APRON' ? 0.040
+          : 0.008;
+      const targetBogieY = (penM) => {
+        if (penM <= 0.0004) return 0;
+        const contactBlend = Math.min(1, penM / 0.025);
+        return penM + contactBlend * surfaceCrown;
+      };
+      const applyBogieY = (gearObj, penM) => {
+        const tgt = targetBogieY(penM);
+        const diff = tgt - gearObj.bogie.position.y;
+        // Snap instantaneously on spawn/reset/large impulse; silky damped tracking on continuous tarmac!
+        gearObj.bogie.position.y += Math.abs(diff) > 0.06 ? diff : diff * 0.45;
+      };
+      applyBogieY(noseGear, pensM[0]);
+      applyBogieY(leftGear, pensM[1]);
+      applyBogieY(rightGear, pensM[2]);
 
       // Nosewheel Steer RIGHT (steerRad > 0) -> ry < 0!
       noseGear.steerPivot.rotation.y = -(state.noseSteerRad || 0);
@@ -2641,7 +2658,9 @@ function createCadA220Model() {
         rightGear.tireMeshes.forEach((t) => { t.rotation.x -= dThetaMain; });
       }
 
-      // Grounded Ambient-Occlusion Tire & Belly Contact Shadows (tracks compressed gear patch right on top of asphalt!)
+      // Grounded Ambient-Occlusion Tire & Belly Contact Shadows
+      // Tilts & seats strictly 4 mm UNDERNEATH both nose (z=-13.6) and main (z=+1.0) tire bottoms
+      // so the AO decal NEVER slices vertically through the nose wheel at any resting or braking pitch!
       const agl = state.aglM !== undefined ? state.aglM : (state.onGround ? 0 : 20);
       const aoVisFactor = isInt ? 0 : Math.max(0, 1 - agl / 9.5) * Math.min(1, gd * 1.4);
       aoShadowGroup.visible = aoVisFactor > 0.015;
@@ -2649,8 +2668,11 @@ function createCadA220Model() {
         aoShadowMat.opacity = aoVisFactor;
         const aoMeshRef = aoShadowGroup.userData.aoMesh;
         if (aoMeshRef) {
-          const avgComp = Math.max(comp[0], comp[1], comp[2]);
-          aoMeshRef.position.y = -3.450 + avgComp * strutTravel + 0.066;
+          const yNose = -3.450 + noseGear.bogie.position.y;
+          const yMain = -3.450 + 0.5 * (leftGear.bogie.position.y + rightGear.bogie.position.y);
+          const slope = THREE.MathUtils.clamp((yNose - yMain) / 14.6, -0.25, 0.25);
+          aoMeshRef.rotation.x = Math.asin(slope);
+          aoMeshRef.position.y = yMain + slope * 1.0 - 0.004;
         }
       }
 

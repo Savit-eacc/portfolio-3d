@@ -279,6 +279,9 @@ export class FlightDynamicsModel {
     this.noseSteerRad = 0;
     this.propulsion.reset(this.spec);
     this.gear.reset(this.spec);
+    const initGateC = staticComp / this.spec.gear.strutTravel;
+    this.gear.compressions.fill(initGateC);
+    this.gear.penetrationsM.fill(staticComp);
     this.onGround = true;
     this.onRunway = true;
     this.onWater = false;
@@ -312,6 +315,9 @@ export class FlightDynamicsModel {
 
     this.propulsion.reset(this.spec);
     this.gear.reset(this.spec);
+    const initRwyC = staticComp / this.spec.gear.strutTravel;
+    this.gear.compressions.fill(initRwyC);
+    this.gear.penetrationsM.fill(staticComp);
 
     this.throttle = 0;
     this.flapsIndex = 0;
@@ -981,6 +987,8 @@ export class FlightDynamicsModel {
       spoilersDeploy: this.spoilersDeploy,
       gearDeploy: this.gearDeploy,
       wheelCompressions: this.gear.compressions,
+      wheelPenetrationsM: this.gear.penetrationsM,
+      surfaceKind: this._lastSurfaceKind || (this.onRunway ? 'RUNWAY' : 'OFF-ROAD'),
       noseSteerRad: this.noseSteerRad,
       reverseActive: this.propulsion.reverseActive,
       onGround: this.onGround,

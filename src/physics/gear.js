@@ -25,6 +25,7 @@ export class LandingGearSolver {
   constructor(spec) {
     this.spec = spec;
     this.compressions = [0, 0, 0];
+    this.penetrationsM = [0, 0, 0];
     this.wheelLoadsN = [0, 0, 0];
     this.anyWeightOnWheels = false;
     this.mainWeightOnWheels = false;
@@ -35,6 +36,7 @@ export class LandingGearSolver {
   reset(spec) {
     this.spec = spec;
     this.compressions = [0, 0, 0];
+    this.penetrationsM = [0, 0, 0];
     this.wheelLoadsN = [0, 0, 0];
     this.anyWeightOnWheels = false;
     this.mainWeightOnWheels = false;
@@ -67,6 +69,7 @@ export class LandingGearSolver {
 
     if (gearDeploy < 0.65) {
       this.compressions.fill(0);
+      this.penetrationsM.fill(0);
       this.wheelLoadsN.fill(0);
       return;
     }
@@ -99,6 +102,7 @@ export class LandingGearSolver {
       const penetration = groundY - _wPos.y;
       if (penetration <= 0) {
         this.compressions[i] = 0;
+        this.penetrationsM[i] = 0;
         this.wheelLoadsN[i] = 0;
         continue;
       }
@@ -114,6 +118,7 @@ export class LandingGearSolver {
       const normalN = Math.max(0, w.springK * comp + w.damperC * compRate + bumpStop);
 
       this.compressions[i] = THREE.MathUtils.clamp(comp / travel, 0, 1);
+      this.penetrationsM[i] = comp;
       this.wheelLoadsN[i] = normalN;
       totalNormalN += normalN;
 
