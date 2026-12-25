@@ -895,18 +895,21 @@ export function buildMontrealSkylineAndInfra({
 
   // =========================================================================
   // 3. QUEBEC AUTOROUTE OVERHEAD GREEN GANTRY SIGNS & 3D OVERPASS ENGINEERING
+  // Aligned strictly onto the smooth Quebec Autoroutes (A-15, A-10, A-40, A-50, A-134) — ZERO orphan signs!
   // =========================================================================
   const gantrySpecs = [
-    // Near CYMX North Parkway / Autoroute 15 Mirabel
-    { x: 960,   z: 1280, yaw: -0.45, span: 26, signIdx: 0 },
-    { x: -240,  z: 525,  yaw:  1.48, span: 26, signIdx: 3 },
-    // Autoroute 10 / Samuel De Champlain Bridge West & East Approaches
-    { x: -560,  z: -1560, yaw:  1.45, span: 28, signIdx: 1 },
-    { x: 3560,  z: -2150, yaw: -0.22, span: 28, signIdx: 2 },
-    // Autoroute 134 / Jacques-Cartier North-East Approach & Autoroute 40
-    { x: 1030,  z: -3460, yaw:  0.02, span: 25, signIdx: 3 },
-    { x: -1520, z: -380,  yaw:  0.05, span: 28, signIdx: 0 },
-    { x: 3860,  z: 750,   yaw:  0.06, span: 28, signIdx: 2 }
+    // Autoroute 15 Mirabel Airport Expressway heading north/south
+    { x: 860,   z: 4200,  yaw:  0.00, span: 26, signIdx: 0 },
+    // Autoroute 15 West Valley Corridor
+    { x: -1450, z: 450,   yaw:  0.04, span: 28, signIdx: 0 },
+    // Autoroute 10 / Samuel De Champlain Bridge West Approach
+    { x: -680,  z: -1680, yaw:  1.05, span: 28, signIdx: 1 },
+    // Autoroute 132 East Shore toward Olympic Park
+    { x: 3680,  z: -2680, yaw: -0.62, span: 28, signIdx: 2 },
+    // Autoroute 134 / Jacques-Cartier North Approach
+    { x: 1032,  z: -3350, yaw:  0.02, span: 25, signIdx: 3 },
+    // Autoroute 132 East Valley toward CYSK
+    { x: 4135,  z: 950,   yaw:  0.02, span: 28, signIdx: 2 }
   ];
 
   const signGeos = [];
@@ -971,16 +974,16 @@ export function buildMontrealSkylineAndInfra({
     worldRoot.add(gantrySignMesh);
   }
 
-  // 3D Concrete Highway Overpasses & Piers at Key Autoroute Interchanges (0 extra draw calls!)
+  // 3D Concrete Highway Overpasses & Piers strictly at Active Autoroute Interchanges (0 extra draw calls!)
   const overpassSpecs = [
-    // Central Mirabel Parkway crossing CYMX North Express Spur (elevated concrete viaduct span!)
-    { x: 1024, z: 736, yaw: 0.52, len: 135, width: 22, clearH: 7.4 },
-    // West Valley Autoroute 15 crossing Champlain Bridge West Approach
-    { x: -1472, z: 416, yaw: 0.08, len: 140, width: 24, clearH: 7.5 },
-    // Northern Autoroute 40 / Jacques-Cartier North Interchange
-    { x: 1024, z: -3720, yaw: 1.57, len: 145, width: 24, clearH: 7.6 },
-    // East Shore Autoroute 15 / 132 Champlain East Approach Overpass
-    { x: 3488, z: -2752, yaw: 0.22, len: 130, width: 23, clearH: 7.4 }
+    // Autoroute 15 / Champlain West Approach Interchange
+    { x: -950,  z: -1880, yaw: 0.42, len: 135, width: 24, clearH: 7.5 },
+    // Autoroute 40 / Autoroute 134 Jacques-Cartier North / CYAB Interchange
+    { x: 1024,  z: -3720, yaw: 1.57, len: 145, width: 24, clearH: 7.6 },
+    // Autoroute 132 / Jacques-Cartier East / CYPR Interchange
+    { x: 3420,  z: -2950, yaw: 0.35, len: 130, width: 23, clearH: 7.4 },
+    // Autoroute 50 / Mirabel CYMX Airport South Interchange
+    { x: 860,   z: 5060,  yaw: 1.57, len: 140, width: 24, clearH: 7.4 }
   ];
   overpassSpecs.forEach((ov) => {
     const gy = sampleRoadGroundY(ov.x, ov.z);
@@ -1122,9 +1125,9 @@ export function buildMontrealSkylineAndInfra({
     const pushLanePair = (p0, p1, laneOffset, forward, baseSpeedMps, spacingM) => {
       const dx = p1[0] - p0[0], dz = p1[2] - p0[2];
       const len = Math.hypot(dx, dz);
-      if (len < 110) return;
+      if (len < 65) return;
       const nx = -dz / len, nz = dx / len;
-      const count = Math.max(2, Math.min(28, Math.round(len / spacingM)));
+      const count = Math.max(1, Math.min(28, Math.round(len / spacingM)));
       const sPt = forward ? p0 : p1;
       const ePt = forward ? p1 : p0;
       const sideSign = forward ? 1 : -1;
@@ -1150,14 +1153,14 @@ export function buildMontrealSkylineAndInfra({
     pushLanePair([1040, WATER_LEVEL + 21.1, -2950], [2760, WATER_LEVEL + 21.1, -2950], 4.8, true,  24.0, 165);
     pushLanePair([1040, WATER_LEVEL + 21.1, -2950], [2760, WATER_LEVEL + 21.1, -2950], 4.8, false, 23.0, 175);
 
-    // Arterial Quebec Autoroutes (sample terrain height along each straight highway segment!)
+    // Arterial Quebec Autoroutes (sample terrain height along smooth spline highway chords!)
     highwayPaths.forEach((hw) => {
       if (hw.allowOverWater || hw.width < 22) return;
       for (let s = 0; s < hw.pts.length - 1; s++) {
         const [ax, az] = hw.pts[s];
         const [bx, bz] = hw.pts[s + 1];
         const segLen = Math.hypot(bx - ax, bz - az);
-        if (segLen < 180) continue;
+        if (segLen < 70) continue;
         // Subdivide long highway segments into ~350 m chords so car lights hug rolling terrain smoothly!
         const pieces = Math.max(1, Math.ceil(segLen / 350));
         for (let p = 0; p < pieces; p++) {
