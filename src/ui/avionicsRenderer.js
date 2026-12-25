@@ -1747,47 +1747,73 @@ export class AvionicsRenderer {
   }
 
   /**
+   * Staggered background pre-paint of all 7 3D cockpit displays (1 display per animation frame)
+   * so opening Cockpit view never stalls painting all 7 displays in a single frame!
+   */
+  async prewarmCockpit(fdm, autopilot, aircraftObj, atc = null) {
+    if (this._cockpitPrewarmed || !aircraftObj?.cockpit) return;
+    const cp = aircraftObj.cockpit;
+    const steps = [
+      () => { if (cp.hudCanvas && cp.hudTex) { this.renderA220HUD(cp.hudCanvas, fdm, autopilot); cp.hudTex.needsUpdate = true; } },
+      () => { if (cp.du1Canvas && cp.du1Tex) { this.renderPFD(cp.du1Canvas, fdm, autopilot, 0.05); cp.du1Tex.needsUpdate = true; } },
+      () => { if (cp.du2Canvas && cp.du2Tex) { this.renderA220ND(cp.du2Canvas, fdm, autopilot); cp.du2Tex.needsUpdate = true; } },
+      () => { if (cp.du3Canvas && cp.du3Tex) { this.renderA220EICAS(cp.du3Canvas, fdm, autopilot); cp.du3Tex.needsUpdate = true; } },
+      () => { if (cp.du5Canvas && cp.du5Tex) { this.renderA220MFW(cp.du5Canvas, fdm, autopilot, atc); cp.du5Tex.needsUpdate = true; } },
+      () => { if (cp.fcpCanvas && cp.fcpTex) { this.renderA220FCP(cp.fcpCanvas, fdm, autopilot); cp.fcpTex.needsUpdate = true; } },
+      () => { if (cp.isisCanvas && cp.isisTex) { this.renderA220ISIS(cp.isisCanvas, fdm); cp.isisTex.needsUpdate = true; } }
+    ];
+    for (const fn of steps) {
+      fn();
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    this._cockpitPrewarmed = true;
+  }
+
+  /**
    * Update ALL 7 Live 3D Airbus A220 Virtual Cockpit Displays (ONLY when inside Cockpit!)
    * AND 2D bottom HUD canvases efficiently on staggered frames with zero frame-time hitches!
    */
   updateAll(dt, fdm, autopilot, aircraftObj, hudPfdCanvas, miniRadarCanvas, fullRadarCanvas, fullRadarOpen, isInterior = false, hudEicasCanvas = null, atc = null) {
     this._mfdFrameSkip = (this._mfdFrameSkip + 1) % 24;
 
-    // Force an immediate full paint on the very first frame entering COCKPIT view so zero screens are ever dark!
-    const forceFirstInterior = isInterior && !this._wasInterior;
+    // If not yet prewarmed, paint all 7 once on first entry; if already prewarmed, refresh HUD+PFD on entry
+    // and let the staggered 1-display-per-frame cadence smoothly update the rest with 0 ms spike!
+    const enteringCockpit = isInterior && !this._wasInterior;
+    const forceAll = enteringCockpit && !this._cockpitPrewarmed;
     this._wasInterior = isInterior;
 
     // 1. Live 3D Airbus A220 Collins Pro Line Fusion 7-Display Virtual Cockpit Suite!
     if (isInterior && aircraftObj && aircraftObj.cockpit) {
       const cp = aircraftObj.cockpit;
-      if ((forceFirstInterior || this._mfdFrameSkip % 2 === 0) && cp.hudCanvas && cp.hudTex) {
+      if ((enteringCockpit || this._mfdFrameSkip % 3 === 0) && cp.hudCanvas && cp.hudTex) {
         this.renderA220HUD(cp.hudCanvas, fdm, autopilot);
         cp.hudTex.needsUpdate = true;
       }
-      if ((forceFirstInterior || this._mfdFrameSkip % 3 === 0) && cp.du1Canvas && cp.du1Tex) {
+      if ((enteringCockpit || this._mfdFrameSkip % 3 === 1) && cp.du1Canvas && cp.du1Tex) {
         this.renderPFD(cp.du1Canvas, fdm, autopilot, dt * 3);
         cp.du1Tex.needsUpdate = true;
       }
-      if ((forceFirstInterior || this._mfdFrameSkip % 6 === 1) && cp.du2Canvas && cp.du2Tex) {
+      if ((forceAll || this._mfdFrameSkip % 8 === 2) && cp.du2Canvas && cp.du2Tex) {
         this.renderA220ND(cp.du2Canvas, fdm, autopilot);
         cp.du2Tex.needsUpdate = true;
       }
-      if ((forceFirstInterior || this._mfdFrameSkip % 4 === 2) && cp.du3Canvas && cp.du3Tex) {
+      if ((forceAll || this._mfdFrameSkip % 6 === 4) && cp.du3Canvas && cp.du3Tex) {
         this.renderA220EICAS(cp.du3Canvas, fdm, autopilot);
         cp.du3Tex.needsUpdate = true;
       }
-      if ((forceFirstInterior || this._mfdFrameSkip % 8 === 3) && cp.du5Canvas && cp.du5Tex) {
+      if ((forceAll || this._mfdFrameSkip % 12 === 5) && cp.du5Canvas && cp.du5Tex) {
         this.renderA220MFW(cp.du5Canvas, fdm, autopilot, atc);
         cp.du5Tex.needsUpdate = true;
       }
-      if ((forceFirstInterior || this._mfdFrameSkip % 6 === 4) && cp.fcpCanvas && cp.fcpTex) {
+      if ((forceAll || this._mfdFrameSkip % 8 === 6) && cp.fcpCanvas && cp.fcpTex) {
         this.renderA220FCP(cp.fcpCanvas, fdm, autopilot);
         cp.fcpTex.needsUpdate = true;
       }
-      if ((forceFirstInterior || this._mfdFrameSkip % 6 === 5) && cp.isisCanvas && cp.isisTex) {
+      if ((forceAll || this._mfdFrameSkip % 12 === 11) && cp.isisCanvas && cp.isisTex) {
         this.renderA220ISIS(cp.isisCanvas, fdm);
         cp.isisTex.needsUpdate = true;
       }
+      if (forceAll) this._cockpitPrewarmed = true;
     }
 
     // 2. Bottom Glass Cockpit PFD Bezel (staggered 15 Hz — zero collision with EICAS or Mini-ND!)

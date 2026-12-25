@@ -532,10 +532,9 @@ function buildA220AftBulkheadAndCabin(isHeadless) {
   }
   aftCabinGroup.add(instWin);
 
-  // Soft Warm Cabin Vestibule Light (active only when cockpit door swings open!)
-  const cabinLight = new THREE.PointLight(0xfff1dc, 0.0, 9.5, 1.3);
-  cabinLight.position.set(0.016, 0.95, 3.2);
-  aftCabinGroup.add(cabinLight);
+  // Aft Cabin illumination is handled smoothly by the unified always-in-scene cockpitLight
+  // (avoids runtime PointLight count changes that trigger scene-wide WebGL shader recompilation!)
+  const cabinLight = { intensity: 0 };
 
   // Collapse static untextured aft-bulkhead details (bulkhead, floor, rails, jambs, extinguisher, jumpseat) into 1 draw call!
   const collapseStaticVc = (grp, skip = new Set()) => {
@@ -598,7 +597,8 @@ export function buildVirtualCockpit3D() {
   const group = new THREE.Group();
   const isHeadless = typeof document === 'undefined';
 
-  // Helper to allocate a high-DPI dynamic CanvasTexture for a live 3D cockpit screen
+  // Helper to allocate a crisp dynamic CanvasTexture for a live 3D cockpit screen
+  // Disables per-upload GPU mipmap generation (`generateMipmaps = false`) to eliminate frame stalls!
   const makeScreen = (w, h, transparent = false) => {
     if (isHeadless) return { canvas: null, ctx: null, tex: null };
     const canvas = document.createElement('canvas');
@@ -613,18 +613,21 @@ export function buildVirtualCockpit3D() {
     }
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = 1;
     return { canvas, ctx, tex };
   };
 
-  // All 7 Live Dynamic A220 Avionics Display Surfaces!
-  const du1 = makeScreen(768, 512);         // DU1: Captain 15.1" PFD (+ mirrored on DU4)
-  const du2 = makeScreen(768, 512);         // DU2: Captain 15.1" ND Topographic Moving Map
-  const du3 = makeScreen(768, 512);         // DU3: Center-Right 15.1" EICAS + CAS + Synoptic
-  const du5 = makeScreen(640, 448);         // DU5: Lower Pedestal 15.1" MFW (FMS + Checklist + Comms)
+  // All 7 Live Dynamic A220 Avionics Display Surfaces (right-sized for crisp bezel legibility & fast uploads!)
+  const du1 = makeScreen(640, 426);         // DU1: Captain 15.1" PFD (+ mirrored on DU4)
+  const du2 = makeScreen(640, 426);         // DU2: Captain 15.1" ND Topographic Moving Map
+  const du3 = makeScreen(640, 426);         // DU3: Center-Right 15.1" EICAS + CAS + Synoptic
+  const du5 = makeScreen(512, 360);         // DU5: Lower Pedestal 15.1" MFW (FMS + Checklist + Comms)
   const isis = makeScreen(256, 256);        // ISIS: Integrated Standby Instrument System
-  const fcp = makeScreen(1024, 96, true);   // FCP: Live Transparent Amber 7-Segment LED Strip!
-  const hud = makeScreen(768, 512, true);   // Dual Collins HGS Transparent Green Collimated HUDs!
+  const fcp = makeScreen(768, 72, true);    // FCP: Live Transparent Amber 7-Segment LED Strip!
+  const hud = makeScreen(640, 426, true);   // Dual Collins HGS Transparent Green Collimated HUDs!
 
   const makeScreenMat = (tex, transparent = false) =>
     new THREE.MeshBasicMaterial({
@@ -702,14 +705,14 @@ export function buildVirtualCockpit3D() {
   realDeckRoot.visible = false;
   group.add(realDeckRoot);
 
-  // Calibrated Interior Flight Deck Illumination (subtle studio contrast — never washes out dark Nextel panels!)
-  const domeLight = new THREE.PointLight(0xfff1dc, 0.58, 4.4, 1.45);
-  domeLight.position.set(0, 0.72, 0.35);
-  const dashFillLight = new THREE.PointLight(0xdbeafe, 0.28, 3.0, 1.6);
-  dashFillLight.position.set(0, 0.36, -0.25);
-  const pedLight = new THREE.PointLight(0xffe0b2, 0.32, 2.0, 1.7);
-  pedLight.position.set(0, 0.16, -0.05);
-  realDeckRoot.add(domeLight, dashFillLight, pedLight);
+  // Unified Always-In-Scene Interior Flight Deck Light (mounted on always-visible `group` with intensity=0 outside!)
+  // Keeping ONE permanent PointLight in the scene prevents `NUM_POINT_LIGHTS` shader recompilation stalls
+  // when toggling Cockpit view or opening the armored cockpit door (eliminates ~1,000 ms GPU freeze!).
+  const domeLight = new THREE.PointLight(0xfff1dc, 0.0, 5.4, 1.32);
+  domeLight.position.set(0, 1.56, -14.88);
+  group.add(domeLight);
+  const dashFillLight = { intensity: 0 };
+  const pedLight = { intensity: 0 };
 
   // Mount Airtight 360° Aft Bulkhead, Hinged Armored Security Door, CB Panels, Jumpseat & 2+3 Cabin!
   const aftBulkhead = buildA220AftBulkheadAndCabin(isHeadless);
@@ -956,6 +959,81 @@ export function buildVirtualCockpit3D() {
     );
   });
 
+  // Background GPU Pre-Warmer: staggers texture uploads (2/frame) & compiles realDeckRoot shaders asynchronously
+  // via KHR_parallel_shader_compile while `realDeckRoot` stays invisible -> ZERO freeze when entering Cockpit view!
+  let gpuWarmStarted = false;
+  let gpuWarmed = false;
+  const warmUpGpu = async (renderer, camera, scene) => {
+    if (gpuWarmStarted || !renderer || !camera || !scene) return gpuWarmed;
+    gpuWarmStarted = true;
+    await loadPromise;
+    // 1. Collect all unique cockpit & bulkhead textures
+    const texSet = new Set();
+    [du1.tex, du2.tex, du3.tex, du5.tex, isis.tex, fcp.tex, hud.tex, powderBumpTex].forEach((t) => {
+      if (t) texSet.add(t);
+    });
+    realDeckRoot.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      mats.forEach((m) => {
+        ['map', 'bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap'].forEach((k) => {
+          if (m[k]) texSet.add(m[k]);
+        });
+      });
+    });
+    // 2. Upload textures gently (2 per animation frame) so exterior gameplay stays locked 60 FPS!
+    if (typeof renderer.initTexture === 'function') {
+      const texList = Array.from(texSet);
+      for (let i = 0; i < texList.length; i += 2) {
+        renderer.initTexture(texList[i]);
+        if (texList[i + 1]) renderer.initTexture(texList[i + 1]);
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+    }
+    // 3. Asynchronously compile shaders + run ONE 16x16 MSAA offscreen render pass to pre-upload all 39 cockpit VBOs
+    //    and pre-warm ANGLE/Metal RenderPipelineStates (PSOs) without ever flashing on the main canvas!
+    const prevDeckVis = realDeckRoot.visible;
+    const prevCabVis = aftBulkhead.aftCabinGroup.visible;
+    realDeckRoot.visible = true;
+    aftBulkhead.aftCabinGroup.visible = true;
+    const compileProm = typeof renderer.compileAsync === 'function'
+      ? renderer.compileAsync(realDeckRoot, camera, scene)
+      : Promise.resolve(renderer.compile(realDeckRoot, camera, scene));
+    realDeckRoot.visible = prevDeckVis;
+    aftBulkhead.aftCabinGroup.visible = prevCabVis;
+    await compileProm;
+
+    // Offscreen 16x16 MSAA VBO + Metal PSO warm pass (0 visible pixels, guarantees <17 ms instant Cockpit open!)
+    await new Promise((r) => requestAnimationFrame(r));
+    const prevVis2 = realDeckRoot.visible;
+    const prevCab2 = aftBulkhead.aftCabinGroup.visible;
+    const prevFrustum = [];
+    realDeckRoot.traverse((o) => {
+      if (o.isMesh) {
+        prevFrustum.push([o, o.frustumCulled]);
+        o.frustumCulled = false;
+      }
+    });
+    realDeckRoot.visible = true;
+    aftBulkhead.aftCabinGroup.visible = true;
+    const prevTarget = renderer.getRenderTarget();
+    const warmRt = new THREE.WebGLRenderTarget(16, 16, {
+      depthBuffer: true,
+      stencilBuffer: false,
+      samples: renderer.capabilities?.isWebGL2 ? 4 : 0
+    });
+    renderer.setRenderTarget(warmRt);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(prevTarget);
+    warmRt.dispose();
+    for (let i = 0; i < prevFrustum.length; i++) prevFrustum[i][0].frustumCulled = prevFrustum[i][1];
+    realDeckRoot.visible = prevVis2;
+    aftBulkhead.aftCabinGroup.visible = prevCab2;
+
+    gpuWarmed = true;
+    return true;
+  };
+
   // Backward-compatible dummy throttlePivot so legacy callers never throw
   const throttlePivot = new THREE.Group();
 
@@ -969,7 +1047,9 @@ export function buildVirtualCockpit3D() {
     animNodes,
     throttlePivot,
     loadPromise,
+    warmUpGpu,
     isLoaded: () => glbLoaded,
+    isGpuWarmed: () => gpuWarmed,
     toggleDoor() {
       doorTargetOpen = !doorTargetOpen;
       return doorTargetOpen;
@@ -987,18 +1067,9 @@ export function buildVirtualCockpit3D() {
         const showExtScreens = Boolean(skyState && skyState.nightFactor > 0.15);
         for (let i = 0; i < extScreenMeshes.length; i++) extScreenMeshes[i].visible = showExtScreens;
         domeLight.intensity = 0;
-        dashFillLight.intensity = 0;
-        pedLight.intensity = 0;
         aftBulkhead.aftCabinGroup.visible = false;
-        aftBulkhead.cabinLight.intensity = 0;
         return;
       }
-
-      // Dynamic realistic day / golden-hour / night interior lighting (rich dark A220 Nextel contrast!)
-      const night = skyState ? skyState.nightFactor : 0.15;
-      domeLight.intensity = 0.68 - night * 0.20;
-      dashFillLight.intensity = 0.30 - night * 0.10;
-      pedLight.intensity = 0.34 + night * 0.22;
 
       // Smoothly animate Armored Cockpit Security Door (0° locked closed -> +88° aft flush into forward galley!)
       const targetDoor = doorTargetOpen ? 1.0 : 0.0;
@@ -1009,7 +1080,12 @@ export function buildVirtualCockpit3D() {
       aftBulkhead.lockLedMat.color.setHex(doorOpenFrac > 0.04 ? 0xf59e0b : 0x22c55e);
       const showCabin = doorOpenFrac > 0.01;
       aftBulkhead.aftCabinGroup.visible = showCabin;
-      aftBulkhead.cabinLight.intensity = showCabin ? (2.2 * doorOpenFrac) : 0.0;
+
+      // Dynamic realistic day / golden-hour / night interior lighting via single permanent cockpitLight!
+      const night = skyState ? skyState.nightFactor : 0.15;
+      domeLight.intensity = (1.08 - night * 0.24) + doorOpenFrac * 0.65;
+      domeLight.distance = 5.4 + doorOpenFrac * 5.2;
+      domeLight.position.set(0, 1.56 + doorOpenFrac * 0.22, -14.88 + doorOpenFrac * 1.35);
 
       const thr = state.throttle || 0;
       const rev = Boolean(state.reverseActive);

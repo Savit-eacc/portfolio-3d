@@ -383,10 +383,19 @@ document.querySelectorAll('.ed-bg-dot').forEach((btn) => {
 let navClickLockId = null;
 let navClickLockUntil = 0;
 
+let lastActivePortfolioNavId = 'sec-about';
 function setActivePortfolioNav(sectionId) {
+  let activeLink = null;
   document.querySelectorAll('.ed-nav a').forEach((a) => {
-    a.classList.toggle('active', a.getAttribute('href') === `#${sectionId}`);
+    const isMatch = a.getAttribute('href') === `#${sectionId}`;
+    a.classList.toggle('active', isMatch);
+    if (isMatch) activeLink = a;
   });
+  // On phone/tablet horizontal pill rail, smoothly center the newly active pill in view!
+  if (activeLink && sectionId !== lastActivePortfolioNavId && window.innerWidth <= 1040) {
+    activeLink.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }
+  lastActivePortfolioNavId = sectionId;
 }
 
 document.querySelectorAll('.ed-nav a').forEach((link) => {
@@ -447,6 +456,10 @@ let figPanY = 0;
 let figDragging = false;
 let figDragStartX = 0;
 let figDragStartY = 0;
+const figActivePointers = new Map();
+let figPinchStartDist = 0;
+let figPinchStartScale = 1.0;
+let figLastTapTime = 0;
 
 function applyFigTransform() {
   if (!figLbCanvas) return;
@@ -493,12 +506,23 @@ function openFigureLightbox(figEl) {
   figScale = 1.0;
   figPanX = 0;
   figPanY = 0;
+  figActivePointers.clear();
+  figPinchStartDist = 0;
   applyFigTransform();
+  const hintEl = figLightbox.querySelector('.fig-lb-hint');
+  if (hintEl) {
+    const isTouch = window.matchMedia?.('(pointer: coarse)')?.matches || window.innerWidth <= 760;
+    hintEl.textContent = isTouch
+      ? 'Pinch or double-tap to zoom · Drag to pan'
+      : 'Scroll to zoom · Drag to pan · Press ESC to close';
+  }
   figLightbox.classList.remove('hidden');
 }
 
 function closeFigureLightbox() {
   figDragging = false;
+  figActivePointers.clear();
+  figPinchStartDist = 0;
   figLightbox?.classList.add('hidden');
 }
 
@@ -538,18 +562,61 @@ figLbStage?.addEventListener('wheel', (e) => {
   applyFigTransform();
 }, { passive: false });
 figLbStage?.addEventListener('pointerdown', (e) => {
+  figActivePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  figLbStage.setPointerCapture?.(e.pointerId);
+  if (figActivePointers.size === 2) {
+    figDragging = false;
+    const pts = Array.from(figActivePointers.values());
+    figPinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+    figPinchStartScale = figScale;
+    return;
+  }
+  if (e.pointerType === 'touch') {
+    const now = performance.now();
+    if (now - figLastTapTime < 280) {
+      figScale = figScale > 1.25 ? 1.0 : 2.0;
+      figPanX = 0;
+      figPanY = 0;
+      applyFigTransform();
+      figLastTapTime = 0;
+      return;
+    }
+    figLastTapTime = now;
+  }
   figDragging = true;
   figDragStartX = e.clientX - figPanX;
   figDragStartY = e.clientY - figPanY;
-  figLbStage.setPointerCapture?.(e.pointerId);
 });
 window.addEventListener('pointermove', (e) => {
+  if (figActivePointers.has(e.pointerId)) {
+    figActivePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  }
+  if (figActivePointers.size === 2 && figPinchStartDist > 0) {
+    const pts = Array.from(figActivePointers.values());
+    const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    figScale = THREE.MathUtils.clamp(figPinchStartScale * (dist / figPinchStartDist), 0.75, 3.8);
+    applyFigTransform();
+    return;
+  }
   if (!figDragging) return;
   figPanX = e.clientX - figDragStartX;
   figPanY = e.clientY - figDragStartY;
   applyFigTransform();
 });
-window.addEventListener('pointerup', () => { figDragging = false; });
+const releaseFigPointer = (e) => {
+  figActivePointers.delete(e.pointerId);
+  if (figActivePointers.size < 2) figPinchStartDist = 0;
+  if (figActivePointers.size === 1) {
+    const [rem] = figActivePointers.values();
+    figDragging = true;
+    figDragStartX = rem.x - figPanX;
+    figDragStartY = rem.y - figPanY;
+  } else {
+    figDragging = false;
+  }
+};
+window.addEventListener('pointerup', releaseFigPointer);
+window.addEventListener('pointercancel', releaseFigPointer);
 
 function hydrateStandardPortfolio() {
   if (els.staticContent && !els.staticContent.dataset.hydrated) {
@@ -1856,6 +1923,16 @@ async function bootSimulatorSmooth() {
   };
   if (typeof requestIdleCallback === 'function') requestIdleCallback(populateStatic);
   else setTimeout(populateStatic, 1400);
+
+  // Background zero-hitch GPU warm-up of 3D A220 cockpit GLB textures, shaders & 7 live avionics canvases
+  // so clicking COCKPIT switches instantaneously at 60 FPS with zero 1-second freeze!
+  setTimeout(() => {
+    if (activeAircraft?.cockpit) {
+      avionics.prewarmCockpit(fdm, autopilot, activeAircraft, atc)
+        .then(() => activeAircraft.cockpit.warmUpGpu?.(renderer, camera, scene))
+        .catch(() => {});
+    }
+  }, 450);
 
   // Smooth GPU-composited exit after ~3.1s total showcase (instant if user already clicked!)
   const elapsed = performance.now() - splashStartMs;
