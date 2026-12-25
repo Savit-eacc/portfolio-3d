@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
  * High-DPI Procedural Texture for the Reinforced Airbus A220 Armored Cockpit Security Door
@@ -301,7 +302,7 @@ function buildA220AftBulkheadAndCabin(isHeadless) {
   const doorH = 1.802;
   const doorLeaf = new THREE.Mesh(
     new THREE.BoxGeometry(doorW, doorH, 0.048),
-    [doorEdgeMat, doorEdgeMat, doorEdgeMat, doorEdgeMat, doorLeafMat, doorLeafMat]
+    doorLeafMat
   );
   doorLeaf.position.set(doorW * 0.5, doorH * 0.5, -0.020);
   doorPivot.add(doorLeaf);
@@ -536,6 +537,43 @@ function buildA220AftBulkheadAndCabin(isHeadless) {
   cabinLight.position.set(0.016, 0.95, 3.2);
   aftCabinGroup.add(cabinLight);
 
+  // Collapse static untextured aft-bulkhead details (bulkhead, floor, rails, jambs, extinguisher, jumpseat) into 1 draw call!
+  const collapseStaticVc = (grp, skip = new Set()) => {
+    grp.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(grp.matrixWorld).invert();
+    const geos = [];
+    const rm = [];
+    const isSkip = (o) => { let c = o; while (c && c !== grp) { if (skip.has(c)) return true; c = c.parent; } return false; };
+    grp.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || isSkip(o)) return;
+      const m = o.material;
+      if (!m || Array.isArray(m) || !m.isMeshStandardMaterial || m.map || m.transparent) return;
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const clean = new THREE.BufferGeometry();
+      clean.setAttribute('position', g.attributes.position);
+      clean.setAttribute('normal', g.attributes.normal);
+      const cnt = g.attributes.position.count;
+      const cols = new Float32Array(cnt * 3);
+      for (let i = 0; i < cnt; i++) { cols[i * 3] = m.color.r; cols[i * 3 + 1] = m.color.g; cols[i * 3 + 2] = m.color.b; }
+      clean.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      g.dispose();
+      geos.push(clean);
+      rm.push(o);
+    });
+    if (geos.length > 1) {
+      rm.forEach((o) => { if (o.parent) o.parent.remove(o); });
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (merged) grp.add(new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.24 })));
+    } else {
+      geos.forEach((g) => g.dispose());
+    }
+  };
+  collapseStaticVc(doorPivot, new Set([doorLeaf, peepLens]));
+  collapseStaticVc(aftRoot, new Set([doorPivot, aftCabinGroup, cbFaceL, cbFaceR, lockLed, domeLens, torchLed]));
+
   return { aftRoot, doorPivot, lockLedMat, aftCabinGroup, cabinLight };
 }
 
@@ -633,12 +671,15 @@ export function buildVirtualCockpit3D() {
   extDash.rotation.x = -0.20;
   extCockpitGroup.add(extFloor, extBulk, extGlare, extDash);
 
-  // Subtle interior screen glow visible from outside at dusk/night
+  // Subtle interior screen glow visible from outside at twilight/night only (zero wasted daytime draw calls!)
+  const extScreenMeshes = [];
   [-0.52, 0, 0.52].forEach((sx, idx) => {
     const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28), idx === 1 ? du2Mat : du1Mat);
     sc.position.set(sx, -0.45, -0.735);
     sc.rotation.x = -0.20;
+    sc.visible = false;
     extCockpitGroup.add(sc);
+    extScreenMeshes.push(sc);
   });
   [-0.45, 0.45].forEach((sx) => {
     const back = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.60, 0.10), extSeatMat);
@@ -677,24 +718,43 @@ export function buildVirtualCockpit3D() {
   let doorTargetOpen = false;
   let doorOpenFrac = 0.0;
 
-  // Exact 1:1 Live 15.1" Pro Line Fusion LCDs fitted flush inside the real `flightdeck.ac` display bezels!
-  const addRealScreen = (x, y, z, w, h, rotX, mat, renderOrder = 1) => {
+  // Exact 1:1 Live 15.1" Pro Line Fusion LCDs fitted flush inside the real `flightdeck.ac` display bezels
+  // + Single merged anti-reflective dark-glass specular sheen overlay across ALL 6 displays (1 draw call instead of 6!)
+  const lcdGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x060b12,
+    roughness: 0.05,
+    metalness: 0.16,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.35,
+    transparent: true,
+    opacity: 0.11,
+    depthWrite: false
+  });
+  const lcdGlassGeos = [];
+  const addRealScreen = (x, y, z, w, h, rotX, mat, renderOrder = 1, addGlassSheen = false) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
     m.position.set(x, y, z);
     m.rotation.x = rotX;
     m.renderOrder = renderOrder;
     realDeckRoot.add(m);
+    if (addGlassSheen) {
+      const gg = new THREE.PlaneGeometry(w + 0.004, h + 0.004);
+      gg.rotateX(rotX);
+      gg.translate(x, y + Math.sin(-rotX) * 0.0014, z + Math.cos(rotX) * 0.0014);
+      lcdGlassGeos.push(gg);
+    }
     return m;
   };
 
   // All 4 Main 15.1" Landscape Displays (exact -7.34° / -0.1282 rad A220 MIP tilt!)
-  addRealScreen(-0.5762, 0.1389, -0.6375, 0.301, 0.227, -0.1282, du1Mat); // DU1 Captain PFD
-  addRealScreen(-0.2345, 0.1389, -0.6375, 0.301, 0.227, -0.1282, du2Mat); // DU2 Captain ND Moving Map
-  addRealScreen( 0.2395, 0.1389, -0.6375, 0.301, 0.227, -0.1282, du3Mat); // DU3 Center-Right EICAS + CAS
-  addRealScreen( 0.5829, 0.1389, -0.6375, 0.301, 0.227, -0.1282, du1Mat); // DU4 First Officer PFD
+  addRealScreen(-0.5762, 0.1389, -0.6375, 0.301, 0.227, -0.1282, du1Mat, 1, true); // DU1 Captain PFD
+  addRealScreen(-0.2345, 0.1389, -0.6375, 0.301, 0.227, -0.1282, du2Mat, 1, true); // DU2 Captain ND Moving Map
+  addRealScreen( 0.2395, 0.1389, -0.6375, 0.301, 0.227, -0.1282, du3Mat, 1, true); // DU3 Center-Right EICAS + CAS
+  addRealScreen( 0.5829, 0.1389, -0.6375, 0.301, 0.227, -0.1282, du1Mat, 1, true); // DU4 First Officer PFD
 
   // DU5 Lower Center Pedestal 15.1" MFW (raised +5.5mm along normal for zero bottom-left Z-clip!)
-  addRealScreen(0.0, -0.0285, -0.4565, 0.412, 0.254, -1.4147, du5Mat);
+  addRealScreen(0.0, -0.0285, -0.4565, 0.412, 0.254, -1.4147, du5Mat, 1, true);
 
   // ISIS Center Integrated Standby Instrument System (above real gearpanel!)
   const isisBezel = new THREE.Mesh(
@@ -704,14 +764,53 @@ export function buildVirtualCockpit3D() {
   isisBezel.position.set(0.002, 0.218, -0.651);
   isisBezel.rotation.x = -0.1282;
   realDeckRoot.add(isisBezel);
-  addRealScreen(0.002, 0.218, -0.6405, 0.088, 0.075, -0.1282, isisMat);
+  addRealScreen(0.002, 0.218, -0.6405, 0.088, 0.075, -0.1282, isisMat, 1, true);
+
+  if (lcdGlassGeos.length > 0) {
+    const mergedGlass = mergeGeometries(lcdGlassGeos, false);
+    lcdGlassGeos.forEach((g) => g.dispose());
+    if (mergedGlass) {
+      const sheenMesh = new THREE.Mesh(mergedGlass, lcdGlassMat);
+      sheenMesh.renderOrder = 2;
+      realDeckRoot.add(sheenMesh);
+    }
+  }
 
   // Live Transparent 7-Segment Amber FCP LED Readout Strip flush inside the 4 real `autopilot.001` windows!
   addRealScreen(0.0055, 0.3856, -0.5345, 0.270, 0.017, 0.0, fcpLedMat, 2);
 
   // Dual Fold-Down Collimated Emerald-Green Collins HGS HUD Symbology (BOTH Captain hudL AND First Officer hudR!)
+  // Paired with sleek minimal anodized dark-charcoal top combiner rail clips (replaces crooked FlightGear hudLfix!)
   addRealScreen(-0.4831, 0.5237, -0.5315, 0.272, 0.160, 0.0, hudSymMat, 5);
   addRealScreen( 0.4831, 0.5237, -0.5315, 0.272, 0.160, 0.0, hudSymMat, 5);
+  const hudClipMat = new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.52, metalness: 0.58 });
+  [-0.4831, 0.4831].forEach((hx) => {
+    const clip = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.012, 0.022), hudClipMat);
+    clip.position.set(hx, 0.616, -0.536);
+    realDeckRoot.add(clip);
+  });
+
+  // Procedural Fine-Grain Aviation Nextel Powder-Coat Micro-Speckle Bump Map (eliminates flat plastic cockpit blocks!)
+  let powderBumpTex = null;
+  if (!isHeadless) {
+    const ps = 256;
+    const pc = document.createElement('canvas');
+    pc.width = ps; pc.height = ps;
+    const pCtx = pc.getContext('2d');
+    const pImg = pCtx.createImageData(ps, ps);
+    for (let i = 0; i < ps * ps; i++) {
+      const n = Math.abs((Math.sin(i * 12.9898 + 4.1414) * 43758.5453) % 1);
+      const v = Math.round(108 + n * 40);
+      pImg.data[i * 4] = v;
+      pImg.data[i * 4 + 1] = v;
+      pImg.data[i * 4 + 2] = v;
+      pImg.data[i * 4 + 3] = 255;
+    }
+    pCtx.putImageData(pImg, 0, 0);
+    powderBumpTex = new THREE.CanvasTexture(pc);
+    powderBumpTex.wrapS = powderBumpTex.wrapT = THREE.RepeatWrapping;
+    powderBumpTex.repeat.set(18, 18);
+  }
 
   // Animated control node bindings populated asynchronously as soon as `/models/a220_cockpit.glb` finishes loading
   const animNodes = {
@@ -742,18 +841,66 @@ export function buildVirtualCockpit3D() {
       '/models/a220_cockpit.glb',
       (gltf) => {
         const model = gltf.scene;
+        model.updateMatrixWorld(true);
+        const invModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
+        const isUnderAnim = (o) => {
+          let c = o;
+          while (c && c !== model) {
+            if ((c.name || '').startsWith('anim_')) return true;
+            c = c.parent;
+          }
+          return false;
+        };
+        const vcStaticGeos = [];
+        const vcStaticRemove = [];
+
         model.traverse((obj) => {
           if (obj.isMesh) {
             obj.castShadow = false;
             obj.receiveShadow = true;
-            if (obj.material) {
+            const mSingle = Array.isArray(obj.material) ? null : obj.material;
+            if (
+              mSingle &&
+              !isUnderAnim(obj) &&
+              mSingle.isMeshStandardMaterial &&
+              !mSingle.map &&
+              !mSingle.transparent &&
+              (!mSingle.emissive || (mSingle.emissive.r + mSingle.emissive.g + mSingle.emissive.b) < 0.01) &&
+              obj.geometry
+            ) {
+              const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+              g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(invModel, obj.matrixWorld));
+              if (!g.attributes.normal) g.computeVertexNormals();
+              const clean = new THREE.BufferGeometry();
+              clean.setAttribute('position', g.attributes.position);
+              clean.setAttribute('normal', g.attributes.normal);
+              if (g.attributes.uv) clean.setAttribute('uv', g.attributes.uv);
+              else clean.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+              const cnt = g.attributes.position.count;
+              const cols = new Float32Array(cnt * 3);
+              for (let i = 0; i < cnt; i++) {
+                cols[i * 3] = mSingle.color.r;
+                cols[i * 3 + 1] = mSingle.color.g;
+                cols[i * 3 + 2] = mSingle.color.b;
+              }
+              clean.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+              g.dispose();
+              vcStaticGeos.push(clean);
+              vcStaticRemove.push(obj);
+            } else if (obj.material) {
               const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
               mats.forEach((m) => {
                 if (m.transparent) {
                   m.depthWrite = false;
                 }
                 if (m.envMapIntensity !== undefined) {
-                  m.envMapIntensity = 0.32;
+                  m.envMapIntensity = 0.38;
+                }
+                // Apply subtle micro-speckle aviation powder-coat bump to untextured matte charcoal animated controls (sidestick!)
+                if (powderBumpTex && !m.map && !m.transparent && m.roughness >= 0.60 && m.metalness < 0.35) {
+                  m.bumpMap = powderBumpTex;
+                  m.bumpScale = 0.0032;
+                  m.needsUpdate = true;
                 }
               });
             }
@@ -775,6 +922,28 @@ export function buildVirtualCockpit3D() {
             animNodes.fcpLt[key] = obj;
           }
         });
+        if (vcStaticGeos.length > 1) {
+          vcStaticRemove.forEach((o) => { if (o.parent) o.parent.remove(o); });
+          const mergedDeck = mergeGeometries(vcStaticGeos, false);
+          vcStaticGeos.forEach((g) => g.dispose());
+          if (mergedDeck) {
+            const deckMat = new THREE.MeshStandardMaterial({
+              vertexColors: true,
+              roughness: 0.76,
+              metalness: 0.16,
+              bumpMap: powderBumpTex || undefined,
+              bumpScale: 0.0032,
+              envMapIntensity: 0.38,
+              side: THREE.DoubleSide
+            });
+            const dm = new THREE.Mesh(mergedDeck, deckMat);
+            dm.castShadow = false;
+            dm.receiveShadow = true;
+            model.add(dm);
+          }
+        } else {
+          vcStaticGeos.forEach((g) => g.dispose());
+        }
         realDeckRoot.add(model);
         glbLoaded = true;
         resolve(true);
@@ -815,6 +984,8 @@ export function buildVirtualCockpit3D() {
       extCockpitGroup.visible = !isInt;
       realDeckRoot.visible = isInt;
       if (!isInt) {
+        const showExtScreens = Boolean(skyState && skyState.nightFactor > 0.15);
+        for (let i = 0; i < extScreenMeshes.length; i++) extScreenMeshes[i].visible = showExtScreens;
         domeLight.intensity = 0;
         dashFillLight.intensity = 0;
         pedLight.intensity = 0;

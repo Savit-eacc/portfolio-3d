@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   AIRPORTS_DATA,
   RUNWAY_HALF_LEN,
@@ -355,74 +356,147 @@ function createPitchedRoofGeo() {
   return geo;
 }
 
-function createRealisticConiferCrownGeo() {
-  // Low-poly jagged pine tiers (~58 tris vs 180 tris -> 3x faster GPU forest rendering, identical silhouette!)
-  const tiers = [
-    { rBot: 6.2, rTop: 1.6, h: 9.5,  yBase: 5.5,  seg: 6 },
-    { rBot: 4.9, rTop: 1.1, h: 8.8,  yBase: 11.2, seg: 6 },
-    { rBot: 3.4, rTop: 0.15, h: 8.2, yBase: 16.8, seg: 5 }
-  ];
-  const positions = [], normals = [], indices = [];
-  let vOffset = 0;
-  tiers.forEach((t, ti) => {
-    const g = new THREE.CylinderGeometry(t.rTop, t.rBot, t.h, t.seg, 1, false);
-    g.translate(0, t.yBase + t.h / 2, 0);
-    const pos = g.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
-      if (Math.hypot(vx, vz) > 0.35) {
-        const ang = Math.atan2(vz, vx);
-        const branchJag = 0.78 + 0.34 * Math.abs(Math.sin(ang * (3 + ti) + ti * 1.4));
-        const rnd = 0.88 + 0.24 * hash2(vx * 3.1 + ti, vz * 2.7 + vy);
-        const droop = vy < t.yBase + t.h * 0.45 ? -1.10 * branchJag : 0;
-        pos.setXYZ(i, vx * branchJag * rnd, vy + droop, vz * branchJag * rnd);
+/**
+ * Procedural 256x256 Alpha-Tested Botanical Foliage Sprig Card Texture (Conifer Pine Boughs & Broadleaf Crown)
+ * Generated ONCE at boot -> eliminates flat cartoon cone trees while costing ONLY 1 InstancedMesh draw call per type!
+ */
+function createFoliageTreeCardTexture(kind = 'conifer') {
+  if (typeof document === 'undefined') return null;
+  const w = 256;
+  const h = 320;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  // Subtle woody trunk stem centered at bottom
+  const trunkW = kind === 'conifer' ? 14 : 20;
+  const trunkH = kind === 'conifer' ? 92 : 118;
+  const tg = ctx.createLinearGradient(w * 0.5 - trunkW, 0, w * 0.5 + trunkW, 0);
+  tg.addColorStop(0.0, '#2c221b');
+  tg.addColorStop(0.5, '#46372b');
+  tg.addColorStop(1.0, '#241b15');
+  ctx.fillStyle = tg;
+  ctx.fillRect(w * 0.5 - trunkW * 0.5, h - trunkH, trunkW, trunkH);
+
+  if (kind === 'conifer') {
+    // Organic multi-cluster boreal spruce/pine boughs (asymmetric clustered needle fans — NEVER a sharp triangle!)
+    const rows = 15;
+    for (let r = 0; r < rows; r++) {
+      const t = r / (rows - 1); // 0 = top spire, 1 = lowest skirt
+      const cy = 22 + t * 228;
+      const spread = 14 + Math.pow(t, 0.85) * 92 * (0.86 + 0.24 * Math.sin(r * 2.3));
+      const clusters = Math.max(3, Math.round(3 + t * 8));
+      for (let k = 0; k < clusters; k++) {
+        const u = clusters === 1 ? 0 : (k / (clusters - 1)) * 2 - 1;
+        const jx = (hash2(r * 7.3 + k, 2.1) - 0.5) * 18;
+        const jy = (hash2(k * 5.1, r * 3.7) - 0.5) * 12 + Math.abs(u) * 8;
+        const px = w * 0.5 + u * spread + jx;
+        const py = cy + jy;
+        const rad = (11 + (1 - Math.abs(u) * 0.35) * 14 * (0.45 + 0.55 * t));
+        // Natural top-lit foliage brightness gradient (bright sunlit crown tips, deep shadowed interior)
+        const shade = Math.round(115 + (1 - t) * 70 + (1 - Math.abs(u)) * 24 + (hash2(r, k) - 0.5) * 34);
+        const rr = Math.min(255, Math.max(70, Math.round(shade * 0.86)));
+        const gg = Math.min(255, Math.max(85, shade));
+        const bb = Math.min(255, Math.max(68, Math.round(shade * 0.80)));
+        ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+        for (let b = 0; b < 5; b++) {
+          const ang = (b / 5) * Math.PI * 2 + hash2(r + b, k) * 1.1;
+          const bx = px + Math.cos(ang) * rad * 0.42;
+          const by = py + Math.sin(ang) * rad * 0.28;
+          ctx.beginPath();
+          ctx.ellipse(bx, by, rad * 0.62, rad * 0.36, ang * 0.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
-    g.computeVertexNormals();
-    const pArr = g.attributes.position.array, nArr = g.attributes.normal.array;
-    for (let i = 0; i < pArr.length; i++) { positions.push(pArr[i]); normals.push(nArr[i]); }
-    const idx = g.index.array;
-    for (let i = 0; i < idx.length; i++) indices.push(idx[i] + vOffset);
-    vOffset += pos.count;
-    g.dispose();
-  });
-  const merged = new THREE.BufferGeometry();
-  merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  merged.setIndex(indices);
-  return merged;
+  } else {
+    // Organic multi-cluster deciduous maple/oak crown with natural negative space & leaf dapple
+    const lobes = [
+      { x: 128, y: 126, rx: 68, ry: 56 },
+      { x: 80,  y: 158, rx: 52, ry: 44 },
+      { x: 176, y: 152, rx: 54, ry: 46 },
+      { x: 112, y: 84,  rx: 46, ry: 42 },
+      { x: 156, y: 92,  rx: 44, ry: 38 },
+      { x: 128, y: 176, rx: 58, ry: 38 }
+    ];
+    lobes.forEach((lb, li) => {
+      for (let i = 0; i < 28; i++) {
+        const a = hash2(li * 13.7 + i, 4.1) * Math.PI * 2;
+        const d = Math.sqrt(hash2(i * 3.9, li * 7.1));
+        const px = lb.x + Math.cos(a) * lb.rx * d;
+        const py = lb.y + Math.sin(a) * lb.ry * d;
+        const rad = 11 + hash2(px, py) * 13;
+        const topBias = Math.max(0, 1 - (py - 40) / 180);
+        const shade = Math.round(120 + topBias * 88 + (hash2(i, li) - 0.5) * 38);
+        const rr = Math.min(255, Math.max(76, Math.round(shade * 0.94)));
+        const gg = Math.min(255, Math.max(84, shade));
+        const bb = Math.min(255, Math.max(66, Math.round(shade * 0.78)));
+        ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+        ctx.beginPath();
+        ctx.ellipse(px, py, rad, rad * 0.78, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = 4;
+  return tex;
 }
 
-function createRealisticBroadleafCrownGeo() {
-  // 2 organic deformed foliage lobes (~40 tris vs 240 tris -> 6x faster broadleaf rendering!)
-  const lobes = [
-    { x:  0.0, y: 14.2, z:  0.0, rx: 6.2, ry: 5.0, rz: 6.0 },
-    { x: -2.4, y: 12.0, z:  1.4, rx: 4.8, ry: 4.0, rz: 4.6 }
+/**
+ * 3-Plane Crossed-Card Organic Tree Geometry (60° star-cross + tilted upper canopy card -> 8 tris total!)
+ * Looks natural from ground level, 3/4 approach, AND top-down aerial views with zero "cone tree" look!
+ */
+function createCrossedCardTreeGeo(width = 14.5, height = 22.0) {
+  const planes = [
+    { rotY: 0,               rotX: 0,    yOff: height * 0.5, w: width,        h: height },
+    { rotY: Math.PI / 3,     rotX: 0,    yOff: height * 0.5, w: width,        h: height },
+    { rotY: (2 * Math.PI)/3, rotX: 0,    yOff: height * 0.5, w: width,        h: height },
+    { rotY: 0.4,             rotX: 1.05, yOff: height * 0.58, w: width * 0.82, h: width * 0.82 }
   ];
-  const positions = [], normals = [], indices = [];
-  let vOffset = 0;
-  lobes.forEach((l, li) => {
-    const g = new THREE.IcosahedronGeometry(1.0, 0);
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+  let vOff = 0;
+
+  planes.forEach((pl, pIdx) => {
+    const g = new THREE.PlaneGeometry(pl.w, pl.h, 1, 1);
+    if (pl.rotX !== 0) g.rotateX(pl.rotX);
+    g.rotateY(pl.rotY);
+    g.translate(0, pl.yOff, 0);
     const pos = g.attributes.position;
+    const uv = g.attributes.uv;
     for (let i = 0; i < pos.count; i++) {
       const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
-      const puff = 0.86 + 0.30 * hash2(vx * 5.3 + li, vz * 4.7 + vy * 3.1);
-      pos.setXYZ(i, l.x + vx * l.rx * puff, l.y + vy * l.ry * puff, l.z + vz * l.rz * puff);
+      positions.push(vx, vy, vz);
+      // Soft upward-biased spherical canopy normals so sunlight wraps naturally across crossed cards!
+      const nx = vx / (width * 0.65);
+      const ny = 0.55 + 0.45 * (vy / height);
+      const nz = vz / (width * 0.65);
+      const inv = 1 / Math.hypot(nx, ny, nz);
+      normals.push(nx * inv, ny * inv, nz * inv);
+      // Use upper foliage crown section for horizontal top-canopy card
+      const u = uv.getX(i);
+      const v = pIdx === 3 ? 0.30 + uv.getY(i) * 0.66 : uv.getY(i);
+      uvs.push(u, v);
     }
-    g.computeVertexNormals();
-    const pArr = g.attributes.position.array, nArr = g.attributes.normal.array;
-    for (let i = 0; i < pArr.length; i++) { positions.push(pArr[i]); normals.push(nArr[i]); }
-    if (g.index) {
-      for (let i = 0; i < g.index.count; i++) indices.push(g.index.getX(i) + vOffset);
-    } else {
-      for (let i = 0; i < pos.count; i++) indices.push(i + vOffset);
-    }
-    vOffset += pos.count;
+    const idx = g.index.array;
+    for (let i = 0; i < idx.length; i++) indices.push(idx[i] + vOff);
+    vOff += pos.count;
     g.dispose();
   });
+
   const merged = new THREE.BufferGeometry();
   merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  merged.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   merged.setIndex(indices);
   return merged;
 }
@@ -566,66 +640,95 @@ function isOnRunwayPad(x, z, padMargin = 35, allowLandside = false) {
   return false;
 }
 
-function createLakeBridge3D(roadTex = null) {
-  const g = new THREE.Group();
-  const concreteMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.65, metalness: 0.15 });
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a4350, roughness: 0.82 });
-  const cableMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.3 });
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
-
-  const bridgeLen = 2592;
-  g.position.set(1408, WATER_LEVEL + 16, -1520);
-
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(bridgeLen, 3.0, 24), roadMat);
-  deck.castShadow = true; deck.receiveShadow = true; g.add(deck);
-
-  // Marked asphalt roadway surface running seamlessly across the cable-stayed bridge deck!
-  if (roadTex) {
-    const bridgeTex = roadTex.clone();
-    bridgeTex.needsUpdate = true;
-    bridgeTex.wrapS = THREE.ClampToEdgeWrapping;
-    bridgeTex.wrapT = THREE.RepeatWrapping;
-    bridgeTex.repeat.set(1, bridgeLen / 38);
-    const topGeo = new THREE.PlaneGeometry(22.4, bridgeLen);
-    topGeo.rotateX(-Math.PI / 2);
-    topGeo.rotateY(Math.PI / 2);
-    const topStrip = new THREE.Mesh(
-      topGeo,
-      new THREE.MeshStandardMaterial({ map: bridgeTex, color: 0xe2e8f0, roughness: 0.84, metalness: 0.05 })
-    );
-    topStrip.position.y = 1.56;
-    g.add(topStrip);
+/**
+ * Helper: bake a positioned, scaled, rotated geometry with a uniform vertex color for 1-draw-call static world props!
+ */
+function bakeColoredWorldGeo(srcGeo, hex, px, py, pz, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
+  const g = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone();
+  const m = new THREE.Matrix4().compose(
+    new THREE.Vector3(px, py, pz),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
+    new THREE.Vector3(sx, sy, sz)
+  );
+  g.applyMatrix4(m);
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const clean = new THREE.BufferGeometry();
+  clean.setAttribute('position', g.attributes.position);
+  clean.setAttribute('normal', g.attributes.normal);
+  const c = new THREE.Color(hex);
+  const count = g.attributes.position.count;
+  const colArr = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    colArr[i * 3] = c.r;
+    colArr[i * 3 + 1] = c.g;
+    colArr[i * 3 + 2] = c.b;
   }
+  clean.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+  g.dispose();
+  return clean;
+}
 
-  [-11.5, 11.5].forEach((bz) => {
-    const barrier = new THREE.Mesh(new THREE.BoxGeometry(bridgeLen, 2.0, 1.2), concreteMat);
-    barrier.position.set(0, 2.0, bz); g.add(barrier);
+/**
+ * Append Lake St-Laurent Cable-Stayed Bridge into the shared static world-props, road, and lamp batches
+ * (0 dedicated GPU draw calls — eliminates 5 separate bridge draw calls!)
+ */
+function appendLakeBridgeBatched(worldPropGeos, roadPos, roadNorm, roadUv, roadIdx, lampPos, lampCol) {
+  const bridgeLen = 2592;
+  const bx = 1408, by = WATER_LEVEL + 16, bz = -1520;
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
+  const unitCyl = new THREE.CylinderGeometry(0.26, 0.26, 1.0, 6);
+
+  // Bridge structural steel/asphalt deck
+  worldPropGeos.push(bakeColoredWorldGeo(unitBox, 0x3a4350, bx, by, bz, bridgeLen, 3.0, 24));
+
+  // Marked asphalt roadway surface pushed directly into shared `roadMesh` (0 extra draw calls!)
+  const halfL = bridgeLen * 0.5;
+  const halfW = 11.2;
+  const ry = by + 1.56;
+  const vSpan = bridgeLen / 38.0;
+  const base = roadPos.length / 3;
+  roadPos.push(
+    bx - halfL, ry, bz - halfW,
+    bx - halfL, ry, bz + halfW,
+    bx + halfL, ry, bz - halfW,
+    bx + halfL, ry, bz + halfW
+  );
+  roadNorm.push(0, 1, 0,  0, 1, 0,  0, 1, 0,  0, 1, 0);
+  roadUv.push(0.04, 0,  0.96, 0,  0.04, vSpan,  0.96, vSpan);
+  roadIdx.push(base, base + 1, base + 2,  base + 1, base + 3, base + 2);
+
+  // Concrete barriers, twin towers & crossbeams
+  const concreteParts = [
+    { p: [0, 2.0, -11.5], s: [bridgeLen, 2.0, 1.2] },
+    { p: [0, 2.0,  11.5], s: [bridgeLen, 2.0, 1.2] },
+    { p: [-480, 25, -12], s: [6.2, 74, 5.4] },
+    { p: [-480, 25,  12], s: [6.2, 74, 5.4] },
+    { p: [ 480, 25, -12], s: [6.2, 74, 5.4] },
+    { p: [ 480, 25,  12], s: [6.2, 74, 5.4] },
+    { p: [-480, 58,   0], s: [6.2, 5.2, 28] },
+    { p: [ 480, 58,   0], s: [6.2, 5.2, 28] }
+  ];
+  concreteParts.forEach((cp) => {
+    worldPropGeos.push(bakeColoredWorldGeo(unitBox, 0xcbd5e1, bx + cp.p[0], by + cp.p[1], bz + cp.p[2], cp.s[0], cp.s[1], cp.s[2]));
   });
 
+  // 32 Cable-Stayed Suspender Cables
   [-480, 480].forEach((tx) => {
-    [-12, 12].forEach((tz) => {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(6.2, 74, 5.4), concreteMat);
-      leg.position.set(tx, 25, tz); leg.castShadow = true; g.add(leg);
-    });
-    const crossTop = new THREE.Mesh(new THREE.BoxGeometry(6.2, 5.2, 28), concreteMat);
-    crossTop.position.set(tx, 58, 0); g.add(crossTop);
-
     for (let c = 1; c <= 8; c++) {
       [-1, 1].forEach((dir) => {
         const spanX = c * 42, dropY = 50, len = Math.hypot(spanX, dropY);
-        const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, len, 6), cableMat);
-        cable.position.set(tx + dir * spanX * 0.5, 29, 0);
-        cable.rotation.z = dir * Math.atan2(spanX, dropY);
-        g.add(cable);
+        worldPropGeos.push(bakeColoredWorldGeo(unitCyl, 0xe2e8f0, bx + tx + dir * spanX * 0.5, by + 29, bz, 1, len, 1, 0, 0, dir * Math.atan2(spanX, dropY)));
       });
     }
   });
 
+  // Bridge deck sodium lamps pushed into shared streetlight Points cloud
   for (let lx = -1248; lx <= 1248; lx += 96) {
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(1.1, 6, 6), lampMat);
-    bulb.position.set(lx, 5.5, 0); g.add(bulb);
+    lampPos.push(bx + lx, by + 5.5, bz);
+    lampCol.push(1.0, 0.88, 0.54);
   }
-  return g;
+  unitBox.dispose();
+  unitCyl.dispose();
 }
 
 /**
@@ -647,36 +750,42 @@ function* buildTerrainWorldGen(worldRoot) {
   yield;
   terrainGeo.computeVertexNormals();
 
-  // Natural Desaturated Laurentian Satellite Biome PBR Vertex Coloring (steep cliffs expose granite rock!)
+  // Natural Desaturated Laurentian Satellite Biome PBR Vertex Coloring (photoreal Earth tones — never flat green!)
   const normAttr = terrainGeo.attributes.normal;
   const colors = new Float32Array(posAttr.count * 3);
   const cTmp = new THREE.Color();
-  const cSand = new THREE.Color(0x9f927a);
-  const cMeadow = new THREE.Color(0x3f5234);
-  const cForest = new THREE.Color(0x1f3322);
-  const cAlpine = new THREE.Color(0x3c4536);
-  const cRock = new THREE.Color(0x4d535c);
-  const cSnow = new THREE.Color(0xe6edf6);
+  const cSand = new THREE.Color(0x9b8f7a);
+  const cMeadow = new THREE.Color(0x525b41);   // Natural muted mowed-grass / field olive-earth
+  const cDryField = new THREE.Color(0x6c654d); // Dry late-summer soil / harvested pasture
+  const cForest = new THREE.Color(0x2d3c2b);   // Muted boreal pine-woodland
+  const cAlpine = new THREE.Color(0x4a4d42);   // Sub-alpine tundra scrub
+  const cRock = new THREE.Color(0x5c5750);     // Sunlit grey-brown Laurentian granite
+  const cShadowRock = new THREE.Color(0x3a404c); // Cool slate-shadowed rock face
+  const cSnow = new THREE.Color(0xdde4ee);
 
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i), h = posAttr.getY(i), z = posAttr.getZ(i);
-    const slope = 1.0 - Math.max(0, normAttr.getY(i)); // 0 = flat, >0.18 = steep granite cliff
+    const slope = 1.0 - Math.max(0, normAttr.getY(i));
     const n = noise2D(x * 0.0018, z * 0.0018);
+    const nPatch = noise2D(x * 0.00055 + 4.3, z * 0.00055 - 2.9);
 
     if (h < WATER_LEVEL + 4.5) {
       cTmp.copy(cSand).lerp(cMeadow, smoothstep(WATER_LEVEL - 1, WATER_LEVEL + 4.5, h));
     } else if (h < 95) {
-      cTmp.copy(cMeadow).lerp(cForest, smoothstep(24, 95, h) * 0.78 + n * 0.22);
+      cTmp.copy(cMeadow).lerp(cDryField, smoothstep(0.35, 0.78, nPatch) * 0.52);
+      cTmp.lerp(cForest, smoothstep(26, 95, h) * 0.72 + n * 0.24);
     } else if (h < 220) {
       cTmp.copy(cForest).lerp(cAlpine, smoothstep(95, 220, h));
     } else if (h < 395) {
-      cTmp.copy(cAlpine).lerp(cRock, smoothstep(200, 355, h));
+      cTmp.copy(cAlpine).lerp(cRock, smoothstep(185, 340, h));
     } else {
       cTmp.copy(cRock).lerp(cSnow, smoothstep(375, 495 + n * 55, h));
     }
-    // Steep mountain faces expose granite cliffs (triplanar slope shading!)
-    if (h > 45 && slope > 0.08) {
-      cTmp.lerp(cRock, smoothstep(0.08, 0.28, slope) * 0.85);
+    // Steep mountain faces expose ridged grey-brown granite vs cool shaded slate valleys!
+    if (h > 42 && slope > 0.06) {
+      const aspect = Math.max(0, Math.min(1, normAttr.getX(i) * 0.5 + 0.5));
+      const slopeRock = cShadowRock.clone().lerp(cRock, aspect * 0.75 + n * 0.25);
+      cTmp.lerp(slopeRock, smoothstep(0.06, 0.24, slope) * 0.88);
     }
 
     colors[i * 3] = cTmp.r;
@@ -685,7 +794,7 @@ function* buildTerrainWorldGen(worldRoot) {
   }
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-  // Hardware-Texture-Accelerated World-Space Biome Detail + Alpine Rock + Drifting Cloud Shadows (~8x faster GPU!)
+  // Hardware-Texture-Accelerated Multi-Scale Airfield Grass, Farmland, Ridged Mountain Rock & Cloud Shadows!
   const terrainNoiseTex = createTerrainNoiseDataTexture(256);
   const terrainUniforms = {
     uCloudShadowOffset: { value: new THREE.Vector2(0, 0) },
@@ -694,7 +803,7 @@ function* buildTerrainWorldGen(worldRoot) {
   };
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.94,
+    roughness: 0.92,
     metalness: 0.02
   });
   terrainMat.onBeforeCompile = (shader) => {
@@ -717,40 +826,55 @@ function* buildTerrainWorldGen(worldRoot) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        vec2 nMacroMeso = texture2D(uTerrNoiseTex, vTerrWorld.xz * 0.00021).rg;
+        vec2 nMacroMeso = texture2D(uTerrNoiseTex, vTerrWorld.xz * 0.00018).rg;
         float macroN = nMacroMeso.r;
         float mesoN  = texture2D(uTerrNoiseTex, vTerrWorld.xz * 0.00145).g;
-        float microN = texture2D(uTerrNoiseTex, vTerrWorld.xz * 0.0092).a;
+        float detailN = texture2D(uTerrNoiseTex, vTerrWorld.xz * 0.0052).r;
+        float microN = texture2D(uTerrNoiseTex, vTerrWorld.xz * 0.0165).a;
         float slope = 1.0 - clamp(vTerrNorm.y, 0.0, 1.0);
-
-        // Organic lowland meadow, pine glade & subtle agricultural color variation (ZERO repetitive grid stripes!)
-        float lowlandMask = 1.0 - smoothstep(45.0, 150.0, vTerrWorld.y);
-        vec3 patchTint = mix(vec3(0.82, 0.87, 0.77), vec3(1.09, 1.03, 0.87), macroN);
-        diffuseColor.rgb *= mix(vec3(1.0), patchTint, lowlandMask * 0.72);
-
-        // Steep high-alpine granite cliff rock crags (strictly on steep cliffs > 130 m!)
-        float rockMask = smoothstep(0.16, 0.34, slope) * smoothstep(110.0, 210.0, vTerrWorld.y);
-        float crag = 0.82 + 0.34 * mesoN;
-        vec3 graniteCol = vec3(0.29, 0.31, 0.34) * crag;
-        diffuseColor.rgb = mix(diffuseColor.rgb, graniteCol, rockMask * 0.72);
-
-        // Fine organic grass/gravel/rock grain smoothly faded with distance (eliminates sparkling pixel crawl!)
         float camDist = length(vViewPosition);
-        float microFade = 1.0 - smoothstep(160.0, 1200.0, camDist);
-        diffuseColor.rgb *= (0.87 + 0.20 * mesoN + 0.065 * microN * microFade);
+        float nearFade = 1.0 - smoothstep(120.0, 1100.0, camDist);
 
-        // Drifting volumetric cloud shadows projected naturally onto the terrain!
-        float cShadowN = texture2D(uTerrNoiseTex, (vTerrWorld.xz + uCloudShadowOffset) * 0.000058).b;
-        float cThresh = mix(0.74, 0.28, clamp(uCloudCoverage, 0.0, 1.0));
-        float cloudShade = smoothstep(cThresh, cThresh + 0.22, cShadowN) * clamp(uCloudCoverage * 0.85, 0.0, 0.62);
-        diffuseColor.rgb *= (1.0 - cloudShade * 0.38);`
+        // 1. Multi-Scale Natural Mowed Airfield Grass, Dry Earth Patches & Farmland Variation (NEVER flat green!)
+        float lowlandMask = 1.0 - smoothstep(45.0, 145.0, vTerrWorld.y);
+        vec3 dryEarthCol = vec3(0.36, 0.31, 0.22);
+        vec3 freshGrassCol = vec3(0.20, 0.27, 0.16);
+        vec3 cloverGrassCol = vec3(0.28, 0.33, 0.19);
+        vec3 grassMix = mix(freshGrassCol, cloverGrassCol, mesoN);
+        vec3 mutedFieldCol = mix(grassMix, dryEarthCol, smoothstep(0.34, 0.78, macroN * 0.62 + detailN * 0.38));
+        // Crisp mowed airfield turf swaths + fine organic tuft mottling visible from ground/approach!
+        float mowBand = 0.5 + 0.5 * sin(vTerrWorld.x * 0.28 + mesoN * 1.1);
+        float tuftBreakup = 0.84 + 0.32 * detailN + 0.18 * (microN - 0.5) * nearFade;
+        mutedFieldCol *= (1.0 + (mowBand - 0.5) * 0.12 * nearFade) * tuftBreakup;
+        diffuseColor.rgb = mix(diffuseColor.rgb, mutedFieldCol, lowlandMask * 0.72);
+
+        // 2. Multi-Octave Ridged Mountain Rock Slopes (sunlit grey-brown rock vs cool shadowed valleys!)
+        float mtnMask = smoothstep(75.0, 195.0, vTerrWorld.y);
+        float ridge1 = 1.0 - abs(texture2D(uTerrNoiseTex, vTerrWorld.xz * 0.00062).r * 2.0 - 1.0);
+        float ridge2 = 1.0 - abs(texture2D(uTerrNoiseTex, vTerrWorld.xz * 0.00215 + vec2(0.3, -0.2)).g * 2.0 - 1.0);
+        float ridgeDetail = pow(clamp(ridge1 * 0.65 + ridge2 * 0.35, 0.0, 1.0), 1.45);
+        float rockMask = clamp(smoothstep(0.08, 0.26, slope) * mtnMask + smoothstep(235.0, 340.0, vTerrWorld.y) * 0.65, 0.0, 1.0);
+        vec3 warmGranite = vec3(0.41, 0.37, 0.32) * (0.76 + 0.48 * ridgeDetail);
+        vec3 coolValley  = vec3(0.21, 0.24, 0.29) * (0.82 + 0.28 * mesoN);
+        float ridgeLit = smoothstep(0.22, 0.78, ridgeDetail + (0.5 - slope) * 0.25);
+        vec3 alpineRockCol = mix(coolValley, warmGranite, ridgeLit);
+        diffuseColor.rgb = mix(diffuseColor.rgb, alpineRockCol, rockMask * 0.78);
+
+        // 3. Fine organic turf/gravel/soil grain smoothly band-limited with distance (zero sparkle crawl!)
+        diffuseColor.rgb *= (0.86 + 0.20 * detailN + 0.095 * (microN - 0.5) * nearFade);
+
+        // 4. Drifting soft cloud shadows projected naturally onto the landscape
+        float cShadowN = texture2D(uTerrNoiseTex, (vTerrWorld.xz + uCloudShadowOffset) * 0.000048).b;
+        float cThresh = mix(0.72, 0.28, clamp(uCloudCoverage, 0.0, 1.0));
+        float cloudShade = smoothstep(cThresh, cThresh + 0.24, cShadowN) * clamp(uCloudCoverage * 0.80, 0.0, 0.55);
+        diffuseColor.rgb *= (1.0 - cloudShade * 0.32);`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         float snowMask = smoothstep(385.0, 485.0, vTerrWorld.y);
         float shoreMask = 1.0 - smoothstep(2.0, 8.5, vTerrWorld.y);
-        roughnessFactor = mix(roughnessFactor, 0.56, max(snowMask * 0.75, shoreMask * 0.45));`
+        roughnessFactor = mix(roughnessFactor, 0.62, max(snowMask * 0.65, shoreMask * 0.35));`
       );
   };
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
@@ -760,11 +884,9 @@ function* buildTerrainWorldGen(worldRoot) {
   worldRoot.add(terrainMesh);
   yield;
 
-  // Shared high-contrast road texture used for urban streets, arterial highways, airport drives & bridge deck!
+  // Shared high-contrast road texture & static world-prop accumulator (bridge + penthouses + spires + pasture fences = 1 draw call!)
   const roadTex = createRoadNetworkTexture();
-
-  // Scenic Lake St-Laurent Cable-Stayed Bridge (with continuous lane-marked roadway deck!)
-  worldRoot.add(createLakeBridge3D(roadTex));
+  const worldPropGeos = [];
 
   // Exact barycentric height sampler against the rendered 256x256 terrain mesh triangles
   // Guarantees ZERO road polygons can ever get buried underneath coarse 101.5 m terrain triangles!
@@ -815,9 +937,6 @@ function* buildTerrainWorldGen(worldRoot) {
     metalness: 0.08
   });
 
-  const penthouseMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.4 });
-  const obsLightMat = new THREE.MeshBasicMaterial({ color: 0xff2233 });
-
   const numTowers = 300;
   const numMidrise = 540;
   const boxUnit = new THREE.BoxGeometry(1, 1, 1);
@@ -825,11 +944,8 @@ function* buildTerrainWorldGen(worldRoot) {
 
   const towersMesh = new THREE.InstancedMesh(boxUnit, skyMat, numTowers);
   towersMesh.castShadow = false; towersMesh.receiveShadow = false;
-  const penthousesMesh = new THREE.InstancedMesh(boxUnit, penthouseMat, numTowers);
   const spireGeo = new THREE.CylinderGeometry(0.4, 0.8, 22, 6);
   spireGeo.translate(0, 11, 0);
-  const spiresMesh = new THREE.InstancedMesh(spireGeo, penthouseMat, numTowers);
-  const obsBeaconMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1.1, 6, 6), obsLightMat, numTowers);
 
   const midriseMesh = new THREE.InstancedMesh(boxUnit, masMat, numMidrise);
   midriseMesh.castShadow = false; midriseMesh.receiveShadow = false;
@@ -852,7 +968,11 @@ function* buildTerrainWorldGen(worldRoot) {
   const roadUv = [];
   const roadIdx = [];
   const lampPos = [];
+  const lampCol = [];
   const roadSegmentsForTreeClear = [];
+
+  // Scenic Lake St-Laurent Cable-Stayed Bridge folded into shared road, world-prop & lamp batches!
+  appendLakeBridgeBatched(worldPropGeos, roadPos, roadNorm, roadUv, roadIdx, lampPos, lampCol);
 
   const airportLocalToWorld = (ap, lx, lz) => {
     const cos = Math.cos(ap.angle);
@@ -983,6 +1103,7 @@ function* buildTerrainWorldGen(worldRoot) {
         if (lampSpacing > 0 && Math.floor(vAccum / lampSpacing) !== Math.floor((vAccum - subLen) / lampSpacing)) {
           const side = (i + s) % 2 === 0 ? 1 : -1;
           lampPos.push(mx + nx * side * (halfW + 1.8), Math.max(yA, yB) + 6.8, mz + nz * side * (halfW + 1.8));
+          lampCol.push(1.0, 0.84, 0.52);
         }
       }
       distSoFar += segLen;
@@ -1110,24 +1231,7 @@ function* buildTerrainWorldGen(worldRoot) {
     worldRoot.add(roadMesh);
   }
 
-  if (lampPos.length > 0) {
-    const lampGeo = new THREE.BufferGeometry();
-    lampGeo.setAttribute('position', new THREE.Float32BufferAttribute(lampPos, 3));
-    const lampMat = new THREE.PointsMaterial({
-      map: createStreetLampGlowTexture(),
-      color: 0xffd584,
-      size: 17,
-      sizeAttenuation: true,
-      transparent: true,
-      opacity: 0.82,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending
-    });
-    const lampsPoints = new THREE.Points(lampGeo, lampMat);
-    lampsPoints.matrixAutoUpdate = false;
-    lampsPoints.updateMatrix();
-    worldRoot.add(lampsPoints);
-  }
+  let lampsPoints = null;
   yield;
 
   // Helper: Snap building footprints cleanly onto the urban block interiors BETWEEN streets!
@@ -1200,34 +1304,46 @@ function* buildTerrainWorldGen(worldRoot) {
     towersMesh.setColorAt(tCount, col);
 
     const phH = 5 + hash2(att, 3.3) * 8;
-    dummy.position.set(bx, gh - 1.5 + h, bz);
-    dummy.scale.set(w * 0.62, phH, d * 0.62);
-    dummy.updateMatrix();
-    penthousesMesh.setMatrixAt(tCount, dummy.matrix);
+    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x334155, bx, gh - 1.5 + h, bz, w * 0.62, phH, d * 0.62, 0, rotY, 0));
 
     if (h > 85) {
-      dummy.position.set(bx, gh - 1.5 + h + phH, bz);
-      dummy.scale.set(1, 1, 1); dummy.updateMatrix();
-      spiresMesh.setMatrixAt(tCount, dummy.matrix);
-      dummy.position.set(bx, gh - 1.5 + h + phH + 22.5, bz);
-      dummy.updateMatrix();
-      obsBeaconMesh.setMatrixAt(tCount, dummy.matrix);
-    } else {
-      dummy.position.set(0, -9999, 0); dummy.scale.set(0.001, 0.001, 0.001); dummy.updateMatrix();
-      spiresMesh.setMatrixAt(tCount, dummy.matrix);
-      obsBeaconMesh.setMatrixAt(tCount, dummy.matrix);
+      worldPropGeos.push(bakeColoredWorldGeo(spireGeo, 0x475569, bx, gh - 1.5 + h + phH, bz, 1, 1, 1));
+      lampPos.push(bx, gh - 1.5 + h + phH + 22.5, bz);
+      lampCol.push(1.0, 0.14, 0.20);
     }
 
     buildingColliders.push({ x: bx, z: bz, r: Math.max(w, d) * 0.65, topY: gh + h });
     tCount++;
   }
-  towersMesh.count = penthousesMesh.count = spiresMesh.count = obsBeaconMesh.count = tCount;
-  towersMesh.instanceMatrix.needsUpdate = penthousesMesh.instanceMatrix.needsUpdate = true;
-  spiresMesh.instanceMatrix.needsUpdate = obsBeaconMesh.instanceMatrix.needsUpdate = true;
+  spireGeo.dispose();
+  towersMesh.count = tCount;
+  towersMesh.instanceMatrix.needsUpdate = true;
   if (towersMesh.instanceColor) towersMesh.instanceColor.needsUpdate = true;
-  towersMesh.matrixAutoUpdate = penthousesMesh.matrixAutoUpdate = spiresMesh.matrixAutoUpdate = obsBeaconMesh.matrixAutoUpdate = false;
-  towersMesh.updateMatrix(); penthousesMesh.updateMatrix(); spiresMesh.updateMatrix(); obsBeaconMesh.updateMatrix();
-  worldRoot.add(towersMesh, penthousesMesh, spiresMesh, obsBeaconMesh);
+  towersMesh.matrixAutoUpdate = false;
+  towersMesh.updateMatrix();
+  worldRoot.add(towersMesh);
+
+  // Commit ALL streetlamps, bridge lamps & red tower obstruction beacons in 1 single Points draw call!
+  if (lampPos.length > 0) {
+    const lampGeo = new THREE.BufferGeometry();
+    lampGeo.setAttribute('position', new THREE.Float32BufferAttribute(lampPos, 3));
+    lampGeo.setAttribute('color', new THREE.Float32BufferAttribute(lampCol, 3));
+    const lampMat = new THREE.PointsMaterial({
+      map: createStreetLampGlowTexture(),
+      color: 0xffffff,
+      vertexColors: true,
+      size: 17,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.84,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    lampsPoints = new THREE.Points(lampGeo, lampMat);
+    lampsPoints.matrixAutoUpdate = false;
+    lampsPoints.updateMatrix();
+    worldRoot.add(lampsPoints);
+  }
 
   let mCount = 0, mAtt = 0;
   while (mCount < numMidrise && mAtt < numMidrise * 25) {
@@ -1549,49 +1665,100 @@ function* buildTerrainWorldGen(worldRoot) {
     worldRoot.add(lowWallsMesh, lowRoofsMesh);
   }
 
-  // Commit ALL agricultural field pasture fences in 1 single merged BufferGeometry draw call!
+  // Commit ALL agricultural field pasture fences + Lake Bridge + skyscraper penthouses & spires in ONE single draw call!
   if (fieldFencePos.length > 0) {
-    const ffGeo = new THREE.BufferGeometry();
-    ffGeo.setAttribute('position', new THREE.Float32BufferAttribute(fieldFencePos, 3));
-    ffGeo.setAttribute('normal', new THREE.Float32BufferAttribute(fieldFenceNorm, 3));
-    ffGeo.setIndex(fieldFenceIdx);
-    const ffMat = new THREE.MeshStandardMaterial({
-      color: 0xa89278,
-      roughness: 0.90,
-      metalness: 0.05,
-      side: THREE.DoubleSide
-    });
-    const fieldFenceMesh = new THREE.Mesh(ffGeo, ffMat);
-    fieldFenceMesh.matrixAutoUpdate = false;
-    fieldFenceMesh.updateMatrix();
-    worldRoot.add(fieldFenceMesh);
+    const ffRaw = new THREE.BufferGeometry();
+    ffRaw.setAttribute('position', new THREE.Float32BufferAttribute(fieldFencePos, 3));
+    ffRaw.setAttribute('normal', new THREE.Float32BufferAttribute(fieldFenceNorm, 3));
+    ffRaw.setIndex(fieldFenceIdx);
+    const ffNonIdx = ffRaw.toNonIndexed();
+    ffRaw.dispose();
+    const fc = new THREE.Color(0xa89278);
+    const fCount = ffNonIdx.attributes.position.count;
+    const fCol = new Float32Array(fCount * 3);
+    for (let i = 0; i < fCount; i++) {
+      fCol[i * 3] = fc.r;
+      fCol[i * 3 + 1] = fc.g;
+      fCol[i * 3 + 2] = fc.b;
+    }
+    ffNonIdx.setAttribute('color', new THREE.BufferAttribute(fCol, 3));
+    worldPropGeos.push(ffNonIdx);
+  }
+  if (worldPropGeos.length > 0) {
+    const mergedProps = mergeGeometries(worldPropGeos, false);
+    worldPropGeos.forEach((g) => g.dispose());
+    if (mergedProps) {
+      const worldPropsMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.72,
+        metalness: 0.16,
+        side: THREE.DoubleSide
+      });
+      const worldPropsMesh = new THREE.Mesh(mergedProps, worldPropsMat);
+      worldPropsMesh.matrixAutoUpdate = false;
+      worldPropsMesh.updateMatrix();
+      worldRoot.add(worldPropsMesh);
+    }
   }
   yield;
 
-  // Botanical Multi-Tier Boreal Conifers & Broadleaf Maple Forests (ultra-light GPU geometry & zero shadow taps!)
-  const numConifers = 1300;
-  const numBroadleaf = 580;
-  const trunkGeo = new THREE.CylinderGeometry(0.65, 1.25, 11, 5);
-  trunkGeo.translate(0, 5.5, 0);
-  const barkMat = new THREE.MeshStandardMaterial({ color: 0x4a3423, roughness: 0.96 });
-  const foliageMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02 });
+  // Naturalistic Unified Botanical Foliage Atlas (packs BOTH conifer & broadleaf sprig cards into 1 InstancedMesh = 1 draw call!)
+  const numConifers = 1350;
+  const numBroadleaf = 620;
+  const totalTrees = numConifers + numBroadleaf;
+  let foliageAtlasTex = null;
+  if (typeof document !== 'undefined') {
+    const cCon = createFoliageTreeCardTexture('conifer');
+    const cDec = createFoliageTreeCardTexture('broadleaf');
+    const ac = document.createElement('canvas');
+    ac.width = 512; ac.height = 320;
+    const aCtx = ac.getContext('2d');
+    if (cCon?.image) aCtx.drawImage(cCon.image, 0, 0, 256, 320);
+    if (cDec?.image) aCtx.drawImage(cDec.image, 256, 0, 256, 320);
+    foliageAtlasTex = new THREE.CanvasTexture(ac);
+    foliageAtlasTex.colorSpace = THREE.SRGBColorSpace;
+    foliageAtlasTex.generateMipmaps = true;
+    foliageAtlasTex.minFilter = THREE.LinearMipmapLinearFilter;
+    foliageAtlasTex.anisotropy = 4;
+    if (cCon) cCon.dispose();
+    if (cDec) cDec.dispose();
+  }
 
-  const conTrunks = new THREE.InstancedMesh(trunkGeo, barkMat, numConifers);
-  const conCrowns = new THREE.InstancedMesh(createRealisticConiferCrownGeo(), foliageMat, numConifers);
-  conCrowns.receiveShadow = false;
+  const foliageMat = new THREE.MeshStandardMaterial({
+    map: foliageAtlasTex,
+    color: 0xffffff,
+    alphaTest: 0.42,
+    side: THREE.DoubleSide,
+    roughness: 0.91,
+    metalness: 0.0
+  });
+  foliageMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aTreeKind;')
+      .replace(
+        '#include <map_vertex>',
+        `#include <map_vertex>
+        #ifdef USE_MAP
+          vMapUv.x = vMapUv.x * 0.492 + aTreeKind * 0.504 + 0.002;
+        #endif`
+      );
+  };
 
-  const decTrunks = new THREE.InstancedMesh(trunkGeo, barkMat, numBroadleaf);
-  const decCrowns = new THREE.InstancedMesh(createRealisticBroadleafCrownGeo(), foliageMat, numBroadleaf);
-  decCrowns.receiveShadow = false;
+  const treeGeo = createCrossedCardTreeGeo(16.0, 21.5);
+  const treeKinds = new Float32Array(totalTrees);
+  treeGeo.setAttribute('aTreeKind', new THREE.InstancedBufferAttribute(treeKinds, 1));
+  const allTreesMesh = new THREE.InstancedMesh(treeGeo, foliageMat, totalTrees);
+  allTreesMesh.receiveShadow = false;
 
-  const coniferPalette = [0x17311e, 0x1d3b24, 0x23442a, 0x142a1a, 0x28492c, 0x2d462e];
-  const broadleafPalette = [0x2e4c29, 0x39582f, 0x485f31, 0x6b3e1f, 0x7c431c, 0x876724, 0x544c29];
+  // Desaturated natural Laurentian woodland palette (subtle hue/value variation, blends smoothly into horizon haze!)
+  const coniferPalette = [0x465b45, 0x3e523f, 0x4e6149, 0x374939, 0x52644b, 0x425642];
+  const broadleafPalette = [0x586846, 0x64704b, 0x6f6c47, 0x7a6544, 0x5b6446, 0x806a48, 0x4f5f43];
 
-  let cIdx = 0, dIdx = 0, fAtt = 0;
-  while ((cIdx < numConifers || dIdx < numBroadleaf) && fAtt < (numConifers + numBroadleaf) * 10) {
+  let cIdx = 0, dIdx = 0, fAtt = 0, tIdx = 0;
+  while (tIdx < totalTrees && fAtt < totalTrees * 10) {
     fAtt++;
-    const tx = (hash2(fAtt * 2.31, (cIdx + dIdx) * 0.77) - 0.5) * (WORLD_HALF_SIZE * 1.9);
-    const tz = (hash2(fAtt * 4.19, (cIdx + dIdx) * 1.33) - 0.5) * (WORLD_HALF_SIZE * 1.9);
+    const tx = (hash2(fAtt * 2.31, tIdx * 0.77) - 0.5) * (WORLD_HALF_SIZE * 1.9);
+    const tz = (hash2(fAtt * 4.19, tIdx * 1.33) - 0.5) * (WORLD_HALF_SIZE * 1.9);
     if (!isClearOfAirports(tx, tz, 115, false)) continue;
     if (isNearRoadSegment(tx, tz)) continue;
     const th = getTerrainHeight(tx, tz);
@@ -1603,39 +1770,37 @@ function* buildTerrainWorldGen(worldRoot) {
     }
     if (inCity && hash2(fAtt, 5.5) > 0.16) continue;
 
-    const scale = 0.72 + hash2(fAtt * 7.7, (cIdx + dIdx) * 0.4) * 1.15;
-    const rotY = hash2(fAtt * 1.9, (cIdx + dIdx) * 2.3) * Math.PI * 2;
+    const wantBroadleaf = (th < 115 && hash2(fAtt * 3.9, 6.2) > 0.58 && dIdx < numBroadleaf) || cIdx >= numConifers;
+    const scale = 0.68 + hash2(fAtt * 7.7, tIdx * 0.4) * 1.05;
+    const rotY = hash2(fAtt * 1.9, tIdx * 2.3) * Math.PI * 2;
     dummy.position.set(tx, th - 0.9, tz);
-    dummy.scale.set(scale, scale * (0.9 + hash2(fAtt, 8.1) * 0.25), scale);
+    dummy.scale.set(
+      scale * (wantBroadleaf ? 1.04 : 0.97),
+      scale * (wantBroadleaf ? 0.91 : 1.05) * (0.88 + hash2(fAtt, 8.1) * 0.28),
+      scale * (wantBroadleaf ? 1.04 : 0.97)
+    );
     dummy.rotation.set(0, rotY, 0);
     dummy.updateMatrix();
-
-    const wantBroadleaf = th < 115 && hash2(fAtt * 3.9, 6.2) > 0.62 && dIdx < numBroadleaf;
-    if (wantBroadleaf || cIdx >= numConifers) {
-      if (dIdx < numBroadleaf) {
-        decTrunks.setMatrixAt(dIdx, dummy.matrix);
-        decCrowns.setMatrixAt(dIdx, dummy.matrix);
-        col.setHex(broadleafPalette[dIdx % broadleafPalette.length]);
-        decCrowns.setColorAt(dIdx, col);
-        dIdx++;
-      }
+    allTreesMesh.setMatrixAt(tIdx, dummy.matrix);
+    if (wantBroadleaf) {
+      treeKinds[tIdx] = 1.0;
+      col.setHex(broadleafPalette[dIdx % broadleafPalette.length]);
+      dIdx++;
     } else {
-      conTrunks.setMatrixAt(cIdx, dummy.matrix);
-      conCrowns.setMatrixAt(cIdx, dummy.matrix);
+      treeKinds[tIdx] = 0.0;
       col.setHex(coniferPalette[cIdx % coniferPalette.length]);
-      conCrowns.setColorAt(cIdx, col);
       cIdx++;
     }
+    allTreesMesh.setColorAt(tIdx, col);
+    tIdx++;
   }
-  conTrunks.count = conCrowns.count = cIdx;
-  decTrunks.count = decCrowns.count = dIdx;
-  conTrunks.instanceMatrix.needsUpdate = conCrowns.instanceMatrix.needsUpdate = true;
-  decTrunks.instanceMatrix.needsUpdate = decCrowns.instanceMatrix.needsUpdate = true;
-  if (conCrowns.instanceColor) conCrowns.instanceColor.needsUpdate = true;
-  if (decCrowns.instanceColor) decCrowns.instanceColor.needsUpdate = true;
-  conTrunks.matrixAutoUpdate = conCrowns.matrixAutoUpdate = decTrunks.matrixAutoUpdate = decCrowns.matrixAutoUpdate = false;
-  conTrunks.updateMatrix(); conCrowns.updateMatrix(); decTrunks.updateMatrix(); decCrowns.updateMatrix();
-  worldRoot.add(conTrunks, conCrowns, decTrunks, decCrowns);
+  allTreesMesh.count = tIdx;
+  allTreesMesh.instanceMatrix.needsUpdate = true;
+  if (allTreesMesh.instanceColor) allTreesMesh.instanceColor.needsUpdate = true;
+  treeGeo.attributes.aTreeKind.needsUpdate = true;
+  allTreesMesh.matrixAutoUpdate = false;
+  allTreesMesh.updateMatrix();
+  worldRoot.add(allTreesMesh);
 
   return {
     terrainMesh,
@@ -1643,6 +1808,7 @@ function* buildTerrainWorldGen(worldRoot) {
     bldgMat: skyMat,
     masonryMat: masMat,
     lowRiseMat,
+    lampsPoints,
     buildingColliders
   };
 }

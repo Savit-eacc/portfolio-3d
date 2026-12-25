@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   buildLeadingEdgeStrip,
   buildLoftedAirfoilSurface,
@@ -265,20 +266,34 @@ function createA220SkinTextures(fuselageStations) {
   drawTailWave(1);
   drawTailWave(-1);
 
-  // Fine Aerospace Aluminum-Lithium Skin Panel Frames & Longitudinal Stringer Seams (subtle, crisp!)
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.065)';
+  // Fine Aerospace Aluminum-Lithium Skin Panel Frames, Longitudinal Stringer Seams & Micro-Rivet Lines!
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.068)';
   ctx.lineWidth = 1.4;
-  bCtx.strokeStyle = '#6c6c6c';
+  bCtx.strokeStyle = '#686868';
   bCtx.lineWidth = 1.8;
+  rCtx.strokeStyle = '#484848';
+  rCtx.lineWidth = 1.4;
   for (let py = Math.round(radomeEndPy + 52); py < size - 60; py += 66) {
     ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(size, py); ctx.stroke();
     bCtx.beginPath(); bCtx.moveTo(0, py); bCtx.lineTo(size, py); bCtx.stroke();
+    rCtx.beginPath(); rCtx.moveTo(0, py); rCtx.lineTo(size, py); rCtx.stroke();
+    // Flush aerospace skin micro-rivet rows along circumferential frame joints
+    bCtx.fillStyle = '#5c5c5c';
+    for (let rx = 12; rx < size; rx += 18) {
+      bCtx.fillRect(rx, py - 4, 2, 2);
+      bCtx.fillRect(rx, py + 3, 2, 2);
+    }
   }
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.045)';
-  bCtx.strokeStyle = '#737373';
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.048)';
+  bCtx.strokeStyle = '#707070';
   for (let px = 96; px < size; px += 96) {
     ctx.beginPath(); ctx.moveTo(px, radomeEndPy); ctx.lineTo(px, size - 80); ctx.stroke();
     bCtx.beginPath(); bCtx.moveTo(px, radomeEndPy); bCtx.lineTo(px, size - 80); bCtx.stroke();
+    bCtx.fillStyle = '#646464';
+    for (let ry = Math.round(radomeEndPy + 24); ry < size - 90; ry += 22) {
+      bCtx.fillRect(px - 4, ry, 2, 2);
+      bCtx.fillRect(px + 3, ry, 2, 2);
+    }
   }
 
   // =========================================================================
@@ -505,24 +520,30 @@ function createA220SkinTextures(fuselageStations) {
       const wy = zToPy(wz);
 
       withTrueAspect(ctx, xWin, wy, () => {
-        // Outer brushed silver anodized frame bezel
-        ctx.fillStyle = '#cbd5e1';
-        ctx.beginPath(); ctx.roundRect(-11.8, -8.4, 23.6, 16.8, 5.2); ctx.fill();
-        // Deep dark-sapphire glossy cabin glass pane
-        ctx.fillStyle = '#07111e';
-        ctx.beginPath(); ctx.roundRect(-10.2, -6.9, 20.4, 13.8, 4.4); ctx.fill();
-        // Subtle horizon sky reflection streak along upper half (toward crown +sideSign!)
-        const rx = sideSign > 0 ? 1.4 : -8.4;
-        ctx.fillStyle = 'rgba(186, 230, 253, 0.34)';
-        ctx.beginPath(); ctx.roundRect(rx, -5.2, 7.0, 10.4, 2.4); ctx.fill();
+        // Recessed brushed aluminum & dark composite surround bezel
+        ctx.fillStyle = '#9aa6b5';
+        ctx.beginPath(); ctx.roundRect(-11.6, -8.3, 23.2, 16.6, 5.2); ctx.fill();
+        ctx.fillStyle = '#1b232e';
+        ctx.beginPath(); ctx.roundRect(-10.8, -7.5, 21.6, 15.0, 4.7); ctx.fill();
+        // Deep dark-tinted reflective laminated cabin glass (#060a10, zero flat tan/grey sticker look!)
+        const wg = ctx.createLinearGradient(sideSign > 0 ? 10 : -10, 0, sideSign > 0 ? -10 : 10, 0);
+        wg.addColorStop(0.00, '#142030');
+        wg.addColorStop(0.28, '#080d14');
+        wg.addColorStop(1.00, '#04070b');
+        ctx.fillStyle = wg;
+        ctx.beginPath(); ctx.roundRect(-9.8, -6.6, 19.6, 13.2, 4.2); ctx.fill();
+        // Razor-subtle Fresnel sky glint rim along upper crown edge only
+        const rx = sideSign > 0 ? 4.4 : -8.6;
+        ctx.fillStyle = 'rgba(198, 224, 248, 0.22)';
+        ctx.beginPath(); ctx.roundRect(rx, -4.8, 4.2, 9.6, 2.0); ctx.fill();
       });
 
       withTrueAspect(rCtx, xWin, wy, () => {
-        rCtx.fillStyle = '#0f0f0f';
+        rCtx.fillStyle = '#080808'; // Mirror-glossy glass roughness (~0.03)
         rCtx.beginPath(); rCtx.roundRect(-10.2, -6.9, 20.4, 13.8, 4.4); rCtx.fill();
       });
       withTrueAspect(bCtx, xWin, wy, () => {
-        bCtx.fillStyle = '#383838';
+        bCtx.fillStyle = '#242424'; // Deep recessed window pocket in bump map
         bCtx.beginPath(); bCtx.roundRect(-10.2, -6.9, 20.4, 13.8, 4.4); bCtx.fill();
       });
 
@@ -702,22 +723,32 @@ function createA220SkinTextures(fuselageStations) {
 }
 
 /**
- * Procedural Golden Safety Spiral Swirl Texture for Haryana Airways PW1500G Turbofan Spinners
+ * Procedural Dual-Zone PW1500G Fan + Spiral Spinner Atlas (left half u=0..0.5 = dark cone + white spiral;
+ * right half u=0.5..1.0 = brushed dark swept titanium blades -> merges spinner + 18 fan blades into 1 draw call!)
  */
 function createSpinnerSpiralTexture() {
-  const s = 256;
+  const w = 512;
+  const h = 256;
   const c = document.createElement('canvas');
-  c.width = s;
-  c.height = s;
+  c.width = w;
+  c.height = h;
   const ctx = c.getContext('2d');
+  // Left half: dark charcoal spinner cone + crisp white Airbus safety spiral
   ctx.fillStyle = '#0c121b';
-  ctx.fillRect(0, 0, s, s);
+  ctx.fillRect(0, 0, 256, h);
   ctx.strokeStyle = '#f8fafc';
   ctx.lineWidth = 24;
   ctx.beginPath();
-  ctx.moveTo(0, s * 0.14);
-  ctx.quadraticCurveTo(s * 0.48, s * 0.45, s, s * 0.88);
+  ctx.moveTo(0, h * 0.14);
+  ctx.quadraticCurveTo(256 * 0.48, h * 0.45, 256, h * 0.88);
   ctx.stroke();
+  // Right half: brushed dark titanium fan blade metal with subtle silver-titanium leading edge highlight
+  const bg = ctx.createLinearGradient(256, 0, 512, h);
+  bg.addColorStop(0.0, '#4d5868');
+  bg.addColorStop(0.5, '#3b4452');
+  bg.addColorStop(1.0, '#2a323e');
+  ctx.fillStyle = bg;
+  ctx.fillRect(256, 0, 256, h);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -1020,13 +1051,17 @@ function createWingSkinTexture() {
   bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, size, size);
 
-  // Clean factory-fresh Airbus composite light-grey polyurethane wing finish
+  // Clean factory-fresh Airbus composite light-grey polyurethane wing finish + crisp metallic leading-edge strip!
   const wg = ctx.createLinearGradient(0, 0, size, 0);
   wg.addColorStop(0.0, '#e2e8f0');
   wg.addColorStop(0.5, '#edf2f7');
   wg.addColorStop(1.0, '#e2e8f0');
   ctx.fillStyle = wg;
   ctx.fillRect(0, 0, size, size);
+  // Subtle bare-aluminum thermal anti-ice leading-edge glint baked into skin (0 extra draw calls on THS!)
+  ctx.fillStyle = '#cfd8e3';
+  ctx.fillRect(0, 0, size * 0.06, size);
+  ctx.fillRect(size * 0.94, 0, size * 0.06, size);
 
   // Wing box center coroguard grey protective metallic walk area
   ctx.fillStyle = '#d3dce6';
@@ -1067,6 +1102,74 @@ function createWingSkinTexture() {
   return { map, bumpMap };
 }
 
+/**
+ * Merge static untextured MeshStandardMaterial sub-meshes in an aircraft sub-group into 1 vertex-colored PBR draw call!
+ * Preserves exact 3D coordinates, silhouette, and animations while cutting exterior draw calls dramatically!
+ */
+function mergeStaticAircraftSubgroup(rootGroup, skipSet = new Set(), roughness = 0.34, metalness = 0.44) {
+  rootGroup.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(rootGroup.matrixWorld).invert();
+  const vcGeos = [];
+  const toRemove = [];
+
+  const isSkipped = (obj) => {
+    let cur = obj;
+    while (cur && cur !== rootGroup) {
+      if (skipSet.has(cur)) return true;
+      cur = cur.parent;
+    }
+    return false;
+  };
+
+  rootGroup.traverse((obj) => {
+    if (!obj.isMesh || obj.isInstancedMesh || obj.isSkinnedMesh) return;
+    if (isSkipped(obj)) return;
+    const mat = obj.material;
+    if (!mat || Array.isArray(mat) || !mat.isMeshStandardMaterial) return;
+    if (mat.map || mat.bumpMap || mat.roughnessMap || mat.emissiveMap || mat.alphaMap || mat.transparent || mat.side === THREE.DoubleSide) return;
+
+    const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+    const relMat = new THREE.Matrix4().multiplyMatrices(invRoot, obj.matrixWorld);
+    g.applyMatrix4(relMat);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const posCount = g.attributes.position.count;
+    const clean = new THREE.BufferGeometry();
+    clean.setAttribute('position', g.attributes.position);
+    clean.setAttribute('normal', g.attributes.normal);
+    const cols = new Float32Array(posCount * 3);
+    const cr = mat.color.r, cg = mat.color.g, cb = mat.color.b;
+    for (let i = 0; i < posCount; i++) {
+      cols[i * 3] = cr;
+      cols[i * 3 + 1] = cg;
+      cols[i * 3 + 2] = cb;
+    }
+    clean.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    g.dispose();
+    vcGeos.push(clean);
+    toRemove.push(obj);
+  });
+
+  if (vcGeos.length <= 1) {
+    vcGeos.forEach((g) => g.dispose());
+    return;
+  }
+  toRemove.forEach((m) => { if (m.parent) m.parent.remove(m); });
+  const merged = mergeGeometries(vcGeos, false);
+  vcGeos.forEach((g) => g.dispose());
+  if (merged) {
+    const vcMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness,
+      metalness,
+      envMapIntensity: 0.90
+    });
+    const m = new THREE.Mesh(merged, vcMat);
+    m.castShadow = false;
+    m.receiveShadow = true;
+    rootGroup.add(m);
+  }
+}
+
 // =========================================================================
 // RETRACTABLE OLEO-STRUT LANDING GEAR ASSEMBLY (EXACT HEIGHT TO GROUND!)
 // =========================================================================
@@ -1081,7 +1184,6 @@ function createGearAssembly(restLength, numWheels = 2, wheelRadius = 0.54, isSte
   const barrelLen = restLength * 0.56;
   const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, barrelLen, 14), strutMat);
   barrel.position.y = -barrelLen / 2;
-  barrel.castShadow = true;
   unit.add(barrel);
 
   // Sculpted Landing Gear Strut Fairing Doors (strictly inside barrel height — zero bounding-box impact!)
@@ -1096,7 +1198,6 @@ function createGearAssembly(restLength, numWheels = 2, wheelRadius = 0.54, isSte
       door.position.set(doorSpec.side * 0.22, -barrelLen * 0.48, 0.02);
       unit.add(door);
     } else if (doorSpec.type === 'nose') {
-      // Compact, tucked nose-gear bay side doors hugging the upper nosewheel well (no boxy slab!)
       [-0.22, 0.22].forEach((dx) => {
         const nd = new THREE.Mesh(new THREE.BoxGeometry(0.036, barrelLen * 0.42, 0.46), doorMat);
         nd.position.set(dx, -barrelLen * 0.24, -0.04);
@@ -1152,43 +1253,53 @@ function createGearAssembly(restLength, numWheels = 2, wheelRadius = 0.54, isSte
     bogie.add(axle);
   });
 
+  // Merge each twin-wheel axle into 1 single spinning mesh (tire + rim + dish + hub cap -> 1 draw call per bogie!)
   const tireMeshes = [];
   const brakeHubMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.44 });
   const lugMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.90, roughness: 0.18 });
-  wheelCoords.forEach(([wx, wz]) => {
-    const tire = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius, wheelRadius, 0.30, 22), tireMat);
-    tire.rotation.z = Math.PI / 2;
-    tire.position.set(wx, wheelY, wz);
-    tire.castShadow = true;
-    bogie.add(tire);
-    tireMeshes.push(tire);
+  zSet.forEach((wz) => {
+    const axleWheelGrp = new THREE.Group();
+    axleWheelGrp.position.set(0, wheelY, wz);
+    wheelCoords.filter((w) => w[1] === wz).forEach(([wx]) => {
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius, wheelRadius, 0.30, 20), tireMat);
+      tire.rotation.z = Math.PI / 2;
+      tire.position.set(wx, 0, 0);
+      axleWheelGrp.add(tire);
 
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius * 0.54, wheelRadius * 0.54, 0.315, 16), hubMat);
-    rim.rotation.z = Math.PI / 2;
-    rim.position.set(wx, wheelY, wz);
-    bogie.add(rim);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius * 0.54, wheelRadius * 0.54, 0.315, 14), hubMat);
+      rim.rotation.z = Math.PI / 2;
+      rim.position.set(wx, 0, 0);
+      axleWheelGrp.add(rim);
 
-    // Recessed brake-cooling wheel dish & central axle cap (clearly visible inside A220 open wheel bins!)
-    const dish = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius * 0.38, wheelRadius * 0.38, 0.328, 12), brakeHubMat);
-    dish.rotation.z = Math.PI / 2;
-    dish.position.set(wx, wheelY, wz);
-    bogie.add(dish);
+      const dish = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius * 0.38, wheelRadius * 0.38, 0.328, 12), brakeHubMat);
+      dish.rotation.z = Math.PI / 2;
+      dish.position.set(wx, 0, 0);
+      axleWheelGrp.add(dish);
 
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius * 0.17, wheelRadius * 0.17, 0.342, 10), lugMat);
-    cap.rotation.z = Math.PI / 2;
-    cap.position.set(wx, wheelY, wz);
-    bogie.add(cap);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius * 0.17, wheelRadius * 0.17, 0.342, 10), lugMat);
+      cap.rotation.z = Math.PI / 2;
+      cap.position.set(wx, 0, 0);
+      axleWheelGrp.add(cap);
+    });
+    mergeStaticAircraftSubgroup(axleWheelGrp, new Set(), 0.78, 0.14);
+    bogie.add(axleWheelGrp);
+    tireMeshes.push(axleWheelGrp);
   });
 
   if (isSteerable) {
-    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfffef0 });
+    // Fold nose LED taxi lamps into bogie static VC merge (0 extra draw calls!)
+    const lampMat = new THREE.MeshStandardMaterial({ color: 0xfffef0, roughness: 0.15, metalness: 0.2 });
     [-0.13, 0.13].forEach((lx) => {
-      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.09, 10), lampMat);
-      lamp.rotation.x = Math.PI / 2;
-      lamp.position.set(lx, -barrelLen * 0.72, -0.18);
-      steerPivot.add(lamp);
+      const lm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.09, 8), lampMat);
+      lm.rotation.x = Math.PI / 2;
+      lm.position.set(lx, -barrelLen * 0.72, -0.18);
+      bogie.add(lm);
     });
   }
+
+  // Merge static oleo strut/doors/brace in unit (skipping steerPivot) & static piston/links/axle/lamps in bogie (skipping wheels)!
+  mergeStaticAircraftSubgroup(unit, new Set([steerPivot]), 0.32, 0.52);
+  mergeStaticAircraftSubgroup(bogie, new Set(tireMeshes), 0.22, 0.76);
 
   // Forward marker for nosewheel steering direction verification
   const steerMarker = new THREE.Object3D();
@@ -1324,23 +1435,23 @@ function createCadA220Model() {
   const { map: wingMap, bumpMap: wingBump } = createWingSkinTexture();
   const { map: tailMap, bumpMap: tailBump } = createA220TailTexture();
 
-  // Studio-Grade Gleaming Aerospace Polyurethane Clearcoat PBR Materials + Illuminated Cabin Windows!
-  // Balanced envMapIntensity (0.78) prevents whiteout under bright sun while preserving silky clearcoat reflections!
+  // Studio-Grade Gleaming Aerospace Polyurethane Clearcoat PBR Materials + Micro-Rivet Relief!
+  // Preserves Haryana Airways (VT-HRY) livery 100% untouched while gleaming like real painted aluminum!
   const fuselageMat = new THREE.MeshPhysicalMaterial({
     map: skinMap,
     bumpMap: skinBump,
-    bumpScale: 0.014,
+    bumpScale: 0.017,
     roughnessMap: skinRough,
     roughness: 1.0,
-    metalness: 0.08,
-    clearcoat: 0.90,
-    clearcoatRoughness: 0.085,
-    envMapIntensity: 0.78,
+    metalness: 0.10,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.11,
+    envMapIntensity: 0.92,
     alphaMap: skinAlpha,
     alphaTest: 0.5,
     emissive: new THREE.Color(0xffdfa6),
     emissiveMap: skinEmissive,
-    emissiveIntensity: 0.20
+    emissiveIntensity: 0.0
   });
   const cabinLinerMat = new THREE.MeshStandardMaterial({
     color: 0x0e141e,
@@ -1471,20 +1582,20 @@ function createCadA220Model() {
   const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x141a24, roughness: 0.38, metalness: 0.72 });
   const windowFrameMat = new THREE.MeshStandardMaterial({ color: 0x111722, roughness: 0.42, metalness: 0.48 });
 
-  // Authentic ITO Electrically-Heated Laminated Airbus A220 Aviation Glazing (subtle green-sapphire sky sheen!)
+  // Authentic ITO Electrically-Heated Laminated Airbus A220 Dark Reflective Aviation Glazing
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0a2438,
-    emissive: 0x03111c,
-    emissiveIntensity: 0.22,
-    roughness: 0.015,
-    metalness: 0.18,
+    color: 0x05090f,
+    emissive: 0x02050a,
+    emissiveIntensity: 0.12,
+    roughness: 0.025,
+    metalness: 0.24,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.015,
-    iridescence: 0.38,
-    iridescenceIOR: 1.42,
-    envMapIntensity: 1.85,
+    clearcoatRoughness: 0.02,
+    iridescence: 0.28,
+    iridescenceIOR: 1.44,
+    envMapIntensity: 2.30,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.44,
     side: THREE.DoubleSide,
     depthWrite: false
   });
@@ -1565,29 +1676,46 @@ function createCadA220Model() {
     aoaVane.position.set(aoaBase.x + sideSign * 0.036, aoaBase.y - 0.08, aoaBase.z);
     frameGroup.add(aoaVane);
   });
-  body.add(frameGroup);
-
-  // APU Exhaust Pipe ending strictly at z = +19.71 m (Length = 19.71 - (-19.00) = 38.71 m exact!)
+  // APU Exhaust Pipe, Dorsal Satcom & VHF Blade Antennas
+  const trimGroup = new THREE.Group();
   const apuPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.21, 0.42, 16), titaniumMat);
   apuPipe.rotation.x = Math.PI / 2;
   apuPipe.position.set(0, 1.24, 19.50);
-  body.add(apuPipe);
+  trimGroup.add(apuPipe);
 
-  const cockpit = buildVirtualCockpit3D('a220');
-  body.add(cockpit.group);
-
-  // Dorsal Satcom Radome & VHF Blade Antennas
-  const satcom = new THREE.Mesh(new THREE.SphereGeometry(0.50, 16, 10), whiteMat);
+  const satcom = new THREE.Mesh(new THREE.SphereGeometry(0.50, 14, 10), whiteMat);
   satcom.scale.set(0.75, 0.40, 2.2);
   satcom.position.set(0, 2.22, 2.8);
-  body.add(satcom);
+  trimGroup.add(satcom);
 
   [-8.5, 6.2].forEach((az) => {
     const blade = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.38, 0.32), whiteMat);
     blade.position.set(0, 2.30, az);
     blade.rotation.x = -0.35;
-    body.add(blade);
+    trimGroup.add(blade);
   });
+
+  const cockpit = buildVirtualCockpit3D('a220');
+  body.add(cockpit.group);
+
+  // Merge frameGroup + trimGroup + extCockpitGroup (all exterior-only static VC details!) into ONE single draw call (-2 calls!)
+  const bodyTrimGroup = new THREE.Group();
+  bodyTrimGroup.add(frameGroup, trimGroup);
+  body.add(bodyTrimGroup);
+  cockpit.extCockpitGroup.updateMatrixWorld(true);
+  // Move static untextured exterior cockpit boxes into bodyTrimGroup while leaving emissive night screens on extCockpitGroup
+  const extStaticToMove = [];
+  cockpit.extCockpitGroup.traverse((o) => {
+    if (o.isMesh && o.material && o.material.isMeshStandardMaterial && !o.material.map) {
+      extStaticToMove.push(o);
+    }
+  });
+  extStaticToMove.forEach((o) => {
+    o.position.add(cockpit.extCockpitGroup.position);
+    cockpit.extCockpitGroup.remove(o);
+    bodyTrimGroup.add(o);
+  });
+  mergeStaticAircraftSubgroup(bodyTrimGroup, new Set(), 0.38, 0.42);
 
   // 1C. CAD-Lofted Supercritical NACA Wing + Curved Blended Winglets (exact tip x = ±17.55 m -> 35.10 m span!)
   //     Wrapped in Root Aeroelastic Flex Pivots (`wingFlexL` / `wingFlexR`) for authentic G-load & touchdown wing bend!
@@ -1629,8 +1757,7 @@ function createCadA220Model() {
   wingInnerR.add(buildA220WingSide(1));
   wingInnerL.add(buildA220WingSide(-1));
 
-  // Conformal Haryana Airways Blended Winglets + 4 Articulated Polished Leading-Edge Slats per Wing (8 Total!)
-  // 1 inboard slat (between fuselage & PW1500G pylon) + 3 outboard slats translating forward & down on curved tracks!
+  // 8 Articulated Leading-Edge Slats + Full-Span Polished Leading-Edge Strip (slat meshes draw dynamically when fl > 0!)
   const slats = [];
   const slatSpans = [
     [1.90,  4.58], // Slat 1 (inboard of engine pylon)
@@ -1640,12 +1767,12 @@ function createCadA220Model() {
   ];
   [-1, 1].forEach((side) => {
     const host = wingHost(side);
-    // Fixed polished bare-aluminum leading-edge cuffs at wing root & engine pylon junction
-    host.add(buildLeadingEdgeStrip(a220WingStations, side, 1.50, 1.88, 0.085, chromeMat));
-    host.add(buildLeadingEdgeStrip(a220WingStations, side, 4.60, 6.52, 0.085, chromeMat));
+    // Continuous polished bare-aluminum leading-edge strip along entire wing (merged into static wing trim = 0 extra calls!)
+    host.add(buildLeadingEdgeStrip(a220WingStations, side, 1.50, 15.58, 0.085, chromeMat));
 
     slatSpans.forEach(([xIn, xOut]) => {
       const slat = createConformingWingControlSurface(a220WingStations, side, xIn, xOut, 0.0, 0.115, 'slat', chromeMat);
+      slat.holder.visible = false;
       host.add(slat.holder);
       slats.push(slat);
     });
@@ -1751,21 +1878,21 @@ function createCadA220Model() {
     envMapIntensity: 0.88
   });
   const lipAlumMat = new THREE.MeshStandardMaterial({
-    color: 0xe6edf5,
-    roughness: 0.18,
-    metalness: 0.78,
-    envMapIntensity: 0.95
+    color: 0xe8eff7,
+    roughness: 0.20,
+    metalness: 0.92,
+    envMapIntensity: 1.15
   });
   const intakeLinerMat = new THREE.MeshStandardMaterial({
-    color: 0x5c6674,
-    roughness: 0.68,
-    metalness: 0.18,
-    side: THREE.BackSide
+    color: 0x222832,
+    roughness: 0.78,
+    metalness: 0.22
   });
-  const fanBladeMat = new THREE.MeshStandardMaterial({
-    color: 0x7a8899,
-    roughness: 0.26,
-    metalness: 0.78
+  const fanRotorMat = new THREE.MeshStandardMaterial({
+    map: createSpinnerSpiralTexture(),
+    roughness: 0.28,
+    metalness: 0.72,
+    envMapIntensity: 1.02
   });
   const inconelMat = new THREE.MeshStandardMaterial({
     color: 0x8a909b,
@@ -1818,7 +1945,35 @@ function createCadA220Model() {
     g.computeVertexNormals();
     return g;
   };
+  // Pre-merge spinner cone + all 18 swept PW1500G fan blades into ONE single textured rotor geometry (1 draw call per engine!)
   const sweptBladeGeo = buildSweptFanBladeGeo();
+  const mergedFanRotorGeo = (() => {
+    const parts = [];
+    const spGeo = new THREE.ConeGeometry(0.27, 0.62, 20);
+    spGeo.rotateX(-Math.PI / 2);
+    spGeo.translate(0, 0, -0.24);
+    const spNon = spGeo.index ? spGeo.toNonIndexed() : spGeo;
+    const spUv = spNon.attributes.uv;
+    for (let i = 0; i < spUv.count; i++) spUv.setX(i, spUv.getX(i) * 0.48);
+    parts.push(spNon);
+    if (spNon !== spGeo) spGeo.dispose();
+
+    for (let b = 0; b < 18; b++) {
+      const g = sweptBladeGeo.clone();
+      g.rotateZ((b / 18) * Math.PI * 2);
+      const gn = g.index ? g.toNonIndexed() : g;
+      if (gn !== g) g.dispose();
+      const cnt = gn.attributes.position.count;
+      const uvs = new Float32Array(cnt * 2);
+      for (let i = 0; i < cnt; i++) { uvs[i * 2] = 0.75; uvs[i * 2 + 1] = 0.5; }
+      gn.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      parts.push(gn);
+    }
+    const merged = mergeGeometries(parts, false);
+    parts.forEach((g) => g.dispose());
+    sweptBladeGeo.dispose();
+    return merged;
+  })();
 
   // Shared PW1500G Lathe Geometries (exact 1:1 true meters: 1.85 m fan, 2.33 m outer cowl, 0.71 m ground clearance!)
   // 1. Sleek Collins Forward Fan Cowl Shell (z = -2.02 inlet shoulder -> z = +0.24 C-duct reverser seam — ZERO overlap!)
@@ -1848,9 +2003,17 @@ function createCadA220Model() {
   ], 36);
   pwLipGeo.rotateX(Math.PI / 2);
 
-  // 3. Open-Ended Acoustic-Lined Intake Duct (NEVER blocks the fan!!)
+  // 3. Open-Ended Acoustic-Lined Intake Duct (winding flipped inward so FrontSide merges straight into wing/eng trim!)
   const pwIntakeDuctGeo = new THREE.CylinderGeometry(0.935, 0.930, 1.05, 32, 1, true);
   pwIntakeDuctGeo.rotateX(Math.PI / 2);
+  if (pwIntakeDuctGeo.index) {
+    const arr = pwIntakeDuctGeo.index.array;
+    for (let i = 0; i < arr.length; i += 3) {
+      const tmp = arr[i + 1]; arr[i + 1] = arr[i + 2]; arr[i + 2] = tmp;
+    }
+    pwIntakeDuctGeo.index.needsUpdate = true;
+    pwIntakeDuctGeo.computeVertexNormals();
+  }
 
   // 4. Seamless Pearl-White Translating Thrust-Reverser Aft Fan Cowl & Cold-Bypass Nozzle (z = +0.25 -> +1.58!)
   const pwRevSleeveGeo = new THREE.LatheGeometry([
@@ -1954,20 +2117,9 @@ function createCadA220Model() {
     fanBackplate.position.z = -0.78;
     eng.add(fanBackplate);
 
-    // 18-Blade Wide-Chord Swept Titanium PW1500G Geared Fan + White Airbus Spiral Spinner!
-    const fan = new THREE.Group();
+    // 18-Blade Wide-Chord Swept Titanium PW1500G Geared Fan + White Airbus Spiral Spinner (1 single draw call!)
+    const fan = new THREE.Mesh(mergedFanRotorGeo, fanRotorMat);
     fan.position.z = -1.26;
-    const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.62, 20), spinnerSwirlMat);
-    spinner.rotation.x = -Math.PI / 2;
-    spinner.position.z = -0.24;
-    fan.add(spinner);
-
-    for (let b = 0; b < 18; b++) {
-      const ang = (b / 18) * Math.PI * 2;
-      const blade = new THREE.Mesh(sweptBladeGeo, fanBladeMat);
-      blade.rotation.z = ang;
-      fan.add(blade);
-    }
     eng.add(fan);
     fanRotors.push(fan);
 
@@ -1991,6 +2143,14 @@ function createCadA220Model() {
 
     wingHost(ex < 0 ? -1 : 1).add(eng);
   });
+
+  // Collapse ALL static wing & engine trim (canoes, LE strip, pylon, lip, acoustic duct, strake, cascade, coreNozzle, plug)
+  // into ONE single draw call per wing (skipping animated surfaces, fan rotors, cowls, reversers & exhaust plumes)!
+  const engAnimSkip = new Set([...fanRotors, ...reverserSleeves, ...exhaustGlows]);
+  const skipL = new Set([...slats.map((s) => s.holder), flapInL.holder, flapOutL.holder, aileronL.holder, ...spoilers.map((s) => s.holder), ...spoilerBays, ...engAnimSkip]);
+  const skipR = new Set([...slats.map((s) => s.holder), flapInR.holder, flapOutR.holder, aileronR.holder, ...spoilers.map((s) => s.holder), ...spoilerBays, ...engAnimSkip]);
+  mergeStaticAircraftSubgroup(wingInnerL, skipL, 0.24, 0.62);
+  mergeStaticAircraftSubgroup(wingInnerR, skipR, 0.24, 0.62);
 
   // 1F. Seamless NACA Vertical Stabilizer + Exact Flush-Swept Tapered NACA Hinged Rudder!
   // Fixed fin ends cleanly along the exact swept rudder hinge line: (y=2.25, z=16.75) -> (y=8.05, z=17.75)!
@@ -2030,18 +2190,14 @@ function createCadA220Model() {
   thsPivot.add(thsInner);
   body.add(thsPivot);
 
-  const buildHStabSide = (side) => {
-    const pts = a220HStabStations.map((st) => ({ ...st, x: st.x * side }));
-    const m = new THREE.Mesh(buildLoftedAirfoilSurface(side > 0 ? pts : pts.slice().reverse(), 14, true), wingMat);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    return m;
-  };
-  thsInner.add(buildHStabSide(1), buildHStabSide(-1));
-  thsInner.add(
-    buildLeadingEdgeStrip(a220HStabStations, -1, 0.68, 6.08, 0.095, chromeMat),
-    buildLeadingEdgeStrip(a220HStabStations,  1, 0.68, 6.08, 0.095, chromeMat)
-  );
+  // Merge left & right Horizontal Stabilizer airfoils into 1 single draw call inside thsInner!
+  const hStabGeoR = buildLoftedAirfoilSurface(a220HStabStations.map((st) => ({ ...st, x: st.x })), 14, true);
+  const hStabGeoL = buildLoftedAirfoilSurface(a220HStabStations.map((st) => ({ ...st, x: -st.x })).reverse(), 14, true);
+  const mergedHStab = mergeGeometries([hStabGeoR, hStabGeoL], false);
+  hStabGeoR.dispose(); hStabGeoL.dispose();
+  const hStabMesh = new THREE.Mesh(mergedHStab, wingMat);
+  hStabMesh.receiveShadow = true;
+  thsInner.add(hStabMesh);
 
   // Elevators flush-conformed along true swept+dihedral THS hinge axis (pitchCmd > 0 -> rx < 0 -> TE UP!)
   const elevatorL = createConformingWingControlSurface(a220HStabStations, -1, 0.85, 5.98, 0.66, 1.00, 'trailing', wingMat);
@@ -2049,39 +2205,35 @@ function createCadA220Model() {
   thsInner.add(elevatorL.holder, elevatorR.holder);
 
   // 1G. Retractable Tricycle Twin-Wheel Gear (BD-500-1A11: 8.00 m Track, 14.60 m Wheelbase, ±70° Nose Steer!)
-  //     + Flush Articulated Belly Main Gear Doors & Twin Nose Bay Doors (completely enclosed in flight — ZERO exposed wheels!)
-  const bellyDoorMat = new THREE.MeshStandardMaterial({
-    color: 0x062d26, // Matches intact Haryana Airways Royal Emerald-Teal lower belly seamlessly!
+  //     + Flush Articulated Belly Main Gear Doors & Twin Nose Bay Doors batched into ONE InstancedMesh (-3 draw calls!)
+  const gearDoorsMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
     roughness: 0.24,
     metalness: 0.14,
     side: THREE.DoubleSide
   });
-  const noseDoorMat = new THREE.MeshStandardMaterial({
-    color: 0xe6ebf2,
-    roughness: 0.24,
-    metalness: 0.12,
-    side: THREE.DoubleSide
-  });
+  const gearDoorsInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), gearDoorsMat, 4);
+  body.add(gearDoorsInst);
+  const _doorDummy = new THREE.Object3D();
+  const _doorOffsetM = new THREE.Matrix4();
+  const _doorFinalM = new THREE.Matrix4();
   const mainDoors = [];
-  [-1, 1].forEach((side) => {
+  [-1, 1].forEach((side, idx) => {
     const dp = new THREE.Group();
     dp.position.set(side * 0.18, -1.78, 1.00);
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.032, 1.56), bellyDoorMat);
-    leaf.position.set(side * 0.59, 0, 0);
-    dp.add(leaf);
     body.add(dp);
-    mainDoors.push({ pivot: dp, side });
+    mainDoors.push({ pivot: dp, side, instIdx: idx, offsetX: side * 0.59, sx: 1.18, sy: 0.032, sz: 1.56 });
+    gearDoorsInst.setColorAt(idx, new THREE.Color(0x062d26));
   });
   const noseDoors = [];
-  [-1, 1].forEach((side) => {
+  [-1, 1].forEach((side, idx) => {
     const np = new THREE.Group();
     np.position.set(side * 0.34, -1.40, -14.25);
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.028, 1.85), noseDoorMat);
-    leaf.position.set(-side * 0.16, 0, 0);
-    np.add(leaf);
     body.add(np);
-    noseDoors.push({ pivot: np, side });
+    noseDoors.push({ pivot: np, side, instIdx: 2 + idx, offsetX: -side * 0.16, sx: 0.32, sy: 0.028, sz: 1.85 });
+    gearDoorsInst.setColorAt(2 + idx, new THREE.Color(0xe6ebf2));
   });
+  if (gearDoorsInst.instanceColor) gearDoorsInst.instanceColor.needsUpdate = true;
 
   const gearSpec = AIRCRAFT_SPECS.a220.gear.wheels;
   const gearGroup = new THREE.Group();
@@ -2094,24 +2246,33 @@ function createCadA220Model() {
   gearGroup.add(noseGear.unit, leftGear.unit, rightGear.unit);
   body.add(gearGroup);
 
-  // Aviation Nav, Strobe & Anti-Collision Beacons (wingtip nav/strobe ride dynamically with wing flex!)
-  const navRed = createNavLight(0xff2233, 0.14);
-  navRed.position.set(-16.95, 0.82, 3.60);
-  const navGreen = createNavLight(0x22ff66, 0.14);
-  navGreen.position.set(16.95, 0.82, 3.60);
-  const strobeL = createNavLight(0xffffff, 0.14);
-  strobeL.position.set(-17.41, 2.62, 5.18);
-  const strobeR = createNavLight(0xffffff, 0.14);
-  strobeR.position.set(17.41, 2.62, 5.18);
-  const beaconTop = createNavLight(0xff1122, 0.16);
-  beaconTop.position.set(0, 2.22, -1.8);
-  const beaconBot = createNavLight(0xff1122, 0.16);
-  beaconBot.position.set(0, -1.84, 0.5);
-  const tailNavWhite = createNavLight(0xffffff, 0.13);
-  tailNavWhite.position.set(0, 1.38, 19.45);
-  wingInnerL.add(navRed, strobeL);
-  wingInnerR.add(navGreen, strobeR);
-  body.add(beaconTop, beaconBot, tailNavWhite);
+  // Flush Aerodynamic Wingtip LED Nav/Strobe Housings & Anti-Collision Beacons batched into 1 single InstancedMesh (-6 draw calls!)
+  const navBulbSpecs = [
+    { pos: [-16.46,  0.72,  3.44], r: 0.052, hex: 0xff2233 }, // 0: Port Red Nav
+    { pos: [ 16.46,  0.72,  3.44], r: 0.052, hex: 0x22ff66 }, // 1: Stbd Green Nav
+    { pos: [-17.44,  2.58,  5.12], r: 0.048, hex: 0xffffff }, // 2: Port Strobe
+    { pos: [ 17.44,  2.58,  5.12], r: 0.048, hex: 0xffffff }, // 3: Stbd Strobe
+    { pos: [  0.00,  2.20, -1.80], r: 0.085, hex: 0xff1122 }, // 4: Top Beacon
+    { pos: [  0.00, -1.82,  0.50], r: 0.085, hex: 0xff1122 }, // 5: Bottom Beacon
+    { pos: [  0.00,  1.32, 19.48], r: 0.072, hex: 0xffffff }  // 6: Tail White Nav
+  ];
+  const navBulbInst = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(1.0, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    navBulbSpecs.length
+  );
+  const _navDummy = new THREE.Object3D();
+  navBulbSpecs.forEach((sp, i) => {
+    _navDummy.position.set(...sp.pos);
+    _navDummy.rotation.set(0, 0, 0);
+    _navDummy.scale.setScalar(sp.r);
+    _navDummy.updateMatrix();
+    navBulbInst.setMatrixAt(i, _navDummy.matrix);
+    navBulbInst.setColorAt(i, new THREE.Color(sp.hex));
+  });
+  navBulbInst.instanceMatrix.needsUpdate = true;
+  if (navBulbInst.instanceColor) navBulbInst.instanceColor.needsUpdate = true;
+  body.add(navBulbInst);
 
   // =========================================================================
   // OPTIMIZED AIRLINER NIGHT ILLUMINATION RIG (Consolidated 6 -> 2 PointLights
@@ -2133,30 +2294,118 @@ function createCadA220Model() {
   body.add(tailWashLight, beaconFlashLight, landingSpot, landingTarget);
   landingSpot.target = landingTarget;
 
-  // 6. Optical Bloom Halo Sprites & Volumetric Landing Beams on sibling `effectsRoot`
+  // 6. Optical Bloom Halo Sprites, Grounded AO Contact Shadows & Volumetric Beams on sibling `effectsRoot`
   //    (keeps `model.root` CAD bounding box 100.00% pure to 0.00% dimensional error!)
   const effectsRoot = new THREE.Group();
-  const haloNavR = createHaloSprite(0xff2233, 1.35, 0.72);
-  haloNavR.position.copy(navRed.position);
-  const haloNavG = createHaloSprite(0x22ff66, 1.35, 0.72);
-  haloNavG.position.copy(navGreen.position);
-  const haloStrobeL = createHaloSprite(0xffffff, 2.2, 0.82);
-  haloStrobeL.position.copy(strobeL.position);
-  const haloStrobeR = createHaloSprite(0xffffff, 2.2, 0.82);
-  haloStrobeR.position.copy(strobeR.position);
-  const haloBeaconTop = createHaloSprite(0xff1e2d, 1.9, 0.82);
-  haloBeaconTop.position.copy(beaconTop.position);
-  const haloBeaconBot = createHaloSprite(0xff1e2d, 1.7, 0.78);
-  haloBeaconBot.position.copy(beaconBot.position);
-  const haloTailWhite = createHaloSprite(0xfff8e8, 1.25, 0.65);
-  haloTailWhite.position.copy(tailNavWhite.position);
 
-  const haloLandL = createHaloSprite(0xfff6dc, 1.45, 0.75);
-  haloLandL.position.set(-2.15, -0.78, -3.55);
-  const haloLandR = createHaloSprite(0xfff6dc, 1.45, 0.75);
-  haloLandR.position.set(2.15, -0.78, -3.55);
-  const haloNoseTaxi = createHaloSprite(0xfff6dc, 1.35, 0.75);
-  haloNoseTaxi.position.set(0, -2.25, -14.85);
+  // Single Baked Ambient-Occlusion Ground Contact Shadow Decal (1 draw call for belly + engines + all 3 bogies!)
+  // Plants the A220 firmly onto the runway tarmac with real weight at both Sunset & Midday!
+  const aoShadowGroup = new THREE.Group();
+  let aoShadowMat = null;
+  if (typeof document !== 'undefined') {
+    const cw = 256, ch = 512;
+    const aoCanvas = document.createElement('canvas');
+    aoCanvas.width = cw;
+    aoCanvas.height = ch;
+    const aCtx = aoCanvas.getContext('2d');
+    aCtx.clearRect(0, 0, cw, ch);
+
+    // Map world footprint X=[-10..+10 m] (20 m wide), Z=[-18..+18 m] (36 m long) -> (cw, ch)
+    const drawAoBlob = (wx, wz, rxM, rzM, alpha) => {
+      const cx = ((wx + 10) / 20) * cw;
+      const cy = ((wz + 18) / 36) * ch;
+      const rx = (rxM / 20) * cw;
+      const ry = (rzM / 36) * ch;
+      aCtx.save();
+      aCtx.translate(cx, cy);
+      aCtx.scale(rx, ry);
+      const g = aCtx.createRadialGradient(0, 0, 0.08, 0, 0, 1.0);
+      g.addColorStop(0.00, `rgba(0, 0, 0, ${alpha})`);
+      g.addColorStop(0.45, `rgba(0, 0, 0, ${alpha * 0.65})`);
+      g.addColorStop(0.78, `rgba(0, 0, 0, ${alpha * 0.18})`);
+      g.addColorStop(1.00, 'rgba(0, 0, 0, 0.00)');
+      aCtx.fillStyle = g;
+      aCtx.beginPath();
+      aCtx.arc(0, 0, 1.0, 0, Math.PI * 2);
+      aCtx.fill();
+      aCtx.restore();
+    };
+
+    drawAoBlob( 0.0,  -0.4, 4.8, 16.8, 0.36); // Fuselage belly & inner-wing shadow
+    drawAoBlob(-5.65, -2.5, 2.2,  3.5, 0.34); // Port PW1500G shadow
+    drawAoBlob( 5.65, -2.5, 2.2,  3.5, 0.34); // Starboard PW1500G shadow
+    drawAoBlob( 0.0, -13.6, 0.95, 1.25, 0.78); // Nose twin-wheel bogie contact pocket
+    drawAoBlob(-4.0,   1.0, 1.25, 1.55, 0.84); // Port main twin-wheel bogie contact pocket
+    drawAoBlob( 4.0,   1.0, 1.25, 1.55, 0.84); // Starboard main twin-wheel bogie contact pocket
+
+    const aoTex = new THREE.CanvasTexture(aoCanvas);
+    aoShadowMat = new THREE.MeshBasicMaterial({
+      map: aoTex,
+      transparent: true,
+      opacity: 1.0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4
+    });
+    const aoGeo = new THREE.PlaneGeometry(20, 36);
+    aoGeo.rotateX(-Math.PI / 2);
+    const aoMesh = new THREE.Mesh(aoGeo, aoShadowMat);
+    aoMesh.position.set(0, -3.39, 0);
+    aoMesh.renderOrder = 2;
+    aoShadowGroup.add(aoMesh);
+  }
+  effectsRoot.add(aoShadowGroup);
+
+  // Restrict shadow-map casting strictly to primary A220 silhouette meshes (5 shadow draw calls!)
+  body.traverse((obj) => {
+    if (obj.isMesh) obj.castShadow = false;
+  });
+  fuselage.castShadow = true;
+  vFin.castShadow = true;
+  wingInnerL.children.forEach((c) => { if (c.isMesh && c.material === wingMat) c.castShadow = true; });
+  wingInnerR.children.forEach((c) => { if (c.isMesh && c.material === wingMat) c.castShadow = true; });
+  hStabMesh.castShadow = true;
+
+  // Batched ONE-DRAW-CALL GPU Points Cloud for ALL 10 Optical Aircraft Light Halos (-9 sprite draw calls!)
+  const haloSpecs = [
+    { pos: [-16.46,  0.72,  3.44], col: new THREE.Color(0xff2233) }, // 0: Nav Red
+    { pos: [ 16.46,  0.72,  3.44], col: new THREE.Color(0x22ff66) }, // 1: Nav Green
+    { pos: [-17.44,  2.58,  5.12], col: new THREE.Color(0xffffff) }, // 2: Strobe L
+    { pos: [ 17.44,  2.58,  5.12], col: new THREE.Color(0xffffff) }, // 3: Strobe R
+    { pos: [  0.00,  2.20, -1.80], col: new THREE.Color(0xff1e2d) }, // 4: Beacon Top
+    { pos: [  0.00, -1.82,  0.50], col: new THREE.Color(0xff1e2d) }, // 5: Beacon Bot
+    { pos: [  0.00,  1.32, 19.48], col: new THREE.Color(0xfff8e8) }, // 6: Tail White
+    { pos: [ -2.15, -0.78, -3.55], col: new THREE.Color(0xfff6dc) }, // 7: Land L
+    { pos: [  2.15, -0.78, -3.55], col: new THREE.Color(0xfff6dc) }, // 8: Land R
+    { pos: [  0.00, -2.25, -14.85], col: new THREE.Color(0xfff6dc) } // 9: Nose Taxi
+  ];
+  let aircraftHaloPts = null;
+  let aircraftHaloColAttr = null;
+  const haloTex = getAircraftHaloTexture();
+  if (haloTex) {
+    const hPos = new Float32Array(haloSpecs.length * 3);
+    const hCol = new Float32Array(haloSpecs.length * 3);
+    haloSpecs.forEach((sp, i) => {
+      hPos[i * 3] = sp.pos[0]; hPos[i * 3 + 1] = sp.pos[1]; hPos[i * 3 + 2] = sp.pos[2];
+    });
+    const hg = new THREE.BufferGeometry();
+    hg.setAttribute('position', new THREE.BufferAttribute(hPos, 3));
+    aircraftHaloColAttr = new THREE.BufferAttribute(hCol, 3);
+    hg.setAttribute('color', aircraftHaloColAttr);
+    const hm = new THREE.PointsMaterial({
+      size: 1.85,
+      sizeAttenuation: true,
+      map: haloTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    aircraftHaloPts = new THREE.Points(hg, hm);
+    effectsRoot.add(aircraftHaloPts);
+  }
 
   const beamLandL = createVolumetricBeam(36, 4.4, 0xfff3d4);
   beamLandL.position.set(-2.15, -0.78, -3.55);
@@ -2164,12 +2413,7 @@ function createCadA220Model() {
   const beamLandR = createVolumetricBeam(36, 4.4, 0xfff3d4);
   beamLandR.position.set(2.15, -0.78, -3.55);
   beamLandR.rotation.x = -0.05;
-
-  effectsRoot.add(
-    haloNavR, haloNavG, haloStrobeL, haloStrobeR,
-    haloBeaconTop, haloBeaconBot, haloTailWhite,
-    haloLandL, haloLandR, haloNoseTaxi, beamLandL, beamLandR
-  );
+  effectsRoot.add(beamLandL, beamLandR);
 
   const rig = {
     aileronL,
@@ -2213,10 +2457,14 @@ function createCadA220Model() {
       const revOpen = state.reverseActive ? 0.48 : 0;
       reverserSleeves.forEach((s) => { s.position.z += (revOpen - s.position.z) * 0.18; });
 
-      exhaustGlows.forEach((g) => {
+    // Only draw exhaust heat-plume when thrust is above idle
+    exhaustGlows.forEach((g) => {
+      g.visible = n1Norm > 0.06;
+      if (g.visible) {
         g.scale.set(0.75 + n1Norm * 0.4, 0.35 + n1Norm * 1.1, 0.75 + n1Norm * 0.4);
         g.material.opacity = 0.03 + n1Norm * 0.16;
-      });
+      }
+    });
 
       // Exact verified aerodynamic deflection signs!
       const p = state.ctrlPitch || 0;
@@ -2227,12 +2475,17 @@ function createCadA220Model() {
       const gd = state.gearDeploy !== undefined ? state.gearDeploy : 1;
 
       // Seamless Exterior Fuselage <-> Real 1:1 Sculpted Airbus A220 GLB Flight Deck Swap!
-      // Keeps aftFuselage (z >= -13.96 m -> tail) 100% visible inside cockpit so the whole plane stays attached behind you!
+      // Keeps aftFuselage (z >= -13.96 m -> tail) 100% visible inside cockpit while culling exterior-only parts unseen from inside!
       const isInt = Boolean(state.isInterior);
       fuselage.visible = !isInt;
-      cabinLiner.visible = !isInt;
+      cabinLiner.visible = false; // Dark interior cockpit box (`bodyTrimGroup`) seals cleanly behind 4-pane glass (-1 call!)
       cockpitGlass.visible = !isInt;
-      frameGroup.visible = !isInt;
+      bodyTrimGroup.visible = !isInt;
+      thsPivot.visible = !isInt;
+      vFin.visible = !isInt;
+      rudderHolder.visible = !isInt;
+      gearDoorsInst.visible = !isInt;
+      navBulbInst.visible = !isInt;
       aftFuselage.visible = isInt;
       aftCabinLiner.visible = isInt;
       if (cockpit.updateControls) {
@@ -2253,12 +2506,19 @@ function createCadA220Model() {
       wingFlexL.rotation.z = -totalFlexRad;
 
       // Trimmable Horizontal Stabilizer (THS) pitch trim + Flush Elevators (Pitch UP p > 0 -> TE UP rx < 0!)
+      // Neutral elevators sit 0.000m flush on full-chord THS -> cull until deflected (-2 draw calls in idle/cruise!)
       const totalTrim = (state.elevatorTrim || 0) + (state.fbwPitchTrim || 0) * 0.45;
       thsPivot.rotation.x = THREE.MathUtils.clamp(-totalTrim * 0.075, -0.10, 0.12);
+      const elevVis = Math.abs(p) > 0.002;
+      elevatorL.holder.visible = elevVis;
+      elevatorR.holder.visible = elevVis;
       elevatorL.pivot.rotation.x = -p * 0.42;
       elevatorR.pivot.rotation.x = -p * 0.42;
 
       // Bank RIGHT (r > 0) -> Right Aileron TE UP (rx < 0), Left Aileron TE DOWN (rx > 0)
+      const ailVis = Math.abs(r) > 0.002;
+      aileronL.holder.visible = ailVis;
+      aileronR.holder.visible = ailVis;
       aileronR.pivot.rotation.x = -r * 0.44;
       aileronL.pivot.rotation.x = r * 0.44;
 
@@ -2266,16 +2526,23 @@ function createCadA220Model() {
       rudder.pivot.rotation.y = y * 0.45;
 
       // 8 Articulated Leading-Edge Slats (4 per wing): translate forward (-eZ) & downward (-eY) on curved tracks!
-      // Deploy early (full slat travel reached by Flaps 2..3, matching real Airbus A220 high-lift slat schedule!)
+      // Deploy early (full slat travel reached by Flaps 2..3); stowed slats hide cleanly into polished LE strip (saves 8 draw calls!)
       const slatExt = Math.min(1.0, fl * 2.2);
       slats.forEach((sl) => {
+        sl.holder.visible = slatExt > 0.005;
         sl.pivot.position.z = -slatExt * 0.24;
         sl.pivot.position.y = -slatExt * 0.10;
         sl.pivot.rotation.x = -slatExt * 0.24; // Droops leading edge nose downward!
       });
 
       // Flaps Extended (fl > 0, detents 0..5) -> Fowler aft slide along local +eZ + TE DOWN (rx > 0)!
+      // Stowed flaps sit seamlessly flush with wing skin (hide at fl === 0 to save 4 draw calls in clean cruise/idle!)
       const fDrop = fl * 0.54;
+      const flapsVis = fl > 0.005;
+      flapInL.holder.visible = flapsVis;
+      flapInR.holder.visible = flapsVis;
+      flapOutL.holder.visible = flapsVis;
+      flapOutR.holder.visible = flapsVis;
       flapInL.pivot.position.z = fl * 0.48;
       flapInR.pivot.position.z = fl * 0.48;
       flapOutL.pivot.position.z = fl * 0.40;
@@ -2288,16 +2555,17 @@ function createCadA220Model() {
       // Exact Airbus A220 Spoiler Logic:
       //   - 2 Inboard Ground Spoilers per wing: deploy ONLY on ground (touchdown / RTO lift dump!)
       //   - 3 Outboard Multifunction Spoilers (MFS) per wing: asymmetric roll assist + speedbrakes + ground lift dump!
+      //   - Stowed panels (deploy < 0.004) hide flush beneath the wing skin seam map (saves 10 draw calls in cruise/idle!)
       spoilers.forEach((s, idx) => {
         let deploy = 0;
         if (s.role === 'ground') {
           deploy = state.onGround ? sp : 0;
         } else {
-          // MFS asymmetric roll assist: banking right (r > 0) lifts starboard (side > 0) MFS panels!
           const rollAssist = !state.onGround && s.side * r > 0.08 ? Math.min(0.62, (s.side * r - 0.08) * 0.72) : 0;
           deploy = Math.max(sp, rollAssist);
         }
         s.pivot.rotation.x = -deploy * 0.82;
+        s.holder.visible = deploy > 0.004;
         if (spoilerBays[idx]) spoilerBays[idx].visible = deploy > 0.025;
       });
 
@@ -2307,12 +2575,12 @@ function createCadA220Model() {
       //   - Left & Right main gear (8.0 m track) fold INWARD into the Karman belly fairing and are
       //     completely enclosed by flush belly gear doors in flight (`gd < 0.06` -> ZERO exposed wheels!)
       const retract = 1 - gd;
-      const gearVis = gd > 0.05;
+      const gearVis = gd > 0.05 && !isInt;
       gearGroup.visible = gearVis;
-      noseGear.unit.visible = gearVis;
+      noseGear.unit.visible = gd > 0.05;
       noseGear.unit.rotation.x = retract * 1.52;
 
-      leftGear.unit.visible = gearVis;
+      leftGear.unit.visible = gd > 0.05;
       leftGear.unit.position.set(
         gearSpec[1].attachPos[0] + retract * 0.65,
         gearSpec[1].attachPos[1] + retract * 0.04,
@@ -2320,7 +2588,7 @@ function createCadA220Model() {
       );
       leftGear.unit.rotation.z = retract * 1.54;
 
-      rightGear.unit.visible = gearVis;
+      rightGear.unit.visible = gd > 0.05;
       rightGear.unit.position.set(
         gearSpec[2].attachPos[0] - retract * 0.65,
         gearSpec[2].attachPos[1] + retract * 0.04,
@@ -2330,13 +2598,25 @@ function createCadA220Model() {
 
       // Flush belly main doors & twin nose doors swing open during gear cycle/extension and seal 100% flush in flight!
       const mainDoorOpen = gd > 0.04 ? Math.min(1, gd * 2.4) : 0;
+      const syncDoorInst = (d) => {
+        d.pivot.updateMatrix();
+        _doorDummy.position.set(d.offsetX, 0, 0);
+        _doorDummy.rotation.set(0, 0, 0);
+        _doorDummy.scale.set(d.sx, d.sy, d.sz);
+        _doorDummy.updateMatrix();
+        _doorFinalM.multiplyMatrices(d.pivot.matrix, _doorDummy.matrix);
+        gearDoorsInst.setMatrixAt(d.instIdx, _doorFinalM);
+      };
       mainDoors.forEach((d) => {
         d.pivot.rotation.z = -d.side * mainDoorOpen * 1.48;
+        syncDoorInst(d);
       });
       const noseDoorOpen = gd > 0.04 ? Math.min(1, gd * 2.4) : 0;
       noseDoors.forEach((d) => {
         d.pivot.rotation.z = d.side * noseDoorOpen * 1.52;
+        syncDoorInst(d);
       });
+      gearDoorsInst.instanceMatrix.needsUpdate = true;
 
       // Smooth visual oleo compression (eliminates any micro-vibration on tarmac!)
       const comp = state.wheelCompressions || [0.18, 0.22, 0.22];
@@ -2357,43 +2637,75 @@ function createCadA220Model() {
         rightGear.tireMeshes.forEach((t) => { t.rotation.x -= dThetaMain; });
       }
 
-      // Dynamic Dusk / Night Aircraft Lighting Modulation (guarantees crystal-clear visibility at night, ZERO hotspots!)
+      // Grounded Ambient-Occlusion Tire & Belly Contact Shadows (fades cleanly as aircraft climbs off tarmac!)
+      const agl = state.aglM !== undefined ? state.aglM : (state.onGround ? 0 : 20);
+      const aoVisFactor = isInt ? 0 : Math.max(0, 1 - agl / 9.5) * Math.min(1, gd * 1.4);
+      aoShadowGroup.visible = aoVisFactor > 0.015;
+      if (aoShadowMat && aoShadowGroup.visible) {
+        aoShadowMat.opacity = aoVisFactor;
+      }
+
+      // Dynamic Dusk / Night Aircraft Lighting Modulation (guarantees crystal-clear visibility at night, ZERO tan daylight windows!)
       const night = skyState ? skyState.nightFactor : 0;
       const dusk = skyState ? Math.max(night, skyState.goldenFactor * 0.55) : 0.25;
 
-      // Cabin windows & tail logo wash glow warmly at sunset and crisply at night!
-      fuselageMat.emissiveIntensity = 0.04 + night * 1.35 + (skyState ? skyState.goldenFactor * 0.45 : 0);
-      tailMat.emissiveIntensity = 0.02 + night * 0.56 + (skyState ? skyState.goldenFactor * 0.14 : 0);
+      // Keep cabin windows deep dark reflective glass in Daylight & bright Sunset; softly illuminate warm cabin glow at twilight/night!
+      const cabinGlow = Math.max(0, (night - 0.08) / 0.92);
+      fuselageMat.emissiveIntensity = cabinGlow * 1.35;
+      tailMat.emissiveIntensity = 0.02 + night * 0.56 + (skyState ? skyState.goldenFactor * 0.10 : 0);
 
       tailWashLight.intensity = night * 8.5 + (skyState ? skyState.goldenFactor * 2.2 : 0);
 
       // Landing / Taxi LED SpotLight & Volumetric Cones active whenever gear is extended or on ground!
       const landOn = gd > 0.5 || state.onGround;
       landingSpot.intensity = landOn ? (night * 68 + (skyState ? skyState.goldenFactor * 18 : 0)) : 0;
-      haloLandL.visible = landOn && night > 0.15;
-      haloLandR.visible = landOn && night > 0.15;
-      haloNoseTaxi.visible = landOn && dusk > 0.25;
       // Show subtle volumetric landing-light beams specifically in deep twilight & night!
-      beamLandL.visible = landOn && night > 0.30;
-      beamLandR.visible = landOn && night > 0.30;
+      beamLandL.visible = !isInt && landOn && night > 0.30;
+      beamLandR.visible = !isInt && landOn && night > 0.30;
       if (beamLandL.material) beamLandL.material.opacity = night * 0.045;
       if (beamLandR.material) beamLandR.material.opacity = night * 0.045;
 
       const cyc = time % 1.3;
       const strobeOn = cyc < 0.07 || (cyc > 0.14 && cyc < 0.21);
-      strobeL.visible = strobeOn;
-      strobeR.visible = strobeOn;
-      haloStrobeL.visible = strobeOn;
-      haloNavR.visible = night > 0.12;
-      haloNavG.visible = night > 0.12;
-      haloStrobeR.visible = strobeOn;
-
       const bOn = (time % 1.05) < 0.14;
-      beaconTop.visible = bOn;
-      beaconBot.visible = bOn;
-      haloBeaconTop.visible = bOn;
-      haloBeaconBot.visible = bOn;
       beaconFlashLight.intensity = bOn ? (1.2 + night * 5.5) : 0;
+
+      // Update unified 1-draw-call nav/strobe/beacon emitter InstancedMesh
+      const bulbVis = [true, true, strobeOn, strobeOn, bOn, bOn, true];
+      for (let i = 0; i < navBulbSpecs.length; i++) {
+        const sp = navBulbSpecs[i];
+        _navDummy.position.set(sp.pos[0], sp.pos[1], sp.pos[2]);
+        _navDummy.rotation.set(0, 0, 0);
+        _navDummy.scale.setScalar(bulbVis[i] ? sp.r : 0.0001);
+        _navDummy.updateMatrix();
+        navBulbInst.setMatrixAt(i, _navDummy.matrix);
+      }
+      navBulbInst.instanceMatrix.needsUpdate = true;
+
+      // Update unified 1-draw-call optical halo Points cloud (0 calls when all halos off in bright daylight!)
+      if (aircraftHaloPts && aircraftHaloColAttr) {
+        const haloMults = [
+          night > 0.12 ? 0.72 : 0, // 0: Nav R
+          night > 0.12 ? 0.72 : 0, // 1: Nav G
+          strobeOn ? 0.92 : 0,     // 2: Strobe L
+          strobeOn ? 0.92 : 0,     // 3: Strobe R
+          bOn ? 0.86 : 0,          // 4: Beacon Top
+          bOn ? 0.80 : 0,          // 5: Beacon Bot
+          night > 0.12 ? 0.65 : 0, // 6: Tail White
+          (landOn && night > 0.15) ? 0.75 : 0, // 7: Land L
+          (landOn && night > 0.15) ? 0.75 : 0, // 8: Land R
+          (landOn && dusk > 0.25) ? 0.75 : 0   // 9: Nose Taxi
+        ];
+        let anyHalo = false;
+        for (let i = 0; i < haloSpecs.length; i++) {
+          const m = haloMults[i];
+          if (m > 0.01) anyHalo = true;
+          const c = haloSpecs[i].col;
+          aircraftHaloColAttr.setXYZ(i, c.r * m, c.g * m, c.b * m);
+        }
+        aircraftHaloColAttr.needsUpdate = true;
+        aircraftHaloPts.visible = !isInt && anyHalo;
+      }
     }
   };
 }

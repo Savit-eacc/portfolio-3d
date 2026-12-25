@@ -3,15 +3,23 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const loader = new GLTFLoader();
 
+// Explicit registry of bundled external exterior aircraft GLB files (empty when using the native CAD A220-300 builder).
+// Avoids firing 404 HEAD requests on `/models/a220.glb` while keeping the strict glTF 2.0 loader ready for drop-in assets.
+const REGISTERED_EXTERNAL_GLBS = {};
+
 /**
  * Strict glTF 2.0 / GLB Real-Aircraft Loader & Auto-Normalizer
- * - Loads `/models/<aircraftId>.glb` if present
+ * - Loads `/models/<aircraftId>.glb` ONLY when registered in REGISTERED_EXTERNAL_GLBS or opted-in via `?externalGlb=1`
  * - Normalizes orientation (-Z forward, +Y up), real-world wingspan (meters), and ground gear clearance
  * - Automatically binds standard rig nodes (`aileron_l`, `aileron_r`, `flap_*`, `elevator_*`, `rudder`, `spoiler_*`, `fan_*`, `gear_*`)
- * - Falls back cleanly to `null` when no external GLB exists so the CAD lofter builds the aircraft with zero external dependencies
+ * - Falls back cleanly to `null` with zero console 404 errors when the native CAD A220-300 builder is active
  */
 export async function tryLoadExternalAircraftGLB(aircraftId, spec) {
-  const url = `/models/${aircraftId}.glb`;
+  const optInUrl =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('externalGlb') === '1';
+  const url = REGISTERED_EXTERNAL_GLBS[aircraftId] || (optInUrl ? `/models/${aircraftId}.glb` : null);
+  if (!url) return null;
   try {
     const head = await fetch(url, { method: 'HEAD' });
     if (!head.ok) return null;

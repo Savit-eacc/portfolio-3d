@@ -20,14 +20,15 @@ export class SkyAtmosphereSystem {
     this.lightningFlash = 0.0;
 
     // 1. Physical Preetham / Rayleigh + Mie Sky Dome (always centered on camera!)
-    // Soft-knee compress Three.js r185 `texColor` + blend rich multi-band golden/coral/violet sunset chrominance!
+    // Soft-knee compress Three.js r185 `texColor`, blend rich sunset chrominance, add smooth horizon haze & 1-LSB anti-banding!
     this.sky = new Sky();
     this.sky.scale.setScalar(85000);
     this.sky.material.uniforms.uSunsetGlow = { value: 0.0 };
+    this.sky.material.uniforms.uHorizonBlend = { value: new THREE.Color(0xd99672) };
     this.sky.material.fragmentShader = this.sky.material.fragmentShader
       .replace(
         'uniform float time;',
-        'uniform float time;\nuniform float uSunsetGlow;'
+        'uniform float time;\nuniform float uSunsetGlow;\nuniform vec3 uHorizonBlend;'
       )
       .replace(
         'gl_FragColor = vec4( texColor, 1.0 );',
@@ -35,15 +36,21 @@ export class SkyAtmosphereSystem {
         if (uSunsetGlow > 0.005) {
           float yElev = clamp(direction.y, 0.0, 1.0);
           float sunAlign = max(dot(direction, vSunDirection), 0.0);
-          vec3 sunHoriz = mix(vec3(0.92, 0.39, 0.25), vec3(1.12, 0.66, 0.24), pow(sunAlign, 1.8));
-          vec3 sunMid   = mix(vec3(0.48, 0.26, 0.44), vec3(0.76, 0.36, 0.34), pow(sunAlign, 1.6));
-          vec3 sunZen   = vec3(0.08, 0.16, 0.38);
+          vec3 sunHoriz = mix(vec3(0.86, 0.44, 0.30), vec3(1.10, 0.68, 0.28), pow(sunAlign, 1.8));
+          vec3 sunMid   = mix(vec3(0.42, 0.28, 0.44), vec3(0.72, 0.38, 0.34), pow(sunAlign, 1.6));
+          vec3 sunZen   = vec3(0.08, 0.17, 0.38);
           vec3 sunsetCol = mix(sunHoriz, sunMid, smoothstep(0.015, 0.22, yElev));
           sunsetCol = mix(sunsetCol, sunZen, smoothstep(0.18, 0.62, yElev));
-          sunsetCol += vec3(1.30, 0.68, 0.20) * pow(sunAlign, 16.0) * 0.55;
-          sunsetCol += vec3(1.90, 1.18, 0.50) * pow(sunAlign, 220.0) * 0.85;
-          softSky = mix(softSky, sunsetCol, uSunsetGlow * 0.80);
+          sunsetCol += vec3(1.25, 0.66, 0.22) * pow(sunAlign, 16.0) * 0.50;
+          sunsetCol += vec3(1.85, 1.15, 0.50) * pow(sunAlign, 220.0) * 0.80;
+          softSky = mix(softSky, sunsetCol, uSunsetGlow * 0.78);
         }
+        // Seamless atmospheric horizon mist band matching exponential terrain fog
+        float hBand = 1.0 - smoothstep(-0.01, 0.095, direction.y);
+        softSky = mix(softSky, uHorizonBlend, hBand * 0.52);
+        // 1-LSB gradient anti-banding dither (eliminates 8-bit sky banding with zero visible grain!)
+        float skyIgn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        softSky += (skyIgn - 0.5) / 255.0;
         gl_FragColor = vec4( softSky, 1.0 );`
       );
     scene.add(this.sky);
@@ -59,20 +66,21 @@ export class SkyAtmosphereSystem {
     );
     scene.add(this.moonMesh);
 
-    // 4. Primary Directional Sun / Moon Shadow Light (tight 72m frustum @ 512px = 4x faster GPU shadow pass!)
+    // 4. Primary Directional Sun / Moon Shadow Light (tight 46m aircraft frustum @ 1024px PCFSoft = crisp self & ground shadows!)
     this.sunLight = new THREE.DirectionalLight(0xff9c4a, 3.2);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.width = 512;
-    this.sunLight.shadow.mapSize.height = 512;
-    this.sunLight.shadow.camera.near = 20;
-    this.sunLight.shadow.camera.far = 1800;
-    const d = 72;
+    this.sunLight.shadow.mapSize.width = 1024;
+    this.sunLight.shadow.mapSize.height = 1024;
+    this.sunLight.shadow.camera.near = 60;
+    this.sunLight.shadow.camera.far = 1600;
+    const d = 46;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.00045;
-    this.sunLight.shadow.normalBias = 0.04;
+    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.normalBias = 0.032;
+    this.sunLight.shadow.radius = 2.2;
     scene.add(this.sunLight);
     scene.add(this.sunLight.target);
 
@@ -295,12 +303,17 @@ export class SkyAtmosphereSystem {
       this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.04, 0.94, dayFactor) * (1 - storm * 0.08);
     }
     this.fog.color.copy(this.state.horizonColor);
-    // Visibility (m) -> FogExp2 density: at distance V, transmittance ~ 5% => density ≈ 1.75 / V
-    this.fog.density = THREE.MathUtils.clamp(1.75 / Math.max(1200, this.visibilityM), 0.000042, 0.0014);
+    if (u['uHorizonBlend']) {
+      u['uHorizonBlend'].value.copy(this.state.horizonColor);
+    }
+    // Visibility (m) -> FogExp2 density: smooth aerial perspective haze so mountains melt into sky
+    this.fog.density = THREE.MathUtils.clamp(1.95 / Math.max(1200, this.visibilityM), 0.000052, 0.0014);
 
-    // Starfield & Moon visibility
-    this.starfield.material.opacity = THREE.MathUtils.clamp(nightFactor * 0.95 * (1 - storm * 0.85), 0, 1);
-    this.moonMesh.visible = elev < 14;
+    // Starfield & Moon visibility (cull invisible starfield in daytime/sunset to save 1 draw call!)
+    const starOp = THREE.MathUtils.clamp(nightFactor * 0.95 * (1 - storm * 0.85), 0, 1);
+    this.starfield.material.opacity = starOp;
+    this.starfield.visible = starOp > 0.01;
+    this.moonMesh.visible = elev < 3.0;
 
     this._applySceneEmissives();
 
@@ -317,6 +330,9 @@ export class SkyAtmosphereSystem {
       if (this.worldRefs.bldgMat) this.worldRefs.bldgMat.emissiveIntensity = 0.22 + dusk * 1.65;
       if (this.worldRefs.masonryMat) this.worldRefs.masonryMat.emissiveIntensity = 0.16 + dusk * 1.35;
       if (this.worldRefs.lowRiseMat) this.worldRefs.lowRiseMat.emissiveIntensity = 0.14 + dusk * 1.25;
+      if (this.worldRefs.lampsPoints) {
+        this.worldRefs.lampsPoints.visible = dusk > 0.18;
+      }
     }
     if (this.airportRefs && this.airportRefs.beaconMaterials) {
       const bInt = 0.75 + dusk * 1.85;

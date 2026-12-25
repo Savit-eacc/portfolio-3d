@@ -982,6 +982,7 @@ export class FlightDynamicsModel {
       noseSteerRad: this.noseSteerRad,
       reverseActive: this.propulsion.reverseActive,
       onGround: this.onGround,
+      aglM: this.aglM,
       speedMps: this.speedMps,
       gLoad: this.gLoad,
       elevatorTrim: this.elevatorTrim,

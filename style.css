@@ -452,21 +452,22 @@ button:focus-visible {
 #atc-box {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   height: 36px;
   background: var(--surface-elevated);
   border: 1px solid var(--hairline);
   border-radius: 9px;
   padding: 0 13px;
   font-family: var(--font-mono);
-  font-size: 0.71rem;
+  font-size: 0.70rem;
   font-weight: 500;
   color: var(--text-secondary);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32), var(--specular);
-  max-width: 560px;
+  flex: 0 1 auto;
+  min-width: 240px;
+  max-width: 640px;
   overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
   pointer-events: auto;
   cursor: pointer;
 }
@@ -1812,10 +1813,11 @@ button:focus-visible {
 }
 
 .cockpit-switches-row .fcu-k-val {
-  width: 90%;
-  font-size: 0.72rem;
+  width: 94%;
+  font-size: 0.69rem;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 .cockpit-vsep {
@@ -4293,7 +4295,12 @@ kbd {
     letter-spacing: 0.04em;
   }
   .cockpit-switches-row .fcu-k-val {
-    font-size: 0.66rem;
+    font-size: 0.62rem;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  #flaps-indicator {
+    flex: 1.18 1 0;
   }
   .cockpit-bottom-strip {
     grid-template-columns: 72px 66px 66px minmax(124px, 1fr);
@@ -4496,7 +4503,7 @@ kbd {
   }
 }
 
-@media (max-width: 860px), (max-height: 520px) {
+@media (max-width: 680px), ((max-width: 860px) and (pointer: coarse)), ((max-height: 520px) and (pointer: coarse)) {
   /* Dedicated Phone Flight Experience (portrait & landscape): replace wide desktop panel with tactile Mobile Glass Flight Deck */
   #cockpit-panel {
     display: none !important;

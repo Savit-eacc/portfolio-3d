@@ -133,7 +133,13 @@ let selectedSpawnMode = 'runway'; // 'runway' | 'gate'
 let activeWeatherId = 'scattered';
 const isMobileGpu = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
 function isPhoneLayout() {
-  return window.innerWidth <= 860 || window.innerHeight <= 520 || (isMobileGpu && window.innerWidth < 960);
+  const coarseTouch = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+  // Strictly prevent mobile touch-stick overlays on desktop / medium viewports (>= 900px without coarse touch!)
+  if (window.innerWidth >= 900 && !coarseTouch) return false;
+  if (coarseTouch || isMobileGpu) {
+    return window.innerWidth <= 860 || window.innerHeight <= 520;
+  }
+  return window.innerWidth <= 680;
 }
 
 const fdm = new FlightDynamicsModel(activeAircraftId, getTerrainHeight);
@@ -641,8 +647,8 @@ function selectDestination(zoneId) {
   document.querySelectorAll('.dest-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.zone === zoneId);
   });
-  const reqTxt = autopilot.requiredHdgDeg !== null ? ` · REQ HDG ${formatHdg3(autopilot.requiredHdgDeg)}°` : '';
-  els.atcText.textContent = `FMS LOCKED: ${ap.icao} RWY ${autopilot.activeRunwayNum}${reqTxt} · FOLLOW MAGENTA BUG OR PRESS [F] FOR AP`;
+  const reqTxt = autopilot.requiredHdgDeg !== null ? ` · REQ ${formatHdg3(autopilot.requiredHdgDeg)}°` : '';
+  els.atcText.textContent = `FMS: ${ap.icao} RWY ${autopilot.activeRunwayNum}${reqTxt} · PRESS [F] FOR AP`;
   showToast(`FMS LOCKED ${ap.icao} (${ap.shortLabel})${reqTxt}`);
   syncFcuButtons(true);
 }
@@ -690,7 +696,8 @@ function syncCameraModeUI() {
   const mode = cameraRig.mode;
   const isCp = mode === 'COCKPIT';
   const lbl = document.querySelector('#btn-cam-cycle .cmd-val');
-  if (lbl) lbl.textContent = mode;
+  // Avoid duplicate `COCKPIT | COCKPIT` labels in the top command strip when interior cockpit is active!
+  if (lbl) lbl.textContent = isCp ? 'CAM' : mode;
   document.getElementById('btn-cockpit-view')?.classList.toggle('active', isCp);
   if (gameStarted) {
     const phone = isPhoneLayout();
@@ -1522,6 +1529,12 @@ function updateWaypoints(dt) {
 
   const w = window.innerWidth;
   const h = window.innerHeight;
+  const navRect =
+    els.cornerNav && !els.cornerNav.classList.contains('hidden') && !els.cornerNav.classList.contains('mobile-collapsed')
+      ? els.cornerNav.getBoundingClientRect()
+      : null;
+  const isCp = cameraRig.isInterior;
+
   for (let i = 0; i < waypointEls.length; i++) {
     const { ap, el } = waypointEls[i];
     floatingOrigin.worldToLocal(ap.x, ap.elevation + 62, ap.z, _projVec);
@@ -1532,7 +1545,23 @@ function updateWaypoints(dt) {
     }
     const sx = (_projVec.x * 0.5 + 0.5) * w;
     const sy = (-_projVec.y * 0.5 + 0.5) * h;
-    if (sx < -60 || sx > w + 60 || sy < 48 || sy > h - 236) {
+
+    // Mask out viewport edges, top bar / FMS strip, right FLIGHT PLAN panel, and Cockpit HUD combiner glass!
+    const inEdgeMargin = sx < 76 || sx > w - 76 || sy < 108 || sy > h - 236;
+    const inFlightPlanPanel =
+      navRect !== null &&
+      sx + 92 > navRect.left - 12 &&
+      sx - 92 < navRect.right + 12 &&
+      sy > navRect.top - 10 &&
+      sy - 28 < navRect.bottom + 14;
+    const inCockpitHudGlass =
+      isCp &&
+      sx > w * 0.22 &&
+      sx < w * 0.78 &&
+      sy > h * 0.14 &&
+      sy < h * 0.66;
+
+    if (inEdgeMargin || inFlightPlanPanel || inCockpitHudGlass) {
       if (el._vis !== false) { el.style.display = 'none'; el._vis = false; }
       continue;
     }
@@ -1664,10 +1693,11 @@ function animate(nowMs) {
     }
   }
 
-  // Ground-Only 30 Hz Shadow Map Updates on Desktop (disabled on mobile GPUs for 2x frame rate!)
+  // Ground-Only 30 Hz Shadow Map Updates on Desktop (skips redundant re-bakes when parked stationary!)
   if (renderer.shadowMap.enabled) {
     _shadowAccum += frameDt;
-    if ((fdm.aglM < 180 || !gameStarted) && _shadowAccum >= 0.033) {
+    const moving = fdm.speedMps > 0.05 || !gameStarted;
+    if (moving && (fdm.aglM < 180 || !gameStarted) && _shadowAccum >= 0.033) {
       _shadowAccum = 0;
       renderer.shadowMap.needsUpdate = true;
     }
@@ -1733,7 +1763,7 @@ async function bootSimulatorSmooth() {
     powerPreference: 'high-performance',
     stencil: false
   });
-  const dprCap = isMobileGpu ? 0.85 : 1.0;
+  const dprCap = isMobileGpu ? 1.0 : 1.5;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
   const initW = els.gameContainer?.clientWidth || window.innerWidth;
   const initH = els.gameContainer?.clientHeight || window.innerHeight;
@@ -1744,7 +1774,7 @@ async function bootSimulatorSmooth() {
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = !isMobileGpu;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
 
@@ -1785,6 +1815,26 @@ async function bootSimulatorSmooth() {
     await renderer.compileAsync(scene, camera);
   }
   await yieldFrame(16);
+  // Expose lightweight runtime telemetry handle for performance/draw-call verification
+  window.__SIM_TELEMETRY__ = {
+    getRenderStats: () => ({
+      calls: renderer?.info?.render?.calls ?? 0,
+      triangles: renderer?.info?.render?.triangles ?? 0,
+      geometries: renderer?.info?.memory?.geometries ?? 0,
+      textures: renderer?.info?.memory?.textures ?? 0,
+      dpr: renderer?.getPixelRatio?.() ?? 1,
+      timeOfDayHours: skySystem?.timeOfDayHours ?? 0,
+      camMode: cameraRig?.mode ?? ''
+    }),
+    setTimeOfDay: (h) => {
+      if (skySystem) {
+        skySystem.setTimeOfDay(h, true);
+        if (renderer?.shadowMap?.enabled) renderer.shadowMap.needsUpdate = true;
+        syncWeatherUI();
+      }
+    }
+  };
+
   setSplashProgress(100, 'JAI HARYANA · READY FOR FLIGHT');
   simReady = true;
   lastFrameMs = performance.now();

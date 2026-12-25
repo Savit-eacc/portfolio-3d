@@ -16,7 +16,8 @@ export class AvionicsRenderer {
   }
 
   /**
-   * Pre-bake a crisp dark topographic elevation/lake contour map once for the MFD & Radar!
+   * Pre-bake a crisp Collins Pro Line Fusion vector topographic elevation contour & cyan shoreline chart!
+   * Replaces any crude solid green landmass blob with crisp avionics vector elevation isolines & shorelines!
    */
   _ensureTerrainThumb() {
     if (this._terrainThumb || typeof document === 'undefined') return this._terrainThumb;
@@ -27,29 +28,67 @@ export class AvionicsRenderer {
     const ctx = c.getContext('2d');
     const img = ctx.createImageData(size, size);
     const span = WORLD_HALF_SIZE * 2;
+    const heights = new Float32Array(size * size);
+
+    for (let py = 0; py < size; py++) {
+      const wz = ((py / size) - 0.5) * span;
+      for (let px = 0; px < size; px++) {
+        const wx = ((px / size) - 0.5) * span;
+        heights[py * size + px] = getTerrainHeight(wx, wz);
+      }
+    }
+
+    const WATER_H = 6.2;
+    const CONTOUR_STEP = 65;
 
     for (let py = 0; py < size; py++) {
       for (let px = 0; px < size; px++) {
-        const wx = ((px / size) - 0.5) * span;
-        const wz = ((py / size) - 0.5) * span;
-        const h = getTerrainHeight(wx, wz);
+        const h = heights[py * size + px];
+        const hR = heights[py * size + Math.min(size - 1, px + 1)];
+        const hD = heights[Math.min(size - 1, py + 1) * size + px];
         const idx = (py * size + px) * 4;
-        let r = 10, g = 18, b = 26;
-        if (h <= 6.2) {
-          r = 10; g = 34; b = 56; // Lakes & water
-        } else if (h < 85) {
-          r = 14; g = 34; b = 28; // Valley floor
-        } else if (h < 220) {
-          r = 22; g = 46; b = 34; // Foothills
-        } else if (h < 390) {
-          r = 56; g = 52; b = 38; // Alpine ridges
+
+        // Crisp dark avionics backdrop (subtle dark ocean vs deep charcoal landmass)
+        let r = 6, g = 11, b = 17;
+        if (h <= WATER_H) {
+          r = 6; g = 16; b = 28; // Deep tactical ocean/lake water
+        } else if (h < 140) {
+          r = 10; g = 18; b = 20; // Low valley dark slate
+        } else if (h < 280) {
+          r = 15; g = 24; b = 24; // Foothill elevation tier
+        } else if (h < 410) {
+          r = 28; g = 28; b = 22; // Elevated alpine ridge tier
         } else {
-          r = 92; g = 98; b = 108; // Snow peaks
+          r = 44; g = 40; b = 34; // High mountain summit tier
         }
-        // Subtle 75m topographic elevation contour bands!
-        if (h > 10 && Math.abs((h % 75)) < 4.5) {
-          r += 16; g += 18; b += 16;
+
+        // Exact pixel-crisp vector coastal & lake shoreline detection!
+        const isShore =
+          (h <= WATER_H && (hR > WATER_H || hD > WATER_H)) ||
+          (h > WATER_H && (hR <= WATER_H || hD <= WATER_H));
+        if (isShore) {
+          r = 38; g = 168; b = 212; // Crisp Collins cyan vector shoreline
+        } else if (h > WATER_H + 6) {
+          // Exact vector topographic elevation contour isolines (every 65 m, single-pixel crisp!)
+          const band = Math.floor(h / CONTOUR_STEP);
+          const bandR = Math.floor(hR / CONTOUR_STEP);
+          const bandD = Math.floor(hD / CONTOUR_STEP);
+          if (band !== bandR || band !== bandD) {
+            if (h > 360) {
+              r = 152; g = 132; b = 84; // High alpine ridge amber-gold contour
+            } else if (h > 190) {
+              r = 76; g = 116; b = 96;  // Mid-elevation sage contour
+            } else {
+              r = 34; g = 86; b = 74;   // Subtle lowland contour isoline
+            }
+          }
         }
+
+        // Subtle lat/lon vector navigation graticule grid
+        if ((px % 64 === 0 || py % 64 === 0) && !isShore) {
+          r += 8; g += 12; b += 15;
+        }
+
         img.data[idx] = Math.min(255, r);
         img.data[idx + 1] = Math.min(255, g);
         img.data[idx + 2] = Math.min(255, b);
