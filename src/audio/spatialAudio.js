@@ -229,9 +229,29 @@ export class SpatialAudioEngine {
   }
 
   /**
-   * Play VHF Aviation Radio Squelch Chirp + Optional Spoken ATC Clearance!
+   * Pick the closest matching browser speech synthesis voice (prefers fr-CA Québec -> fr-FR -> fr for Mirabel ATC!)
    */
-  playAtcTransmission(spokenText = '') {
+  _pickSpeechVoice(lang = 'fr-CA') {
+    try {
+      const voices = window.speechSynthesis.getVoices?.() || [];
+      if (!voices.length) return null;
+      const low = lang.toLowerCase();
+      const base = low.split('-')[0];
+      return (
+        voices.find((v) => v.lang?.toLowerCase() === low) ||
+        voices.find((v) => v.lang?.toLowerCase().startsWith(`${base}-ca`)) ||
+        voices.find((v) => v.lang?.toLowerCase().startsWith(base)) ||
+        null
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Play VHF Aviation Radio Squelch Chirp + Optional Spoken ATC Clearance (Québec French fr-CA by default!)
+   */
+  playAtcTransmission(spokenText = '', lang = 'fr-CA') {
     if (this.isSilenced) return;
     if (this.initialized && this.ctx) {
       const now = this.ctx.currentTime;
@@ -250,9 +270,12 @@ export class SpatialAudioEngine {
       try {
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(spokenText);
-        utter.rate = 1.12;
+        utter.lang = lang;
+        const voice = this._pickSpeechVoice(lang);
+        if (voice) utter.voice = voice;
+        utter.rate = 1.08;
         utter.pitch = 0.94;
-        utter.volume = 0.62;
+        utter.volume = 0.66;
         window.speechSynthesis.speak(utter);
       } catch {
         // Ignore browser autoplay speech blocks silently
@@ -272,6 +295,9 @@ export class SpatialAudioEngine {
       try {
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(text.toLowerCase().replace('retard', 'retard, retard'));
+        utter.lang = 'en-US';
+        const voice = this._pickSpeechVoice('en-US');
+        if (voice) utter.voice = voice;
         utter.rate = 1.18;
         utter.pitch = 0.88;
         utter.volume = 0.65;

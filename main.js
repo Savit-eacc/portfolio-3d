@@ -1017,18 +1017,18 @@ document.getElementById('btn-close-atc')?.addEventListener('click', () => toggle
 document.getElementById('btn-atc-taxi')?.addEventListener('click', () => {
   spatialAudio.init();
   atc.requestTaxiToRunway(fdm);
-  showToast(`ATC: TAXI TO RWY ${atc.activeRunwayLabel} VIA TAXIWAY ALPHA`);
+  showToast(`SOL MIRABEL: ROULEZ VERS LA PISTE ${atc.activeRunwayLabel} VIA VOIE ALPHA`);
 });
 document.getElementById('btn-atc-autotaxi')?.addEventListener('click', () => {
   spatialAudio.init();
   if (autopilot.enabled && autopilot.phase === 'TAXI') {
     autopilot.disengage();
-    showToast('AUTO-TAXI DISENGAGED · MANUAL TILLER ACTIVE');
+    showToast('AUTO-TAXI DÉSENGAGÉ · DIRECTION MANUELLE ACTIVE');
     syncFcuButtons(true);
     return;
   }
   if (!fdm.onGround) {
-    showToast('AUTO-TAXI AVAILABLE ON GROUND ONLY');
+    showToast('AUTO-TAXI DISPONIBLE AU SOL UNIQUEMENT');
     return;
   }
   if (atc.taxiRoute.length === 0) {
@@ -1036,24 +1036,24 @@ document.getElementById('btn-atc-autotaxi')?.addEventListener('click', () => {
   }
   const ok = autopilot.startAutoTaxi(fdm, atc);
   if (ok) {
-    showToast('AUTO-TAXI ENGAGED · FLIGHT AP INHIBITED UNTIL LINED UP ON RUNWAY');
+    showToast('AUTO-TAXI ENGAGÉ · SUIVEZ LES INSTRUCTIONS DU SOL');
     syncFcuButtons(true);
   }
 });
 document.getElementById('btn-atc-takeoff')?.addEventListener('click', () => {
   spatialAudio.init();
   atc.requestTakeoffClearance(fdm);
-  showToast(`TOWER: RUNWAY ${atc.activeRunwayLabel}, CLEARED FOR TAKEOFF`, 3.6);
+  showToast(`TOUR: PISTE ${atc.activeRunwayLabel}, AUTORISÉ DÉCOLLAGE`, 3.6);
 });
 document.getElementById('btn-atc-approach')?.addEventListener('click', () => {
   spatialAudio.init();
   atc.requestApproachOrLanding(fdm, autopilot);
-  showToast(fdm.onGround ? `TOWER: CLEARED FOR TAKEOFF` : `ATC: CLEARED APPROACH / LANDING`, 3.4);
+  showToast(fdm.onGround ? `TOUR: AUTORISÉ DÉCOLLAGE` : `ATC: AUTORISÉ APPROCHE / ATTERRISSAGE`, 3.4);
 });
 document.getElementById('btn-atc-gate')?.addEventListener('click', () => {
   spatialAudio.init();
   if (atc.requestTaxiToGate(fdm)) {
-    showToast('GROUND: VACATE RUNWAY & FOLLOW CHEVRONS TO GATE A1', 3.8);
+    showToast('SOL: DÉGAGEZ LA PISTE ET SUIVEZ LES CHEVRONS VERS LA PORTE A1', 3.8);
   }
 });
 
@@ -1491,10 +1491,10 @@ function updateHudReadouts(dt) {
     if (showTaxiBar) {
       const tagLabel =
         atc.clearanceState === 'CLEARED_TAKEOFF' || atc.clearanceState === 'CLEARED_LAND'
-          ? 'TOWER CLEARANCE'
+          ? 'AUTORISATION TOUR'
           : atc.clearanceState === 'CLEARED_ILS'
-          ? 'APPROACH CLEARANCE'
-          : 'TAXIWAY ALPHA';
+          ? 'AUTORISATION APPROCHE'
+          : 'VOIE ALPHA';
       if (els.taxiGuidanceTag && els.taxiGuidanceTag._prev !== tagLabel) {
         els.taxiGuidanceTag.textContent = tagLabel;
         els.taxiGuidanceTag._prev = tagLabel;

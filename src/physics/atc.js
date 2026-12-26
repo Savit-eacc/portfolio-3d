@@ -3,15 +3,17 @@ import { AIRPORTS_DATA, RUNWAY_HALF_LEN, TAXIWAY_CONN_Z } from '../core/config.j
 import { evaluateRunwaySurface } from './fdm.js';
 
 /**
- * Authentic ICAO / FAA Ground, Tower & Approach Air Traffic Control (ATC) Engine
- * - Manages realistic clearances: TAXI TO RUNWAY, HOLD SHORT, LINE UP & WAIT, CLEARED FOR TAKEOFF,
- *   CLEARED ILS APPROACH, CLEARED TO LAND, and TAXI TO GATE A1
- * - Computes live turn-by-turn progressive taxiway directions along Taxiway Alpha (TWY A) and Connectors A1/A2/A3
+ * Authentic NAV CANADA / ICAO Québec French Ground, Tower & Approach Air Traffic Control (ATC) Engine
+ * - Home Base: Montréal–Mirabel International (CYMX) & Laurentian/Montreal airspace — all ATC radio
+ *   clearances, progressive taxiway directions, and VHF speech synthesis use authentic ICAO French phraseology!
+ * - Manages realistic clearances: ROULAGE PISTE, POINT D'ATTENTE, AUTORISÉ DÉCOLLAGE,
+ *   AUTORISÉ APPROCHE ILS, AUTORISÉ ATTERRISSAGE, and ROULAGE PORTE A1
  * - Feeds 3D world-space progressive taxi chevron waypoints directly into `airports.js` and `autopilot.js`
  */
 export class AtcController {
   constructor() {
     this.callsign = 'HARYANA 01';
+    this.spokenCallsign = 'Haryana zéro-un';
     this.clearanceState = 'STANDBY'; // 'STANDBY' | 'TAXI_OUT' | 'HOLD_SHORT' | 'CLEARED_TAKEOFF' | 'AIRBORNE' | 'CLEARED_ILS' | 'CLEARED_LAND' | 'TAXI_IN' | 'AT_GATE'
     this.activeAirport = AIRPORTS_DATA[0];
     this.activeRunwayLabel = '36R';
@@ -22,8 +24,8 @@ export class AtcController {
     this.taxiRoute = [];
     this.taxiIdx = 0;
     this.taxiGuidanceText = '';
-    this.lastAtcMessage = 'MIRABEL GROUND · READY ON 121.90 MHZ · REQUEST TAXI OR TAKEOFF CLEARANCE';
-    this.frequency = '121.90 GND';
+    this.lastAtcMessage = 'SOL MIRABEL · PRÊT SUR 121.90 MHZ · DEMANDEZ LE ROULAGE OU LE DÉCOLLAGE';
+    this.frequency = '121.90 SOL';
     this.radioLog = [];
     this._audio = null;
     this._onMessageCb = null;
@@ -33,6 +35,23 @@ export class AtcController {
   bind(audioEngine, onMessageCb = null) {
     this._audio = audioEngine;
     this._onMessageCb = onMessageCb;
+  }
+
+  _facilityName(ap, unit) {
+    const base = ap?.id === 'start' ? 'MIRABEL' : (ap?.icao || 'MIRABEL');
+    if (unit === 'GND') return `SOL ${base}`;
+    if (unit === 'TWR') return `TOUR ${base}`;
+    return `APPROCHE ${base}`;
+  }
+
+  _spokenRunway(rwyNum) {
+    return String(rwyNum || '36')
+      .replace(/R$/i, ' droite')
+      .replace(/L$/i, ' gauche');
+  }
+
+  _spokenConnector(name) {
+    return String(name || 'A1').replace(/^A/i, 'Alpha ');
   }
 
   _localToWorld(ap, lx, lz) {
@@ -81,7 +100,7 @@ export class AtcController {
     this.lastAtcMessage = `${sender}: ${text}`;
     this.radioLog.unshift({ freq, sender, text });
     if (this.radioLog.length > 6) this.radioLog.pop();
-    if (this._audio) this._audio.playAtcTransmission(spoken || text);
+    if (this._audio) this._audio.playAtcTransmission(spoken || text, 'fr-CA');
     if (this._onMessageCb) this._onMessageCb(this.lastAtcMessage, this.radioLog);
   }
 
@@ -99,12 +118,12 @@ export class AtcController {
 
     if (spawnMode === 'gate') {
       this.clearanceState = 'AT_GATE';
-      this.frequency = '121.90 GND';
-      this.lastAtcMessage = `${this.activeAirport.icao} GROUND: ${this.callsign} AT GATE A1 · REQUEST TAXI CLEARANCE VIA ATC PANEL`;
+      this.frequency = '121.90 SOL';
+      this.lastAtcMessage = `${this._facilityName(this.activeAirport, 'GND')}: ${this.callsign} À LA PORTE A1 · DEMANDEZ L'AUTORISATION DE ROULAGE`;
     } else {
       this.clearanceState = 'HOLD_SHORT';
-      this.frequency = '118.40 TWR';
-      this.lastAtcMessage = `${this.activeAirport.icao} TOWER: ${this.callsign} HOLDING ON RWY ${dep.rwyNum} · REQUEST TAKEOFF CLEARANCE`;
+      this.frequency = '118.40 TOUR';
+      this.lastAtcMessage = `${this._facilityName(this.activeAirport, 'TWR')}: ${this.callsign} EN ATTENTE PISTE ${dep.rwyNum} · DEMANDEZ L'AUTORISATION DE DÉCOLLAGE`;
     }
     if (this._onMessageCb) this._onMessageCb(this.lastAtcMessage, this.radioLog);
   }
@@ -114,7 +133,12 @@ export class AtcController {
    */
   requestTaxiToRunway(fdm) {
     if (!fdm.onGround) {
-      this._emit('124.65 APP', `${this.activeAirport.icao} APP`, `${this.callsign}, UNABLE TAXI WHILE AIRBORNE.`);
+      this._emit(
+        '124.65 APP',
+        this._facilityName(this.activeAirport, 'APP'),
+        `${this.callsign}, ROULAGE IMPOSSIBLE EN VOL.`,
+        `${this.spokenCallsign}, roulage impossible en vol.`
+      );
       return false;
     }
     const ap = this._getNearestAirport(fdm);
@@ -125,36 +149,32 @@ export class AtcController {
 
     // Build progressive taxi waypoints from current apron/taxiway position -> TWY A -> Connector A1/A3 -> Hold Short!
     const route = [];
-    // If on apron east of TWY A, steer smoothly onto TWY A spine (lx = 94)
     if (lx > 102 || Math.abs(lx - 94) > 12) {
       const entryZ = THREE.MathUtils.clamp(lz + (dep.connectorZ > lz ? 55 : -55), -(TAXIWAY_CONN_Z - 30), TAXIWAY_CONN_Z - 30);
       route.push({
         ...this._localToWorld(ap, 94, entryZ),
-        label: 'JOIN TWY A',
-        instruction: `JOIN TAXIWAY ALPHA ${dep.connectorZ > lz ? 'SOUTHBOUND' : 'NORTHBOUND'}`
+        label: 'REJOINDRE ALPHA',
+        instruction: `REJOIGNEZ LA VOIE ALPHA ${dep.connectorZ > lz ? 'VERS LE SUD' : 'VERS LE NORD'}`
       });
     }
-    // Mid-taxiway guidance point along TWY A if > 260 m away from connector
     if (Math.abs(dep.connectorZ - lz) > 260) {
       const midZ = (lz + dep.connectorZ) * 0.5;
       route.push({
         ...this._localToWorld(ap, 94, midZ),
-        label: 'TWY A',
-        instruction: `CONTINUE ON TAXIWAY ALPHA TO CONNECTOR ${dep.connectorName}`
+        label: 'VOIE ALPHA',
+        instruction: `CONTINUEZ SUR LA VOIE ALPHA VERS LA BRETELLE ${dep.connectorName}`
       });
     }
-    // Corner onto Connector A1 (south, lz=+650) or A3 (north, lz=-650)
-    const turnDir = dep.connectorZ > 0 ? 'RIGHT' : 'LEFT';
+    const turnDirFr = dep.connectorZ > 0 ? 'DROITE' : 'GAUCHE';
     route.push({
       ...this._localToWorld(ap, 94, dep.connectorZ),
-      label: `TURN ${turnDir} ON ${dep.connectorName}`,
-      instruction: `TURN ${turnDir} ONTO CONNECTOR ${dep.connectorName} TOWARD RWY ${dep.rwyNum}`
+      label: `VIRAGE ${turnDirFr} ${dep.connectorName}`,
+      instruction: `TOURNEZ À ${turnDirFr} SUR LA BRETELLE ${dep.connectorName} VERS LA PISTE ${dep.rwyNum}`
     });
-    // Mandatory Hold-Short Bar right outside Runway Edge (lx = 47)
     route.push({
       ...this._localToWorld(ap, 47, dep.connectorZ),
-      label: `HOLD SHORT RWY ${dep.rwyNum}`,
-      instruction: `HOLD SHORT OF RUNWAY ${dep.rwyNum} · CONTACT TOWER FOR TAKEOFF`,
+      label: `ATTENTE PISTE ${dep.rwyNum}`,
+      instruction: `ATTENDEZ À L'ÉCART DE LA PISTE ${dep.rwyNum} · CONTACTEZ LA TOUR POUR LE DÉCOLLAGE`,
       isHoldShort: true
     });
 
@@ -165,17 +185,25 @@ export class AtcController {
     this._lastSpokenStep = -1;
     this.taxiGuidanceText = route[0].instruction;
 
-    const msg = `${this.callsign}, TAXI TO RUNWAY ${dep.rwyNum} VIA TAXIWAY ALPHA, ${dep.connectorName}. HOLD SHORT RUNWAY ${dep.rwyNum}.`;
-    this._emit('121.90 GND', `${ap.icao} GROUND`, msg, `${this.callsign}, taxi to runway ${dep.rwyNum} via taxiway Alpha, ${dep.connectorName}. Hold short runway ${dep.rwyNum}.`);
+    const rwySpk = this._spokenRunway(dep.rwyNum);
+    const connSpk = this._spokenConnector(dep.connectorName);
+    const msg = `${this.callsign}, ROULEZ VERS LA PISTE ${dep.rwyNum} VIA VOIE DE CIRCULATION ALPHA, ${dep.connectorName}. ATTENDEZ À L'ÉCART DE LA PISTE ${dep.rwyNum}.`;
+    const spk = `${this.spokenCallsign}, roulez vers la piste ${rwySpk} via voie de circulation Alpha, ${connSpk}. Attendez à l'écart de la piste ${rwySpk}.`;
+    this._emit('121.90 SOL', this._facilityName(ap, 'GND'), msg, spk);
     return true;
   }
 
   /**
-   * ATC Command 2: Request Takeoff Clearance ("CLEARED FOR TAKEOFF" + Line-Up Arc if Holding Short!)
+   * ATC Command 2: Request Takeoff Clearance ("AUTORISÉ DÉCOLLAGE" + Line-Up Arc if Holding Short!)
    */
   requestTakeoffClearance(fdm) {
     if (!fdm.onGround) {
-      this._emit('118.40 TWR', `${this.activeAirport.icao} TOWER`, `${this.callsign}, RADAR CONTACT, CLIMB ON COURSE.`);
+      this._emit(
+        '118.40 TOUR',
+        this._facilityName(this.activeAirport, 'TWR'),
+        `${this.callsign}, CONTACT RADAR, POURSUIVEZ LA MONTÉE DANS L'AXE.`,
+        `${this.spokenCallsign}, contact radar, poursuivez la montée dans l'axe.`
+      );
       return false;
     }
     const ap = this._getNearestAirport(fdm);
@@ -195,24 +223,24 @@ export class AtcController {
       if (Math.abs(lz - dep.connectorZ) > 90) {
         lineup.push({
           ...this._localToWorld(ap, 94, dep.connectorZ),
-          label: `TWY ${dep.connectorName}`,
-          instruction: `TAXI VIA ALPHA TO ${dep.connectorName} AND LINE UP RWY ${dep.rwyNum}`
+          label: `BRETELLE ${dep.connectorName}`,
+          instruction: `ROULEZ VIA ALPHA VERS ${dep.connectorName} ET ALIGNEZ-VOUS PISTE ${dep.rwyNum}`
         });
       }
       lineup.push({
         ...this._localToWorld(ap, 40, dep.connectorZ),
-        label: `ENTER RWY ${dep.rwyNum}`,
-        instruction: `CROSS HOLD SHORT · ENTER RUNWAY ${dep.rwyNum}`
+        label: `ENTRÉE PISTE ${dep.rwyNum}`,
+        instruction: `FRANCHISSEZ LE POINT D'ATTENTE · ENGAGEZ-VOUS PISTE ${dep.rwyNum}`
       });
       lineup.push({
         ...this._localToWorld(ap, 0, dep.connectorZ),
-        label: `LINE UP RWY ${dep.rwyNum}`,
-        instruction: `ALIGN ON CENTERLINE RWY ${dep.rwyNum} · ADVANCE THROTTLE FOR TAKEOFF`
+        label: `ALIGNEMENT ${dep.rwyNum}`,
+        instruction: `ALIGNEZ-VOUS SUR L'AXE PISTE ${dep.rwyNum} · AVANCEZ LES MANETTES POUR DÉCOLLER`
       });
       lineup.push({
         ...this._localToWorld(ap, 0, dep.connectorZ + (dep.useA ? -220 : 220)),
-        label: `TAKEOFF ROLL`,
-        instruction: `CLEARED FOR TAKEOFF RWY ${dep.rwyNum} · FULL THRUST TOGA`
+        label: `DÉCOLLAGE`,
+        instruction: `AUTORISÉ DÉCOLLAGE PISTE ${dep.rwyNum} · PLEINE PUISSANCE TOGA`
       });
       this.taxiRoute = lineup;
       this.taxiIdx = 0;
@@ -220,11 +248,13 @@ export class AtcController {
     } else {
       this.taxiRoute = [];
       this.taxiIdx = 0;
-      this.taxiGuidanceText = `CLEARED FOR TAKEOFF RWY ${dep.rwyNum} · ADVANCE THROTTLE [SPACE] OR ENGAGE AP [F]`;
+      this.taxiGuidanceText = `AUTORISÉ DÉCOLLAGE PISTE ${dep.rwyNum} · AVANCEZ LES MANETTES [SPACE] OU ACTIVEZ LE PA [F]`;
     }
 
-    const msg = `${this.callsign}, WIND ${windDir} AT ${windSpd}, RUNWAY ${dep.rwyNum}, CLEARED FOR TAKEOFF. FLY RUNWAY HEADING.`;
-    this._emit('118.40 TWR', `${ap.icao} TOWER`, msg, `${this.callsign}, wind ${windDir} at ${windSpd}, runway ${dep.rwyNum}, cleared for takeoff.`);
+    const rwySpk = this._spokenRunway(dep.rwyNum);
+    const msg = `${this.callsign}, VENT ${windDir} À ${windSpd} KT, PISTE ${dep.rwyNum}, AUTORISÉ DÉCOLLAGE. MAINTENEZ L'AXE DE PISTE.`;
+    const spk = `${this.spokenCallsign}, vent ${Number(windDir)} degrés à ${windSpd} nœuds, piste ${rwySpk}, autorisé décollage. Maintenez l'axe de piste.`;
+    this._emit('118.40 TOUR', this._facilityName(ap, 'TWR'), msg, spk);
     return true;
   }
 
@@ -241,18 +271,21 @@ export class AtcController {
       return this.requestTakeoffClearance(fdm);
     }
 
+    const rwySpk = this._spokenRunway(rwyNum);
     const distKm = Math.hypot(dest.x - fdm.position.x, dest.z - fdm.position.z) / 1000;
     if (distKm < 5.5) {
       this.clearedToLand = true;
       this.clearanceState = 'CLEARED_LAND';
-      this.taxiGuidanceText = `CLEARED TO LAND ${dest.icao} RWY ${rwyNum} · FOLLOW 3.0° PAPI & ILS`;
-      const msg = `${this.callsign}, WIND ${windDir} AT ${windSpd}, ${dest.icao} RUNWAY ${rwyNum}, CLEARED TO LAND.`;
-      this._emit('118.40 TWR', `${dest.icao} TOWER`, msg, `${this.callsign}, runway ${rwyNum}, cleared to land.`);
+      this.taxiGuidanceText = `AUTORISÉ ATTERRISSAGE ${dest.icao} PISTE ${rwyNum} · SUIVEZ LE PAPI 3.0° ET L'ILS`;
+      const msg = `${this.callsign}, VENT ${windDir} À ${windSpd} KT, ${dest.icao} PISTE ${rwyNum}, AUTORISÉ ATTERRISSAGE.`;
+      const spk = `${this.spokenCallsign}, vent ${Number(windDir)} degrés à ${windSpd} nœuds, piste ${rwySpk}, autorisé atterrissage.`;
+      this._emit('118.40 TOUR', this._facilityName(dest, 'TWR'), msg, spk);
     } else {
       this.clearanceState = 'CLEARED_ILS';
-      this.taxiGuidanceText = `CLEARED ILS ${dest.icao} RWY ${rwyNum} · MAINTAIN 165 KT UNTIL FINAL`;
-      const msg = `${this.callsign}, CLEARED ILS RUNWAY ${rwyNum} APPROACH TO ${dest.icao} (${dest.shortLabel}). REPORT ESTABLISHED.`;
-      this._emit('124.65 APP', `${dest.icao} APPROACH`, msg, `${this.callsign}, cleared I L S runway ${rwyNum} approach.`);
+      this.taxiGuidanceText = `AUTORISÉ ILS ${dest.icao} PISTE ${rwyNum} · MAINTENEZ 165 KT JUSQU'EN FINALE`;
+      const msg = `${this.callsign}, AUTORISÉ APPROCHE ILS PISTE ${rwyNum} VERS ${dest.icao} (${dest.shortLabel}). RAPPORTEZ ÉTABLI.`;
+      const spk = `${this.spokenCallsign}, autorisé approche I L S piste ${rwySpk}. Rapportez établi.`;
+      this._emit('124.65 APP', this._facilityName(dest, 'APP'), msg, spk);
     }
     return true;
   }
@@ -262,7 +295,12 @@ export class AtcController {
    */
   requestTaxiToGate(fdm) {
     if (!fdm.onGround) {
-      this._emit('121.90 GND', `${this.activeAirport.icao} GROUND`, `${this.callsign}, LAND FIRST BEFORE REQUESTING GATE TAXI.`);
+      this._emit(
+        '121.90 SOL',
+        this._facilityName(this.activeAirport, 'GND'),
+        `${this.callsign}, ATTERRISSEZ D'ABORD AVANT DE DEMANDER LE ROULAGE VERS LA PORTE.`,
+        `${this.spokenCallsign}, atterrissez d'abord avant de demander le roulage vers la porte.`
+      );
       return false;
     }
     const ap = this._getNearestAirport(fdm);
@@ -286,19 +324,19 @@ export class AtcController {
     if (Math.abs(lx) < 35) {
       route.push({
         ...this._localToWorld(ap, 0, bestConn.z),
-        label: `EXIT AT ${bestConn.name}`,
-        instruction: `VACATE RUNWAY EAST ONTO CONNECTOR ${bestConn.name}`
+        label: `SORTIE ${bestConn.name}`,
+        instruction: `DÉGAGEZ LA PISTE À L'EST SUR LA BRETELLE ${bestConn.name}`
       });
       route.push({
         ...this._localToWorld(ap, 94, bestConn.z),
-        label: `JOIN TWY A`,
-        instruction: `TURN ONTO TAXIWAY ALPHA TOWARD TERMINAL GATE A1`
+        label: `VOIE ALPHA`,
+        instruction: `TOURNEZ SUR LA VOIE ALPHA VERS LA PORTE A1`
       });
     }
     route.push({
       ...this._localToWorld(ap, 94, -47),
-      label: 'GATE A1 STAND',
-      instruction: `PROCEED TO TERMINAL JETWAY GATE A1 · STOP AT YELLOW BAR`,
+      label: 'PORTE A1',
+      instruction: `AVANCEZ JUSQU'À LA PASSERELLE PORTE A1 · ARRÊTEZ-VOUS À LA BARRE JAUNE`,
       isGate: true
     });
 
@@ -309,8 +347,10 @@ export class AtcController {
     this._lastSpokenStep = -1;
     this.taxiGuidanceText = route[0].instruction;
 
-    const msg = `${this.callsign}, VACATE RUNWAY VIA ${bestConn.name}, TAXI TO TERMINAL GATE A1 VIA TAXIWAY ALPHA.`;
-    this._emit('121.90 GND', `${ap.icao} GROUND`, msg, `${this.callsign}, vacate via ${bestConn.name}, taxi to gate Alpha 1 via taxiway Alpha.`);
+    const connSpk = this._spokenConnector(bestConn.name);
+    const msg = `${this.callsign}, DÉGAGEZ LA PISTE VIA ${bestConn.name}, ROULEZ VERS LA PORTE A1 VIA LA VOIE ALPHA.`;
+    const spk = `${this.spokenCallsign}, dégagez la piste via ${connSpk}, roulez vers la porte Alpha 1 via la voie Alpha.`;
+    this._emit('121.90 SOL', this._facilityName(ap, 'GND'), msg, spk);
     return true;
   }
 
@@ -327,7 +367,7 @@ export class AtcController {
   }
 
   /**
-   * Per-frame lightweight ATC taxi progression tracker (sequences waypoints & gives live turn-by-turn guidance!)
+   * Per-frame lightweight ATC taxi progression tracker (sequences waypoints & gives live French turn-by-turn guidance!)
    */
   update(fdm, autopilot) {
     if (!fdm.onGround) {
@@ -347,10 +387,10 @@ export class AtcController {
       const wp = this.taxiRoute[this.taxiIdx];
       const dist = Math.hypot(wp.x - fdm.position.x, wp.z - fdm.position.z);
 
-      // Compute relative bearing (LEFT / STRAIGHT / RIGHT) for crisp live pilot steering cue!
+      // Compute relative bearing (TOUT DROIT / À DROITE / À GAUCHE) for crisp live pilot steering cue!
       const bearDeg = (THREE.MathUtils.radToDeg(Math.atan2(wp.x - fdm.position.x, -(wp.z - fdm.position.z))) + 360) % 360;
       let rel = ((bearDeg - fdm.headingDeg + 540) % 360) - 180;
-      const steerCue = Math.abs(rel) < 16 ? 'STRAIGHT' : rel > 0 ? `TURN RIGHT ${Math.round(rel)}°` : `TURN LEFT ${Math.round(-rel)}°`;
+      const steerCue = Math.abs(rel) < 16 ? 'TOUT DROIT' : rel > 0 ? `À DROITE ${Math.round(rel)}°` : `À GAUCHE ${Math.round(-rel)}°`;
       this.taxiGuidanceText = `${wp.label} (${Math.round(dist)} M) · ${steerCue} · ${wp.instruction}`;
 
       const reachR = wp.isHoldShort || wp.isGate ? 24 : 32;
@@ -359,17 +399,28 @@ export class AtcController {
         if (this.taxiIdx >= this.taxiRoute.length) {
           if (wp.isHoldShort) {
             this.clearanceState = 'HOLD_SHORT';
-            this.taxiGuidanceText = `HOLDING SHORT RWY ${this.activeRunwayLabel} · CLICK "CLEARED TAKEOFF" ON ATC PANEL`;
+            this.taxiGuidanceText = `POINT D'ATTENTE PISTE ${this.activeRunwayLabel} · CLIQUEZ « CLR TAKEOFF » POUR L'AUTORISATION`;
             if (this._lastSpokenStep !== 99) {
               this._lastSpokenStep = 99;
-              this._emit('118.40 TWR', `${this.activeAirport.icao} TOWER`, `${this.callsign}, CONTACT TOWER — READY FOR TAKEOFF CLEARANCE ON RWY ${this.activeRunwayLabel}.`);
+              const rwySpk = this._spokenRunway(this.activeRunwayLabel);
+              this._emit(
+                '118.40 TOUR',
+                this._facilityName(this.activeAirport, 'TWR'),
+                `${this.callsign}, CONTACTEZ LA TOUR — PRÊT AU DÉCOLLAGE PISTE ${this.activeRunwayLabel}.`,
+                `${this.spokenCallsign}, contactez la tour, prêt au décollage piste ${rwySpk}.`
+              );
             }
           } else if (wp.isGate) {
             this.clearanceState = 'AT_GATE';
-            this.taxiGuidanceText = `PARKED AT ${this.activeAirport.icao} GATE A1 · SET PARKING BRAKE [P]`;
-            this._emit('121.90 GND', `${this.activeAirport.icao} GROUND`, `${this.callsign}, WELCOME TO ${this.activeAirport.title} GATE A1. BLOCKS IN.`);
+            this.taxiGuidanceText = `STATIONNÉ À ${this.activeAirport.icao} PORTE A1 · SERREZ LE FREIN DE PARC [P]`;
+            this._emit(
+              '121.90 SOL',
+              this._facilityName(this.activeAirport, 'GND'),
+              `${this.callsign}, BIENVENUE À ${this.activeAirport.id === 'start' ? 'MIRABEL' : this.activeAirport.title} PORTE A1. CALES EN PLACE.`,
+              `${this.spokenCallsign}, bienvenue à la porte Alpha 1. Cales en place.`
+            );
           } else if (this.clearanceState === 'CLEARED_TAKEOFF') {
-            this.taxiGuidanceText = `LINED UP RWY ${this.activeRunwayLabel} · CLEARED FOR TAKEOFF`;
+            this.taxiGuidanceText = `ALIGNÉ PISTE ${this.activeRunwayLabel} · AUTORISÉ DÉCOLLAGE`;
           }
           this.taxiRoute = [];
         }
