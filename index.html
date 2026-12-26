@@ -780,7 +780,7 @@
           <strong id="taxi-guidance-text">SUIVEZ LES CHEVRONS SUR LA VOIE DE CIRCULATION ALPHA</strong>
         </div>
 
-        <!-- EXPANDED VHF ATC RADIO LOG DRAWER (TOGGLED VIA ATC BUTTON OR [X]) -->
+        <!-- EXPANDED VHF ATC RADIO LOG, ASSIGNED CLEARANCE & LIVE METAR DRAWER (TOGGLED VIA ATC BUTTON OR [X]) -->
         <aside id="atc-panel" class="hidden">
           <div class="popover-head">
             <span>RADIO VHF ATC · <strong id="atc-panel-freq">121.90 SOL</strong></span>
@@ -788,8 +788,22 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
             </button>
           </div>
+          <div class="atc-clr-strip" id="atc-clearance-strip">
+            <div class="atc-clr-cell"><span>HDG</span><strong id="atc-clr-hdg">360°</strong></div>
+            <div class="atc-clr-cell"><span>ALT</span><strong id="atc-clr-alt">3000 FT</strong></div>
+            <div class="atc-clr-cell"><span>SPD</span><strong id="atc-clr-spd">220 KT</strong></div>
+            <div class="atc-clr-cell"><span>QNH</span><strong id="atc-clr-qnh">29.92</strong></div>
+            <div class="atc-clr-cell"><span>XPDR</span><strong id="atc-clr-xpdr">4215</strong></div>
+          </div>
+          <div class="atc-metar-bar" id="atc-metar-text">
+            CYMX INFO BRAVO · VENT 290/11 KT · VIS 15+ SM · SCT 3800 FT · QNH 29.92 · RWY DRY
+          </div>
+          <div class="atc-panel-actions">
+            <button id="btn-panel-vectors" class="atc-mini-btn">REQ VECTORS (CAP/ALT)</button>
+            <button id="btn-panel-atis" class="atc-mini-btn atc-mini-wx">ATIS MÉTÉO 125.70</button>
+          </div>
           <div class="atc-log-list" id="atc-log">
-            <div class="atc-log-entry"><span>121.90 SOL</span> Sol Mirabel prêt — demandez le roulage ou l'autorisation de décollage.</div>
+            <div class="atc-log-entry"><span>121.90 SOL</span> Sol Mirabel prêt — demandez l'ATIS, le roulage ou le décollage.</div>
           </div>
         </aside>
 
@@ -985,11 +999,13 @@
               <strong id="atc-freq-badge">121.90 SOL</strong>
             </div>
             <div class="cad-grid">
-              <button id="btn-atc-taxi" class="atc-cmd-btn" title="Request Taxi to Active Runway via Taxiway Alpha">REQ TAXI</button>
-              <button id="btn-atc-autotaxi" class="atc-cmd-btn atc-accent" title="Engage Autonomous Taxi along ATC Route">AUTO-TAXI</button>
-              <button id="btn-atc-takeoff" class="atc-cmd-btn atc-go" title="Request Tower Cleared for Takeoff">CLR TAKEOFF</button>
-              <button id="btn-atc-approach" class="atc-cmd-btn" title="Request ILS Approach or Landing Clearance">CLR LAND</button>
-              <button id="btn-atc-gate" class="atc-cmd-btn cad-wide" title="Request Ground Taxi to Terminal Gate A1">TAXI TO GATE A1</button>
+              <button id="btn-atc-taxi" class="atc-cmd-btn" title="Demander le roulage vers la piste active (Sol 121.90)">REQ TAXI</button>
+              <button id="btn-atc-autotaxi" class="atc-cmd-btn atc-accent" title="Engager le roulage automatique sur la voie Alpha">AUTO-TAXI</button>
+              <button id="btn-atc-takeoff" class="atc-cmd-btn atc-go" title="Demander l'autorisation de décollage (Tour 118.40)">CLR TAKEOFF</button>
+              <button id="btn-atc-approach" class="atc-cmd-btn" title="Demander l'approche ILS ou l'atterrissage">CLR LAND</button>
+              <button id="btn-atc-vectors" class="atc-cmd-btn atc-accent" title="Demander un guidage radar : cap, altitude, vitesse et météo (Approche 124.65)">VECTORS</button>
+              <button id="btn-atc-atis" class="atc-cmd-btn atc-wx" title="Écouter la météo ATIS Mirabel complète (125.70 ATIS)">ATIS WX</button>
+              <button id="btn-atc-gate" class="atc-cmd-btn cad-wide" title="Demander le roulage vers la porte A1 après atterrissage">TAXI TO GATE A1</button>
             </div>
           </div>
 

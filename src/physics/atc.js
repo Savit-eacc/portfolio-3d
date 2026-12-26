@@ -2,34 +2,93 @@ import * as THREE from 'three';
 import { AIRPORTS_DATA, RUNWAY_HALF_LEN, TAXIWAY_CONN_Z } from '../core/config.js';
 import { evaluateRunwaySurface } from './fdm.js';
 
+const WIND_DIR_SLOTS = [40, 90, 140, 180, 220, 230, 250, 270, 290, 310, 320, 360];
+const WIND_STEP_SPEEDS = [4, 5, 6, 8, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 35];
+const SPEED_SLOTS = [160, 180, 200, 210, 220, 250];
+const QNH_SLOTS = [
+  { key: 'qnh_3012', inHg: '30.12', hpa: 1020.0, spoken: 'trois zéro un deux' },
+  { key: 'qnh_2992', inHg: '29.92', hpa: 1013.25, spoken: 'deux neuf neuf deux' },
+  { key: 'qnh_2978', inHg: '29.78', hpa: 1008.5, spoken: 'deux neuf sept huit' },
+  { key: 'qnh_2956', inHg: '29.56', hpa: 1001.0, spoken: 'deux neuf cinq six' }
+];
+const VALID_RWYS = new Set(['36r', '18l', '36', '18', '32', '14', '27', '09', '05', '23']);
+
+function wrapDeg180(d) {
+  let r = (d + 180) % 360;
+  if (r < 0) r += 360;
+  return r - 180;
+}
+
+function nearestFrom(val, list) {
+  let best = list[0];
+  let bestD = Infinity;
+  for (let i = 0; i < list.length; i++) {
+    const d = Math.abs(val - list[i]);
+    if (d < bestD) { bestD = d; best = list[i]; }
+  }
+  return best;
+}
+
+function nearestAngleFrom(deg, list) {
+  let best = list[0];
+  let bestD = Infinity;
+  for (let i = 0; i < list.length; i++) {
+    const d = Math.abs(wrapDeg180(deg - list[i]));
+    if (d < bestD) { bestD = d; best = list[i]; }
+  }
+  return best;
+}
+
 /**
- * Authentic NAV CANADA / ICAO Québec French Ground, Tower & Approach Air Traffic Control (ATC) Engine
- * - Home Base: Montréal–Mirabel International (CYMX) & Laurentian/Montreal airspace — all ATC radio
- *   clearances, progressive taxiway directions, and VHF speech synthesis use authentic ICAO French phraseology!
- * - Manages realistic clearances: ROULAGE PISTE, POINT D'ATTENTE, AUTORISÉ DÉCOLLAGE,
- *   AUTORISÉ APPROCHE ILS, AUTORISÉ ATTERRISSAGE, and ROULAGE PORTE A1
- * - Feeds 3D world-space progressive taxi chevron waypoints directly into `airports.js` and `autopilot.js`
+ * Authentic NAV CANADA / ICAO Québec French Ground, Tower, Departure/Approach & ATIS Engine
+ * - Home Base: Montréal–Mirabel International (CYMX) & Laurentian/Montreal airspace
+ * - Delivers dynamic real-world altitude, heading, airspeed, squawk, wind/gust, visibility,
+ *   cloud ceiling, temperature/dewpoint, altimeter (inHg QNH), and runway surface advisories
+ * - Speaks 100% human neural Québec French via 4 distinct controller audio sprites
+ *   (Sol Antoine, Tour Sylvie, Approche Thierry, ATIS Jean) through AM VHF aviation radio DSP
  */
 export class AtcController {
   constructor() {
     this.callsign = 'HARYANA 01';
     this.spokenCallsign = 'Haryana zéro-un';
-    this.clearanceState = 'STANDBY'; // 'STANDBY' | 'TAXI_OUT' | 'HOLD_SHORT' | 'CLEARED_TAKEOFF' | 'AIRBORNE' | 'CLEARED_ILS' | 'CLEARED_LAND' | 'TAXI_IN' | 'AT_GATE'
+    this.clearanceState = 'STANDBY';
     this.activeAirport = AIRPORTS_DATA[0];
     this.activeRunwayLabel = '36R';
     this.clearedForTakeoff = false;
     this.clearedToLand = false;
 
-    // Progressive Taxi Waypoint Sequence (world { x, z, y, label, instruction, isHoldShort })
+    // Live Assigned ATC Clearances & Weather / METAR State
+    this.assignedHeadingDeg = 360;
+    this.assignedAltitudeFt = 3000;
+    this.assignedSpeedKts = 220;
+    this.squawkCode = '4215';
+    this.altimeterInHg = '29.92';
+    this.atisCode = 'BRAVO';
+    this.metarSummary = 'CYMX INFO BRAVO · VENT 290/11 KT · VIS 15+ SM · SCT 3800 FT · QNH 29.92 · RWY DRY';
+    this.lastTxTimestampMs = 0;
+
+    // Progressive Taxi Waypoint Sequence
     this.taxiRoute = [];
     this.taxiIdx = 0;
     this.taxiGuidanceText = '';
-    this.lastAtcMessage = 'SOL MIRABEL · PRÊT SUR 121.90 MHZ · DEMANDEZ LE ROULAGE OU LE DÉCOLLAGE';
+    this.lastAtcMessage = 'SOL MIRABEL · PRÊT SUR 121.90 MHZ · DEMANDEZ L\'ATIS, LE ROULAGE OU LE DÉCOLLAGE';
     this.frequency = '121.90 SOL';
     this.radioLog = [];
     this._audio = null;
     this._onMessageCb = null;
     this._lastSpokenStep = -1;
+
+    // Automatic In-Flight Radar Control Lifecycle Guards (non-spammy, realistic milestone spacing!)
+    this._airborneSec = 0;
+    this._wasOnGround = true;
+    this._depContactSent = false;
+    this._descentBriefSent = false;
+    this._ilsVectorSent = false;
+    this._landClearSent = false;
+    this._legDestId = null;
+    this._lastAutoTxMs = 0;
+    this._lastDevWarnMs = 0;
+    this._lastWxAlertId = null;
   }
 
   bind(audioEngine, onMessageCb = null) {
@@ -41,17 +100,145 @@ export class AtcController {
     const base = ap?.id === 'start' ? 'MIRABEL' : (ap?.icao || 'MIRABEL');
     if (unit === 'GND') return `SOL ${base}`;
     if (unit === 'TWR') return `TOUR ${base}`;
-    return `APPROCHE ${base}`;
+    if (unit === 'ATIS') return `ATIS ${base}`;
+    return `APPROCHE MONTRÉAL`;
   }
 
-  _spokenRunway(rwyNum) {
-    return String(rwyNum || '36')
-      .replace(/R$/i, ' droite')
-      .replace(/L$/i, ' gauche');
+  _rwyCueKey(rwyNum) {
+    const clean = String(rwyNum || '36R').trim().toLowerCase();
+    if (VALID_RWYS.has(clean)) return `rwy_${clean}`;
+    const numOnly = clean.replace(/[rl]$/, '');
+    if (VALID_RWYS.has(numOnly)) return `rwy_${numOnly}`;
+    return 'rwy_36r';
   }
 
-  _spokenConnector(name) {
-    return String(name || 'A1').replace(/^A/i, 'Alpha ');
+  _qnhInfo(fdm) {
+    const hpa = fdm?.atmosphere?.qnhHpa ?? 1013.25;
+    let best = QNH_SLOTS[1];
+    let bestD = Infinity;
+    for (const q of QNH_SLOTS) {
+      const d = Math.abs(hpa - q.hpa);
+      if (d < bestD) { bestD = d; best = q; }
+    }
+    this.altimeterInHg = best.inHg;
+    return best;
+  }
+
+  _windInfo(fdm, stepOnly = false) {
+    const atmo = fdm?.atmosphere;
+    const rawSpd = Math.round(atmo?.surfaceWindSpeedKts ?? 11);
+    const rawDir = atmo?.surfaceWindDirDeg ?? 290;
+    const rawGust = Math.round(atmo?.surfaceWindGustKts ?? 0);
+    if (rawSpd < 3) {
+      return {
+        calm: true,
+        dirStr: 'CALME',
+        spd: 0,
+        gust: 0,
+        text: 'VENT CALME',
+        cues: [{ key: 'wind_calm', gapMs: 75 }]
+      };
+    }
+    const dir = nearestAngleFrom(rawDir, WIND_DIR_SLOTS);
+    const dirStr = String(dir).padStart(3, '0');
+    const spd = stepOnly
+      ? nearestFrom(rawSpd, WIND_STEP_SPEEDS)
+      : Math.max(3, Math.min(35, rawSpd));
+    const hasGust = rawGust > spd + 4;
+    const gustKey = rawGust >= 28 ? 'gust_34' : 'gust_22';
+    const gustVal = rawGust >= 28 ? 34 : 22;
+    const cues = [
+      { key: `wdir_${dirStr}`, gapMs: 16 },
+      { key: `wspd_${spd}`, gapMs: hasGust ? 26 : 75 }
+    ];
+    if (hasGust) cues.push({ key: gustKey, gapMs: 75 });
+    return {
+      calm: false,
+      dir,
+      dirStr,
+      spd,
+      gust: hasGust ? gustVal : 0,
+      text: hasGust ? `VENT ${dirStr} À ${spd} KT RAFALES ${gustVal} KT` : `VENT ${dirStr} À ${spd} KT`,
+      cues
+    };
+  }
+
+  _surfaceInfo(fdm) {
+    const cond = fdm?.atmosphere?.runwayCondition || 'dry';
+    if (cond === 'icy') return { cond, key: 'surf_icy', text: 'SURFACE GLACÉE (FREINAGE FAIBLE)' };
+    if (cond === 'wet') return { cond, key: 'surf_wet', text: 'SURFACE MOUILLÉE (FREINAGE MOYEN)' };
+    return { cond: 'dry', key: 'surf_dry', text: 'SURFACE SÈCHE' };
+  }
+
+  _headingInfo(deg) {
+    let h = Math.round((((deg % 360) + 360) % 360) / 10) * 10;
+    if (h === 0) h = 360;
+    const str = String(h).padStart(3, '0');
+    return { deg: h, str, key: `hdg_${str}` };
+  }
+
+  _altitudeInfo(ft, minFt = 1500, maxFt = 6000) {
+    const snapped = Math.max(minFt, Math.min(maxFt, Math.round(ft / 500) * 500));
+    const display = snapped.toLocaleString('fr-CA').replace(/\u202f|\u00a0/g, ' ');
+    return { ft: snapped, display, key: `alt_${snapped}` };
+  }
+
+  _speedInfo(kts) {
+    const snapped = nearestFrom(kts, SPEED_SLOTS);
+    return { kts: snapped, key: `spd_${snapped}` };
+  }
+
+  _weatherBriefCue(fdm) {
+    const atmo = fdm?.atmosphere;
+    const id = atmo?.weatherId || 'scattered';
+    if (atmo?.lightning || id === 'storm' || (atmo?.rainIntensity || 0) >= 0.6) {
+      return {
+        key: 'wx_storm',
+        text: 'AVIS MÉTÉO : ORAGES, PLUIE FORTE, TURBULENCE FORTE ET CISAILLEMENT'
+      };
+    }
+    if (id === 'ifr' || (atmo?.visibilityM ?? 25000) < 6500 || (atmo?.cloudBaseM ?? 1150) < 550) {
+      return {
+        key: 'wx_ifr',
+        text: 'AVIS MÉTÉO : PLAFOND BAS COUVERT, VISIBILITÉ RÉDUITE, TURBULENCE MODÉRÉE'
+      };
+    }
+    if (id === 'cavok' || (atmo?.cloudCoverage ?? 0.4) < 0.22) {
+      return {
+        key: 'wx_cavok',
+        text: 'MÉTÉO : CIEL DÉGAGÉ (CAVOK)'
+      };
+    }
+    return {
+      key: 'wx_sct',
+      text: 'MÉTÉO : NUAGES ÉPARS, TURBULENCE LÉGÈRE'
+    };
+  }
+
+  refreshMetar(fdm) {
+    const atmo = fdm?.atmosphere;
+    if (!atmo) return this.metarSummary;
+    const qnh = this._qnhInfo(fdm);
+    const wind = this._windInfo(fdm, false);
+    const visSm = atmo.getVisibilitySm ? atmo.getVisibilitySm() : Math.max(1, Math.round((atmo.visibilityM || 25000) / 1609.344));
+    const visTxt = visSm >= 15 ? '15+ SM' : `${visSm} SM`;
+    const baseFt = atmo.getCloudBaseFt ? atmo.getCloudBaseFt() : Math.round(((atmo.cloudBaseM || 1150) * 3.28084) / 100) * 100;
+    const skyTxt =
+      atmo.lightning || atmo.weatherId === 'storm'
+        ? `TSRA OVC ${baseFt} FT`
+        : atmo.weatherId === 'ifr' || (atmo.cloudCoverage ?? 0.4) > 0.72
+        ? `OVC ${baseFt} FT`
+        : atmo.weatherId === 'cavok' || (atmo.cloudCoverage ?? 0.4) < 0.22
+        ? 'CAVOK'
+        : `SCT ${baseFt} FT`;
+    const tC = atmo.getSurfaceTempC ? atmo.getSurfaceTempC() : 15;
+    const tdC = atmo.getDewpointC ? atmo.getDewpointC() : 10;
+    const rwyCond = (atmo.runwayCondition || 'dry').toUpperCase();
+    const windShort = wind.calm ? 'CALME' : `${wind.dirStr}/${wind.spd}${wind.gust ? `G${wind.gust}` : ''} KT`;
+    this.atisCode = atmo.atisCode || 'BRAVO';
+    this.altimeterInHg = qnh.inHg;
+    this.metarSummary = `${this.activeAirport?.icao || 'CYMX'} INFO ${this.atisCode} · VENT ${windShort} · VIS ${visTxt} · ${skyTxt} · ${tC}/${tdC}°C · QNH ${qnh.inHg} · RWY ${rwyCond}`;
+    return this.metarSummary;
   }
 
   _localToWorld(ap, lx, lz) {
@@ -81,26 +268,102 @@ export class AtcController {
   }
 
   _getDepartureRunway(ap) {
-    // Choose valley-facing departure end (same rule as Autopilot!)
     const f1x = -Math.sin(ap.angle);
     const f1z = -Math.cos(ap.angle);
     const dot = f1x * (-ap.x) + f1z * (-ap.z);
     const useA = dot >= 0;
+    const angle = useA ? ap.angle : ap.angle + Math.PI;
+    const vx = -Math.sin(angle);
+    const vz = -Math.cos(angle);
+    const hdgDeg = (THREE.MathUtils.radToDeg(Math.atan2(vx, -vz)) + 360) % 360;
     return {
       useA,
       rwyNum: ap.hasDualRunway ? `${useA ? ap.rwyNumA : ap.rwyNumB}${useA ? 'R' : 'L'}` : (useA ? ap.rwyNumA : ap.rwyNumB),
       connectorName: useA ? 'A1' : 'A3',
       connectorZ: useA ? TAXIWAY_CONN_Z : -TAXIWAY_CONN_Z,
-      takeoffHeadingAngle: useA ? ap.angle : ap.angle + Math.PI
+      takeoffHeadingAngle: angle,
+      runwayHeadingDeg: hdgDeg
     };
   }
 
-  _emit(freq, sender, text, spoken = '', clipId = null) {
+  _computeCruiseAltFt(dest) {
+    const elevFt = (dest?.elevation ?? 20) * 3.28084;
+    if (dest?.id === 'education' || elevFt > 220) return 3500;
+    if (dest?.id === 'projects' || elevFt > 140) return 3000;
+    return 3000;
+  }
+
+  _computeApproachAltFt(dest) {
+    const elevFt = (dest?.elevation ?? 20) * 3.28084;
+    return elevFt > 180 ? 2000 : 1500;
+  }
+
+  _computeLiveVector(fdm, autopilot) {
+    const dest = autopilot?.destination || null;
+    const curAltFt = fdm.baroAltFt || (fdm.position.y * 3.28084);
+    let targetHdgRaw = fdm.headingDeg;
+    let distKm = 12;
+    let targetAltFt = 3000;
+    let targetSpdKts = 220;
+    let rwyNum = this.activeRunwayLabel;
+
+    if (dest) {
+      const dx = dest.x - fdm.position.x;
+      const dz = dest.z - fdm.position.z;
+      distKm = Math.hypot(dx, dz) / 1000;
+      rwyNum = autopilot?.activeRunwayNum || dest.rwyNumA;
+      if (autopilot?.requiredHdgDeg !== null && autopilot?.requiredHdgDeg !== undefined) {
+        targetHdgRaw = autopilot.requiredHdgDeg;
+      } else {
+        targetHdgRaw = (THREE.MathUtils.radToDeg(Math.atan2(dx, -dz)) + 360) % 360;
+      }
+
+      if (distKm < 5.6) {
+        targetAltFt = this._computeApproachAltFt(dest);
+        targetSpdKts = 160;
+      } else if (distKm < 8.8) {
+        targetAltFt = Math.max(2000, this._computeApproachAltFt(dest) + 500);
+        targetSpdKts = 180;
+      } else {
+        targetAltFt = this._computeCruiseAltFt(dest);
+        targetSpdKts = 220;
+      }
+    } else {
+      // No FMS destination locked: guide safely back toward central Laurentian valley at 3,000 ft!
+      const distHome = Math.hypot(fdm.position.x, fdm.position.z);
+      if (distHome > 6200) {
+        targetHdgRaw = (THREE.MathUtils.radToDeg(Math.atan2(-fdm.position.x, fdm.position.z)) + 360) % 360;
+      } else {
+        targetHdgRaw = this.assignedHeadingDeg || fdm.headingDeg;
+      }
+      targetAltFt = curAltFt > 4200 ? 3500 : 3000;
+      targetSpdKts = 210;
+    }
+
+    const hdg = this._headingInfo(targetHdgRaw);
+    const alt = this._altitudeInfo(targetAltFt, 1500, 5000);
+    const spd = this._speedInfo(targetSpdKts);
+    const turnDelta = wrapDeg180(hdg.deg - fdm.headingDeg);
+    const turnAction = Math.abs(turnDelta) <= 12 ? 'MAINTAIN' : turnDelta < 0 ? 'LEFT' : 'RIGHT';
+    const altDelta = alt.ft - curAltFt;
+    const altAction = Math.abs(altDelta) <= 280 ? 'MAINTAIN' : altDelta > 0 ? 'CLIMB' : 'DESCEND';
+
+    return { dest, distKm, rwyNum, hdg, alt, spd, turnAction, altAction };
+  }
+
+  _emit(freq, sender, text, speechSpec = null, fallbackSpoken = '') {
     this.frequency = freq;
     this.lastAtcMessage = `${sender}: ${text}`;
+    this.lastTxTimestampMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     this.radioLog.unshift({ freq, sender, text });
-    if (this.radioLog.length > 6) this.radioLog.pop();
-    if (this._audio) this._audio.playAtcTransmission(spoken || text, 'fr-CA', clipId);
+    if (this.radioLog.length > 8) this.radioLog.pop();
+    if (this._audio) {
+      if (speechSpec && speechSpec.bank && Array.isArray(speechSpec.cues)) {
+        this._audio.playAtcSequence(speechSpec.bank, speechSpec.cues, fallbackSpoken || text, 'fr-CA');
+      } else {
+        this._audio.playAtcTransmission(fallbackSpoken || text, 'fr-CA', null);
+      }
+    }
     if (this._onMessageCb) this._onMessageCb(this.lastAtcMessage, this.radioLog);
   }
 
@@ -109,27 +372,112 @@ export class AtcController {
     const dep = this._getDepartureRunway(this.activeAirport);
     this.activeRunwayLabel = dep.rwyNum;
     this.callsign = 'HARYANA 01';
+    this.assignedHeadingDeg = this._headingInfo(dep.runwayHeadingDeg).deg;
+    this.assignedAltitudeFt = 3000;
+    this.assignedSpeedKts = 220;
     this.taxiRoute = [];
     this.taxiIdx = 0;
     this.taxiGuidanceText = '';
     this.clearedForTakeoff = false;
     this.clearedToLand = false;
     this._lastSpokenStep = -1;
+    this._airborneSec = 0;
+    this._wasOnGround = true;
+    this._depContactSent = false;
+    this._descentBriefSent = false;
+    this._ilsVectorSent = false;
+    this._landClearSent = false;
+    this._legDestId = null;
+    this._lastWxAlertId = fdm?.atmosphere?.weatherId || 'scattered';
+    this.refreshMetar(fdm);
 
     if (spawnMode === 'gate') {
       this.clearanceState = 'AT_GATE';
       this.frequency = '121.90 SOL';
-      this.lastAtcMessage = `${this._facilityName(this.activeAirport, 'GND')}: ${this.callsign} À LA PORTE A1 · DEMANDEZ L'AUTORISATION DE ROULAGE`;
+      this.lastAtcMessage = `${this._facilityName(this.activeAirport, 'GND')}: ${this.callsign} PORTE A1 · QNH ${this.altimeterInHg} · INFO ${this.atisCode} · DEMANDEZ L'ATIS OU LE ROULAGE`;
     } else {
       this.clearanceState = 'HOLD_SHORT';
       this.frequency = '118.40 TOUR';
-      this.lastAtcMessage = `${this._facilityName(this.activeAirport, 'TWR')}: ${this.callsign} EN ATTENTE PISTE ${dep.rwyNum} · DEMANDEZ L'AUTORISATION DE DÉCOLLAGE`;
+      this.lastAtcMessage = `${this._facilityName(this.activeAirport, 'TWR')}: ${this.callsign} PISTE ${dep.rwyNum} · QNH ${this.altimeterInHg} · MONTÉE INITIALE ${this.assignedAltitudeFt} FT · DEMANDEZ DÉCOLLAGE`;
     }
     if (this._onMessageCb) this._onMessageCb(this.lastAtcMessage, this.radioLog);
   }
 
   /**
-   * ATC Command 1: Request Taxi Clearance from Gate / Ramp to Active Departure Runway via Taxiway Alpha!
+   * ATC Command 0: Live Montréal-Mirabel ATIS Weather Broadcast (125.70 ATIS — Human Neural Jean)
+   * Gives Wind/Gusts, Visibility, Cloud Ceiling/Sky Condition, Temp/Dewpoint, QNH Altimeter, Active Runway & Surface!
+   */
+  requestAtisWeather(fdm) {
+    const ap = this._getNearestAirport(fdm);
+    this.activeAirport = ap;
+    const dep = this._getDepartureRunway(ap);
+    this.activeRunwayLabel = dep.rwyNum;
+    const atmo = fdm.atmosphere;
+    this.refreshMetar(fdm);
+
+    const code = (atmo.atisCode || 'BRAVO').toUpperCase();
+    const codeLetter = code === 'ALPHA' ? 'a' : code === 'CHARLIE' ? 'c' : code === 'DELTA' ? 'd' : 'b';
+    const wind = this._windInfo(fdm, false);
+    const qnh = this._qnhInfo(fdm);
+    const surf = this._surfaceInfo(fdm);
+    const rwyKey = this._rwyCueKey(dep.rwyNum);
+
+    // Visibility in Statute Miles (NAV CANADA standard)
+    const visSm = atmo.getVisibilitySm ? atmo.getVisibilitySm() : Math.max(1, Math.round((atmo.visibilityM || 25000) / 1609.344));
+    let visKey = 'vis_15p';
+    let visText = 'VISIBILITÉ 15+ SM';
+    if (visSm <= 1) { visKey = 'vis_1'; visText = 'VISIBILITÉ 1 SM (PLUIE FORTE / ORAGES)'; }
+    else if (visSm <= 2) { visKey = 'vis_2'; visText = 'VISIBILITÉ 2 SM (PLUIE)'; }
+    else if (visSm <= 4) { visKey = 'vis_3'; visText = 'VISIBILITÉ 3 SM (BRUME)'; }
+    else if (visSm <= 7) { visKey = 'vis_6'; visText = 'VISIBILITÉ 6 SM'; }
+    else if (visSm <= 12) { visKey = 'vis_10'; visText = 'VISIBILITÉ 10 SM'; }
+
+    // Sky & Cloud Ceiling in feet
+    const baseFt = atmo.getCloudBaseFt ? atmo.getCloudBaseFt() : Math.round(((atmo.cloudBaseM || 1150) * 3.28084) / 100) * 100;
+    let skyKey = 'sky_sct_4000';
+    let skyText = `NUAGES ÉPARS ${baseFt} FT`;
+    if (atmo.lightning || atmo.weatherId === 'storm' || (atmo.rainIntensity || 0) >= 0.6) {
+      skyKey = baseFt < 1250 ? 'sky_ts_1000' : 'sky_ts_1500';
+      skyText = `ORAGES / PLUIE FORTE · PLAFOND ${baseFt < 1250 ? 1000 : 1500} FT`;
+    } else if (atmo.weatherId === 'ifr' || (atmo.cloudCoverage ?? 0.4) > 0.72) {
+      skyKey = baseFt < 1250 ? 'sky_ovc_1000' : baseFt < 2000 ? 'sky_ovc_1500' : 'sky_ovc_2500';
+      skyText = `PLAFOND COUVERT ${baseFt < 1250 ? 1000 : baseFt < 2000 ? 1500 : 2500} FT`;
+    } else if (atmo.weatherId === 'cavok' || (atmo.cloudCoverage ?? 0.4) < 0.22) {
+      skyKey = 'sky_cavok';
+      skyText = 'CIEL DÉGAGÉ (CAVOK)';
+    } else {
+      const sctFt = nearestFrom(baseFt, [2000, 3000, 4000, 6000, 8000]);
+      skyKey = `sky_sct_${sctFt}`;
+      skyText = `NUAGES ÉPARS ${sctFt} FT`;
+    }
+
+    const tempKey =
+      atmo.weatherId === 'cavok' ? 'temp_cavok'
+        : atmo.weatherId === 'ifr' ? 'temp_ifr'
+        : atmo.weatherId === 'storm' ? 'temp_storm'
+        : 'temp_sct';
+    const tempText = `${atmo.getSurfaceTempC ? atmo.getSurfaceTempC() : 15}°C / ROSÉE ${atmo.getDewpointC ? atmo.getDewpointC() : 10}°C`;
+
+    const cues = [
+      { key: `intro_${codeLetter}`, gapMs: 90 },
+      ...wind.cues,
+      { key: visKey, gapMs: 85 },
+      { key: skyKey, gapMs: 85 },
+      { key: tempKey, gapMs: 85 },
+      { key: qnh.key, gapMs: 90 },
+      { key: 'active_rwy', gapMs: 20 },
+      { key: rwyKey, gapMs: 65 },
+      { key: surf.key, gapMs: 90 },
+      { key: `outro_${codeLetter}`, gapMs: 40 }
+    ];
+
+    const msg = `INFO ${code} · ${wind.text} · ${visText} · ${skyText} · ${tempText} · CALAGE ${qnh.inHg} · PISTE ${dep.rwyNum} ${surf.text}.`;
+    this._emit('125.70 ATIS', this._facilityName(ap, 'ATIS'), msg, { bank: 'atis', cues });
+    return true;
+  }
+
+  /**
+   * ATC Command 1: Request Taxi Clearance + Initial Altitude, Squawk, Wind & Altimeter!
    */
   requestTaxiToRunway(fdm) {
     if (!fdm.onGround) {
@@ -137,8 +485,7 @@ export class AtcController {
         '124.65 APP',
         this._facilityName(this.activeAirport, 'APP'),
         `${this.callsign}, ROULAGE IMPOSSIBLE EN VOL.`,
-        `${this.spokenCallsign}, roulage impossible en vol.`,
-        'app_unable_taxi'
+        { bank: 'app', cues: [{ key: 'unable_taxi', gapMs: 40 }] }
       );
       return false;
     }
@@ -148,7 +495,6 @@ export class AtcController {
     this.activeRunwayLabel = dep.rwyNum;
     const { lx, lz } = this._worldToLocal(ap, fdm.position.x, fdm.position.z);
 
-    // Build progressive taxi waypoints from current apron/taxiway position -> TWY A -> Connector A1/A3 -> Hold Short!
     const route = [];
     if (lx > 102 || Math.abs(lx - 94) > 12) {
       const entryZ = THREE.MathUtils.clamp(lz + (dep.connectorZ > lz ? 55 : -55), -(TAXIWAY_CONN_Z - 30), TAXIWAY_CONN_Z - 30);
@@ -175,7 +521,7 @@ export class AtcController {
     route.push({
       ...this._localToWorld(ap, 47, dep.connectorZ),
       label: `ATTENTE PISTE ${dep.rwyNum}`,
-      instruction: `ATTENDEZ À L'ÉCART DE LA PISTE ${dep.rwyNum} · CONTACTEZ LA TOUR POUR LE DÉCOLLAGE`,
+      instruction: `ATTENDEZ À L'ÉCART PISTE ${dep.rwyNum} · CONTACTEZ LA TOUR POUR DÉCOLLER`,
       isHoldShort: true
     });
 
@@ -186,44 +532,62 @@ export class AtcController {
     this._lastSpokenStep = -1;
     this.taxiGuidanceText = route[0].instruction;
 
-    const rwySpk = this._spokenRunway(dep.rwyNum);
-    const connSpk = this._spokenConnector(dep.connectorName);
-    const msg = `${this.callsign}, ROULEZ VERS LA PISTE ${dep.rwyNum} VIA VOIE DE CIRCULATION ALPHA, ${dep.connectorName}. ATTENDEZ À L'ÉCART DE LA PISTE ${dep.rwyNum}.`;
-    const spk = `${this.spokenCallsign}, roulez vers la piste ${rwySpk} via voie de circulation Alpha, ${connSpk}. Attendez à l'écart de la piste ${rwySpk}.`;
-    const taxiClip =
-      ap.id === 'start' && dep.rwyNum === '36R' ? 'taxi_36r_a1'
-        : ap.id === 'start' && dep.rwyNum === '18L' ? 'taxi_18l_a3'
-        : dep.connectorName === 'A1' ? 'taxi_rwy_a1' : 'taxi_rwy_a3';
-    this._emit('121.90 SOL', this._facilityName(ap, 'GND'), msg, spk, taxiClip);
+    const initAlt = this._altitudeInfo(this._computeCruiseAltFt(ap), 2500, 3500);
+    this.assignedAltitudeFt = initAlt.ft;
+    this.assignedHeadingDeg = this._headingInfo(dep.runwayHeadingDeg).deg;
+    const wind = this._windInfo(fdm, true);
+    const qnh = this._qnhInfo(fdm);
+    const surf = this._surfaceInfo(fdm);
+    const rwyKey = this._rwyCueKey(dep.rwyNum);
+    const viaKey = dep.connectorName === 'A3' ? 'via_a3' : 'via_a1';
+    this.refreshMetar(fdm);
+
+    const cues = [
+      { key: 'cs', gapMs: 30 },
+      { key: 'taxi_to', gapMs: 16 },
+      { key: rwyKey, gapMs: 18 },
+      { key: viaKey, gapMs: 90 },
+      ...wind.cues,
+      { key: qnh.key, gapMs: 80 },
+      { key: `init_${initAlt.ft}`, gapMs: surf.cond !== 'dry' ? 75 : 40 }
+    ];
+    if (surf.cond !== 'dry') cues.push({ key: surf.key, gapMs: 40 });
+
+    const surfTxt = surf.cond !== 'dry' ? ` ${surf.text}.` : '';
+    const msg = `${this.callsign}, ROULEZ PISTE ${dep.rwyNum} VIA ALPHA, ${dep.connectorName}. ATTENDEZ À L'ÉCART. ${wind.text}, CALAGE ${qnh.inHg}, MONTÉE INITIALE ${initAlt.display} FT, XPDR ${this.squawkCode}.${surfTxt}`;
+    this._emit('121.90 SOL', this._facilityName(ap, 'GND'), msg, { bank: 'sol', cues });
     return true;
   }
 
   /**
-   * ATC Command 2: Request Takeoff Clearance ("AUTORISÉ DÉCOLLAGE" + Line-Up Arc if Holding Short!)
+   * ATC Command 2: Request Takeoff Clearance + Live Wind/Gusts, Altimeter, Runway Heading & Initial Climb Altitude!
    */
-  requestTakeoffClearance(fdm) {
+  requestTakeoffClearance(fdm, autopilot = null) {
     if (!fdm.onGround) {
-      this._emit(
-        '118.40 TOUR',
-        this._facilityName(this.activeAirport, 'TWR'),
-        `${this.callsign}, CONTACT RADAR, POURSUIVEZ LA MONTÉE DANS L'AXE.`,
-        `${this.spokenCallsign}, contact radar, poursuivez la montée dans l'axe.`,
-        'to_airborne'
-      );
-      return false;
+      return this.requestVectors(fdm, autopilot);
     }
     const ap = this._getNearestAirport(fdm);
     this.activeAirport = ap;
     const dep = this._getDepartureRunway(ap);
     this.activeRunwayLabel = dep.rwyNum;
     const { lx, lz } = this._worldToLocal(ap, fdm.position.x, fdm.position.z);
-    const windDir = String(Math.round(fdm.atmosphere.surfaceWindDirDeg / 10) * 10 || 360).padStart(3, '0');
-    const windSpd = Math.round(fdm.atmosphere.surfaceWindSpeedKts);
+
+    const dest = autopilot?.destination || null;
+    const initAlt = this._altitudeInfo(this._computeCruiseAltFt(dest), 2000, 4000);
+    const rwyHdg = this._headingInfo(dep.runwayHeadingDeg);
+    this.assignedAltitudeFt = initAlt.ft;
+    this.assignedHeadingDeg = rwyHdg.deg;
+    this.assignedSpeedKts = 220;
+
+    const wind = this._windInfo(fdm, false);
+    const qnh = this._qnhInfo(fdm);
+    const surf = this._surfaceInfo(fdm);
+    const rwyKey = this._rwyCueKey(dep.rwyNum);
+    this.refreshMetar(fdm);
 
     this.clearedForTakeoff = true;
     this.clearanceState = 'CLEARED_TAKEOFF';
 
-    // If still on taxiway/apron, append the final line-up curve right onto the active runway centerline!
     if (Math.abs(lx) > 22) {
       const lineup = [];
       if (Math.abs(lz - dep.connectorZ) > 90) {
@@ -241,12 +605,12 @@ export class AtcController {
       lineup.push({
         ...this._localToWorld(ap, 0, dep.connectorZ),
         label: `ALIGNEMENT ${dep.rwyNum}`,
-        instruction: `ALIGNEZ-VOUS SUR L'AXE PISTE ${dep.rwyNum} · AVANCEZ LES MANETTES POUR DÉCOLLER`
+        instruction: `ALIGNEZ-VOUS PISTE ${dep.rwyNum} · CAP ${rwyHdg.str}° · MONTÉE ${initAlt.display} FT`
       });
       lineup.push({
         ...this._localToWorld(ap, 0, dep.connectorZ + (dep.useA ? -220 : 220)),
         label: `DÉCOLLAGE`,
-        instruction: `AUTORISÉ DÉCOLLAGE PISTE ${dep.rwyNum} · PLEINE PUISSANCE TOGA`
+        instruction: `AUTORISÉ DÉCOLLAGE PISTE ${dep.rwyNum} · CAP ${rwyHdg.str}° · MONTEZ ${initAlt.display} FT`
       });
       this.taxiRoute = lineup;
       this.taxiIdx = 0;
@@ -254,55 +618,175 @@ export class AtcController {
     } else {
       this.taxiRoute = [];
       this.taxiIdx = 0;
-      this.taxiGuidanceText = `AUTORISÉ DÉCOLLAGE PISTE ${dep.rwyNum} · AVANCEZ LES MANETTES [SPACE] OU ACTIVEZ LE PA [F]`;
+      this.taxiGuidanceText = `AUTORISÉ DÉCOLLAGE PISTE ${dep.rwyNum} · CAP ${rwyHdg.str}° · MONTEZ ${initAlt.display} FT · QNH ${qnh.inHg}`;
     }
 
-    const rwySpk = this._spokenRunway(dep.rwyNum);
-    const msg = `${this.callsign}, VENT ${windDir} À ${windSpd} KT, PISTE ${dep.rwyNum}, AUTORISÉ DÉCOLLAGE. MAINTENEZ L'AXE DE PISTE.`;
-    const spk = `${this.spokenCallsign}, vent ${Number(windDir)} degrés à ${windSpd} nœuds, piste ${rwySpk}, autorisé décollage. Maintenez l'axe de piste.`;
-    const toClip =
-      ap.id === 'start' && dep.rwyNum === '36R' ? 'to_36r'
-        : ap.id === 'start' && dep.rwyNum === '18L' ? 'to_18l'
-        : 'to_active';
-    this._emit('118.40 TOUR', this._facilityName(ap, 'TWR'), msg, spk, toClip);
+    const cues = [
+      { key: 'cs', gapMs: 30 },
+      ...wind.cues,
+      { key: qnh.key, gapMs: 75 },
+      { key: rwyKey, gapMs: 22 },
+      { key: 'clr_to', gapMs: 85 },
+      { key: 'rwy_hdg', gapMs: 22 },
+      { key: 'climb_to', gapMs: 20 },
+      { key: initAlt.key, gapMs: surf.cond !== 'dry' ? 75 : 40 }
+    ];
+    if (surf.cond !== 'dry') cues.push({ key: surf.key, gapMs: 40 });
+
+    const surfTxt = surf.cond !== 'dry' ? ` ${surf.text}.` : '';
+    const msg = `${this.callsign}, ${wind.text}, CALAGE ${qnh.inHg}, PISTE ${dep.rwyNum}, AUTORISÉ DÉCOLLAGE. CAP ${rwyHdg.str}°, MONTEZ ET MAINTENEZ ${initAlt.display} FT.${surfTxt}`;
+    this._emit('118.40 TOUR', this._facilityName(ap, 'TWR'), msg, { bank: 'tour', cues });
     return true;
   }
 
   /**
-   * ATC Command 3: Request ILS Approach / Landing Clearance when Airborne!
+   * ATC Command 3 (NEW): Live Radar Heading, Altitude, Airspeed & Weather Vectors (124.65 APP — Thierry)
    */
-  requestApproachOrLanding(fdm, autopilot) {
-    const dest = autopilot?.destination || this.activeAirport || AIRPORTS_DATA[1];
-    const rwyNum = autopilot?.activeRunwayNum || dest.rwyNumA;
-    const windDir = String(Math.round(fdm.atmosphere.surfaceWindDirDeg / 10) * 10 || 360).padStart(3, '0');
-    const windSpd = Math.round(fdm.atmosphere.surfaceWindSpeedKts);
+  requestVectors(fdm, autopilot = null, reason = 'REQUEST') {
+    const vec = this._computeLiveVector(fdm, autopilot);
+    const qnh = this._qnhInfo(fdm);
+    const wx = this._weatherBriefCue(fdm);
+    const surf = this._surfaceInfo(fdm);
+    this.refreshMetar(fdm);
+
+    this.assignedHeadingDeg = vec.hdg.deg;
+    this.assignedAltitudeFt = vec.alt.ft;
+    this.assignedSpeedKts = vec.spd.kts;
 
     if (fdm.onGround) {
-      return this.requestTakeoffClearance(fdm);
+      const msg = `${this.callsign}, PRÉ-DÉPART : CAP INITIAL ${vec.hdg.str}°, MONTEZ ET MAINTENEZ ${vec.alt.display} FT, VITESSE ${vec.spd.kts} KT, CALAGE ${qnh.inHg}. ${wx.text}.`;
+      const cues = [
+        { key: 'cs', gapMs: 35 },
+        { key: 'maint_hdg', gapMs: 18 },
+        { key: vec.hdg.key, gapMs: 75 },
+        { key: 'climb', gapMs: 20 },
+        { key: vec.alt.key, gapMs: 75 },
+        { key: vec.spd.key, gapMs: 75 },
+        { key: qnh.key, gapMs: 80 },
+        { key: wx.key, gapMs: 40 }
+      ];
+      this._emit('124.65 APP', this._facilityName(this.activeAirport, 'APP'), msg, { bank: 'app', cues });
+      return true;
     }
 
-    const rwySpk = this._spokenRunway(rwyNum);
+    const openerKey =
+      reason === 'DEPARTURE' ? 'radar_contact'
+        : reason === 'NEW_DEST' ? 'new_route'
+        : reason === 'DEVIATION' ? 'check_alt'
+        : 'radar_contact';
+    const openerTxt =
+      reason === 'DEPARTURE' ? 'CONTACT RADAR.'
+        : reason === 'NEW_DEST' ? `NOUVEAU GUIDAGE VERS ${vec.dest?.icao || 'DESTINATION'}.`
+        : reason === 'DEVIATION' ? 'VÉRIFIEZ VOTRE ALTITUDE ET VOTRE CAP.'
+        : vec.dest ? `GUIDAGE RADAR VERS ${vec.dest.icao} (${vec.distKm.toFixed(1)} KM).` : 'CONTACT RADAR.';
+
+    const turnKey = vec.turnAction === 'LEFT' ? 'turn_left' : vec.turnAction === 'RIGHT' ? 'turn_right' : 'maint_hdg';
+    const turnTxt = vec.turnAction === 'LEFT' ? `TOURNEZ À GAUCHE CAP ${vec.hdg.str}°` : vec.turnAction === 'RIGHT' ? `TOURNEZ À DROITE CAP ${vec.hdg.str}°` : `MAINTENEZ CAP ${vec.hdg.str}°`;
+
+    const altVerbKey = vec.altAction === 'CLIMB' ? 'climb' : vec.altAction === 'DESCEND' ? 'descend' : 'maint_alt';
+    const altTxt = vec.altAction === 'CLIMB' ? `MONTEZ ET MAINTENEZ ${vec.alt.display} FT` : vec.altAction === 'DESCEND' ? `DESCENDEZ ET MAINTENEZ ${vec.alt.display} FT` : `MAINTENEZ ${vec.alt.display} FT`;
+
+    const includeWx = reason === 'REQUEST' || reason === 'DESCENT' || fdm.atmosphere.weatherId === 'ifr' || fdm.atmosphere.weatherId === 'storm';
+    const cues = [
+      { key: 'cs', gapMs: 30 },
+      { key: openerKey, gapMs: 75 },
+      { key: turnKey, gapMs: 18 },
+      { key: vec.hdg.key, gapMs: 75 },
+      { key: altVerbKey, gapMs: 20 },
+      { key: vec.alt.key, gapMs: 75 }
+    ];
+
+    if (reason === 'DESCENT' || reason === 'REQUEST' || reason === 'NEW_DEST') {
+      cues.push({ key: vec.spd.key, gapMs: 75 });
+    }
+    if (reason === 'DESCENT') {
+      const wind = this._windInfo(fdm, true);
+      cues.push(...wind.cues);
+    }
+    if (reason !== 'DEVIATION') {
+      cues.push({ key: qnh.key, gapMs: includeWx ? 80 : 40 });
+    }
+    if (includeWx) {
+      cues.push({ key: wx.key, gapMs: surf.cond !== 'dry' ? 70 : 40 });
+      if (surf.cond === 'wet') cues.push({ key: 'wx_wet', gapMs: 40 });
+      else if (surf.cond === 'icy') cues.push({ key: 'wx_icy', gapMs: 40 });
+    }
+
+    this.taxiGuidanceText = `ATC RADAR · ${turnTxt} · ${altTxt} · ${vec.spd.kts} KT · QNH ${qnh.inHg}`;
+    const wxTxt = includeWx ? ` ${wx.text}.` : '';
+    const msg = `${this.callsign}, ${openerTxt} ${turnTxt}, ${altTxt}, VITESSE ${vec.spd.kts} KT, CALAGE ${qnh.inHg}.${wxTxt}`;
+    this._emit('124.65 APP', this._facilityName(vec.dest || this.activeAirport, 'APP'), msg, { bank: 'app', cues });
+    return true;
+  }
+
+  /**
+   * ATC Command 4: Request ILS Approach Vector or Final Landing Clearance with Live Wind, Altimeter & Surface!
+   */
+  requestApproachOrLanding(fdm, autopilot) {
+    if (fdm.onGround) {
+      return this.requestTakeoffClearance(fdm, autopilot);
+    }
+    const dest = autopilot?.destination || this.activeAirport || AIRPORTS_DATA[1];
+    const rwyNum = autopilot?.activeRunwayNum || dest.rwyNumA;
     const distKm = Math.hypot(dest.x - fdm.position.x, dest.z - fdm.position.z) / 1000;
+    const qnh = this._qnhInfo(fdm);
+    const surf = this._surfaceInfo(fdm);
+    const rwyKey = this._rwyCueKey(rwyNum);
+    this.refreshMetar(fdm);
+
     if (distKm < 5.5) {
+      const wind = this._windInfo(fdm, false);
+      const isStorm = Boolean(fdm.atmosphere.lightning || fdm.atmosphere.weatherId === 'storm');
       this.clearedToLand = true;
+      this._landClearSent = true;
       this.clearanceState = 'CLEARED_LAND';
-      this.taxiGuidanceText = `AUTORISÉ ATTERRISSAGE ${dest.icao} PISTE ${rwyNum} · SUIVEZ LE PAPI 3.0° ET L'ILS`;
-      const msg = `${this.callsign}, VENT ${windDir} À ${windSpd} KT, ${dest.icao} PISTE ${rwyNum}, AUTORISÉ ATTERRISSAGE.`;
-      const spk = `${this.spokenCallsign}, vent ${Number(windDir)} degrés à ${windSpd} nœuds, piste ${rwySpk}, autorisé atterrissage.`;
-      const landClip = dest.id === 'start' && rwyNum === '36R' ? 'land_36r' : 'land_active';
-      this._emit('118.40 TOUR', this._facilityName(dest, 'TWR'), msg, spk, landClip);
+      this.taxiGuidanceText = `AUTORISÉ ATTERRISSAGE ${dest.icao} PISTE ${rwyNum} · ${wind.text} · QNH ${qnh.inHg} · ${surf.text}`;
+
+      const cues = [
+        { key: 'cs', gapMs: 30 },
+        ...wind.cues,
+        { key: qnh.key, gapMs: 75 },
+        { key: surf.key, gapMs: 70 },
+        { key: rwyKey, gapMs: 22 },
+        { key: 'clr_land', gapMs: isStorm ? 80 : 40 }
+      ];
+      if (isStorm) cues.push({ key: 'windshear', gapMs: 40 });
+
+      const wsTxt = isStorm ? ' AVERTISSEMENT CISAILLEMENT DE VENT EN FINALE.' : '';
+      const msg = `${this.callsign}, ${wind.text}, CALAGE ${qnh.inHg}, ${dest.icao} PISTE ${rwyNum}, ${surf.text}, AUTORISÉ ATTERRISSAGE.${wsTxt}`;
+      this._emit('118.40 TOUR', this._facilityName(dest, 'TWR'), msg, { bank: 'tour', cues });
     } else {
+      const vec = this._computeLiveVector(fdm, autopilot);
+      const appAlt = this._altitudeInfo(this._computeApproachAltFt(dest), 1500, 2500);
+      const turnKey = vec.turnAction === 'LEFT' ? 'turn_left' : vec.turnAction === 'RIGHT' ? 'turn_right' : 'maint_hdg';
+      const turnTxt = vec.turnAction === 'LEFT' ? `TOURNEZ À GAUCHE CAP ${vec.hdg.str}°` : vec.turnAction === 'RIGHT' ? `TOURNEZ À DROITE CAP ${vec.hdg.str}°` : `MAINTENEZ CAP ${vec.hdg.str}°`;
+      this.assignedHeadingDeg = vec.hdg.deg;
+      this.assignedAltitudeFt = appAlt.ft;
+      this.assignedSpeedKts = 160;
       this.clearanceState = 'CLEARED_ILS';
-      this.taxiGuidanceText = `AUTORISÉ ILS ${dest.icao} PISTE ${rwyNum} · MAINTENEZ 165 KT JUSQU'EN FINALE`;
-      const msg = `${this.callsign}, AUTORISÉ APPROCHE ILS PISTE ${rwyNum} VERS ${dest.icao} (${dest.shortLabel}). RAPPORTEZ ÉTABLI.`;
-      const spk = `${this.spokenCallsign}, autorisé approche I L S piste ${rwySpk}. Rapportez établi.`;
-      this._emit('124.65 APP', this._facilityName(dest, 'APP'), msg, spk, 'app_ils');
+      this._ilsVectorSent = true;
+
+      this.taxiGuidanceText = `ILS ${dest.icao} PISTE ${rwyNum} · ${turnTxt} · ${appAlt.display} FT · 160 KT · QNH ${qnh.inHg}`;
+      const cues = [
+        { key: 'cs', gapMs: 30 },
+        { key: turnKey, gapMs: 18 },
+        { key: vec.hdg.key, gapMs: 24 },
+        { key: 'intercept_ils', gapMs: 22 },
+        { key: rwyKey, gapMs: 75 },
+        { key: 'maint_alt', gapMs: 20 },
+        { key: appAlt.key, gapMs: 75 },
+        { key: 'spd_160', gapMs: 75 },
+        { key: qnh.key, gapMs: 75 },
+        { key: 'report_est', gapMs: 40 }
+      ];
+      const msg = `${this.callsign}, ${turnTxt} POUR INTERCEPTER L'ILS ${dest.icao} PISTE ${rwyNum}. MAINTENEZ ${appAlt.display} FT, VITESSE 160 KT, CALAGE ${qnh.inHg}. RAPPORTEZ ÉTABLI.`;
+      this._emit('124.65 APP', this._facilityName(dest, 'APP'), msg, { bank: 'app', cues });
     }
     return true;
   }
 
   /**
-   * ATC Command 4: Request Taxi to Terminal Gate A1 after Landing (or from Runway)!
+   * ATC Command 5: Request Taxi to Terminal Gate A1 after Landing!
    */
   requestTaxiToGate(fdm) {
     if (!fdm.onGround) {
@@ -310,8 +794,7 @@ export class AtcController {
         '121.90 SOL',
         this._facilityName(this.activeAirport, 'GND'),
         `${this.callsign}, ATTERRISSEZ D'ABORD AVANT DE DEMANDER LE ROULAGE VERS LA PORTE.`,
-        `${this.spokenCallsign}, atterrissez d'abord avant de demander le roulage vers la porte.`,
-        'gate_airborne'
+        { bank: 'sol', cues: [{ key: 'gate_airborne', gapMs: 40 }] }
       );
       return false;
     }
@@ -319,7 +802,6 @@ export class AtcController {
     this.activeAirport = ap;
     const { lx, lz } = this._worldToLocal(ap, fdm.position.x, fdm.position.z);
 
-    // Pick closest taxiway connector (A3=-TAXIWAY_CONN_Z, A2=0, A1=+TAXIWAY_CONN_Z)
     const connectors = [
       { name: 'A3', z: -TAXIWAY_CONN_Z },
       { name: 'A2', z: 0 },
@@ -359,12 +841,52 @@ export class AtcController {
     this._lastSpokenStep = -1;
     this.taxiGuidanceText = route[0].instruction;
 
-    const connSpk = this._spokenConnector(bestConn.name);
     const msg = `${this.callsign}, DÉGAGEZ LA PISTE VIA ${bestConn.name}, ROULEZ VERS LA PORTE A1 VIA LA VOIE ALPHA.`;
-    const spk = `${this.spokenCallsign}, dégagez la piste via ${connSpk}, roulez vers la porte Alpha 1 via la voie Alpha.`;
-    const gateClip = `gate_${bestConn.name.toLowerCase()}`;
-    this._emit('121.90 SOL', this._facilityName(ap, 'GND'), msg, spk, gateClip);
+    const gateKey = `gate_${bestConn.name.toLowerCase()}`;
+    this._emit('121.90 SOL', this._facilityName(ap, 'GND'), msg, { bank: 'sol', cues: [{ key: gateKey, gapMs: 40 }] });
     return true;
+  }
+
+  /**
+   * Called by main.js when the pilot switches destination in FMS — issues realistic radar re-vector if airborne!
+   */
+  onDestinationChanged(fdm, autopilot) {
+    this._legDestId = autopilot?.destination?.id || null;
+    this._descentBriefSent = false;
+    this._ilsVectorSent = false;
+    this._landClearSent = false;
+    this.clearedToLand = false;
+    if (!fdm.onGround && autopilot?.destination) {
+      this._depContactSent = true;
+      this.requestVectors(fdm, autopilot, 'NEW_DEST');
+    }
+  }
+
+  /**
+   * Called by main.js when weather preset changes — updates METAR & broadcasts hazard advisory if airborne in IFR/Storm!
+   */
+  onWeatherChanged(fdm, isFlightActive = false) {
+    this.refreshMetar(fdm);
+    const wxId = fdm?.atmosphere?.weatherId || 'scattered';
+    if (!isFlightActive || fdm.onGround || wxId === this._lastWxAlertId) {
+      this._lastWxAlertId = wxId;
+      return;
+    }
+    this._lastWxAlertId = wxId;
+    if (wxId === 'ifr' || wxId === 'storm') {
+      const qnh = this._qnhInfo(fdm);
+      const wx = this._weatherBriefCue(fdm);
+      const surf = this._surfaceInfo(fdm);
+      const cues = [
+        { key: 'cs', gapMs: 30 },
+        { key: wx.key, gapMs: 80 },
+        { key: qnh.key, gapMs: surf.cond !== 'dry' ? 70 : 40 }
+      ];
+      if (surf.cond === 'wet') cues.push({ key: 'wx_wet', gapMs: 40 });
+      else if (surf.cond === 'icy') cues.push({ key: 'wx_icy', gapMs: 40 });
+      const msg = `${this.callsign}, ${wx.text}. CALAGE ALTIMÉTRIQUE ${qnh.inHg}.`;
+      this._emit('124.65 APP', this._facilityName(this.activeAirport, 'APP'), msg, { bank: 'app', cues });
+    }
   }
 
   /**
@@ -380,10 +902,28 @@ export class AtcController {
   }
 
   /**
-   * Per-frame lightweight ATC taxi progression tracker (sequences waypoints & gives live French turn-by-turn guidance!)
+   * Per-frame lightweight ATC controller:
+   * - On Ground: progressive taxiway turn-by-turn tracking + hold-short / gate arrival handoffs
+   * - In Flight: authentic automatic Departure radar contact, Terminal descent + weather brief,
+   *   ILS intercept vector, Tower landing clearance, and gentle manual-flight altitude/heading reminders!
    */
-  update(fdm, autopilot) {
+  update(fdm, autopilot, dt = 0.016) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
     if (!fdm.onGround) {
+      if (this._wasOnGround) {
+        // Fresh liftoff! Reset airborne leg milestones cleanly
+        this._wasOnGround = false;
+        this._airborneSec = 0;
+        this._depContactSent = false;
+        this._descentBriefSent = false;
+        this._ilsVectorSent = false;
+        this._landClearSent = false;
+        this.clearedToLand = false;
+        this._legDestId = autopilot?.destination?.id || null;
+      }
+      this._airborneSec += Math.min(0.1, dt);
+
       if (this.taxiRoute.length > 0) {
         this.taxiRoute = [];
         this.taxiIdx = 0;
@@ -392,7 +932,87 @@ export class AtcController {
         this.clearanceState = 'AIRBORNE';
         this.taxiGuidanceText = '';
       }
+
+      const dest = autopilot?.destination || null;
+      if (dest && dest.id !== this._legDestId) {
+        this._legDestId = dest.id;
+        this._descentBriefSent = false;
+        this._ilsVectorSent = false;
+        this._landClearSent = false;
+        this.clearedToLand = false;
+      }
+
+      const sinceLastTx = now - this.lastTxTimestampMs;
+
+      // 1. Automatic Departure Radar Contact & Initial Heading/Altitude Vector (~4s after liftoff, >380 ft AGL)
+      if (!this._depContactSent && this._airborneSec > 4.2 && fdm.aglFt > 380 && sinceLastTx > 6500) {
+        this._depContactSent = true;
+        this._lastAutoTxMs = now;
+        this.requestVectors(fdm, autopilot, 'DEPARTURE');
+        return;
+      }
+
+      if (dest && this._depContactSent) {
+        const distKm = Math.hypot(dest.x - fdm.position.x, dest.z - fdm.position.z) / 1000;
+
+        // 2. Terminal Descent, Speed Reduction & Destination Weather Brief (8.6 km -> 5.8 km)
+        if (!this._descentBriefSent && distKm < 8.6 && distKm > 5.8 && sinceLastTx > 11000) {
+          this._descentBriefSent = true;
+          this._lastAutoTxMs = now;
+          this.requestVectors(fdm, autopilot, 'DESCENT');
+          return;
+        }
+
+        // 3. Automatic ILS Intercept Heading, Platform Altitude & 160 KT Speed Clearance (5.6 km -> 3.6 km)
+        if (!this._ilsVectorSent && distKm <= 5.6 && distKm > 3.6 && sinceLastTx > 9500) {
+          this._ilsVectorSent = true;
+          this._lastAutoTxMs = now;
+          this.requestApproachOrLanding(fdm, autopilot);
+          return;
+        }
+
+        // 4. Automatic Tower Final Landing Clearance with Live Wind, Altimeter & Surface (< 3.4 km)
+        if (!this._landClearSent && distKm <= 3.4 && fdm.aglFt < 1500 && sinceLastTx > 8500) {
+          this._landClearSent = true;
+          this._lastAutoTxMs = now;
+          this.requestApproachOrLanding(fdm, autopilot);
+          return;
+        }
+      }
+
+      // 5. Realistic Gentle Heading / Altitude Deviation Reminder during Manual Flight (strictly rate-limited!)
+      if (
+        this._depContactSent &&
+        !autopilot?.enabled &&
+        !this.clearedToLand &&
+        fdm.aglFt > 650 &&
+        sinceLastTx > 34000 &&
+        now - this._lastDevWarnMs > 45000
+      ) {
+        const hdgErr = Math.abs(wrapDeg180(this.assignedHeadingDeg - fdm.headingDeg));
+        const altErr = Math.abs(this.assignedAltitudeFt - (fdm.baroAltFt || fdm.altFt));
+        if (hdgErr > 40 || altErr > 680) {
+          this._lastDevWarnMs = now;
+          this._lastAutoTxMs = now;
+          this.requestVectors(fdm, autopilot, 'DEVIATION');
+        }
+      }
       return;
+    }
+
+    // Back on ground!
+    if (!this._wasOnGround) {
+      this._wasOnGround = true;
+      this._airborneSec = 0;
+      this._depContactSent = false;
+      this._descentBriefSent = false;
+      this._ilsVectorSent = false;
+      this._landClearSent = false;
+      this.clearedToLand = false;
+      if (this.clearanceState === 'AIRBORNE' || this.clearanceState === 'CLEARED_ILS' || this.clearanceState === 'CLEARED_LAND') {
+        this.activeAirport = this._getNearestAirport(fdm);
+        this.taxiGuidanceText = `ATTERRISSAGE ${this.activeAirport.icao} · CLIQUEZ « TAXI TO GATE A1 » POUR LE ROULAGE`;
+      }
     }
 
     // Track active progressive taxi waypoints on the tarmac!
@@ -400,7 +1020,6 @@ export class AtcController {
       const wp = this.taxiRoute[this.taxiIdx];
       const dist = Math.hypot(wp.x - fdm.position.x, wp.z - fdm.position.z);
 
-      // Compute relative bearing (TOUT DROIT / À DROITE / À GAUCHE) for crisp live pilot steering cue!
       const bearDeg = (THREE.MathUtils.radToDeg(Math.atan2(wp.x - fdm.position.x, -(wp.z - fdm.position.z))) + 360) % 360;
       let rel = ((bearDeg - fdm.headingDeg + 540) % 360) - 180;
       const steerCue = Math.abs(rel) < 16 ? 'TOUT DROIT' : rel > 0 ? `À DROITE ${Math.round(rel)}°` : `À GAUCHE ${Math.round(-rel)}°`;
@@ -415,14 +1034,19 @@ export class AtcController {
             this.taxiGuidanceText = `POINT D'ATTENTE PISTE ${this.activeRunwayLabel} · CLIQUEZ « CLR TAKEOFF » POUR L'AUTORISATION`;
             if (this._lastSpokenStep !== 99) {
               this._lastSpokenStep = 99;
-              const rwySpk = this._spokenRunway(this.activeRunwayLabel);
-              const holdClip = this.activeAirport?.id === 'start' && this.activeRunwayLabel === '36R' ? 'hold_36r' : 'hold_active';
+              const rwyKey = this._rwyCueKey(this.activeRunwayLabel);
               this._emit(
                 '118.40 TOUR',
                 this._facilityName(this.activeAirport, 'TWR'),
                 `${this.callsign}, CONTACTEZ LA TOUR — PRÊT AU DÉCOLLAGE PISTE ${this.activeRunwayLabel}.`,
-                `${this.spokenCallsign}, contactez la tour, prêt au décollage piste ${rwySpk}.`,
-                holdClip
+                {
+                  bank: 'tour',
+                  cues: [
+                    { key: 'cs', gapMs: 30 },
+                    { key: 'hold_ready', gapMs: 22 },
+                    { key: rwyKey, gapMs: 40 }
+                  ]
+                }
               );
             }
           } else if (wp.isGate) {
@@ -432,11 +1056,10 @@ export class AtcController {
               '121.90 SOL',
               this._facilityName(this.activeAirport, 'GND'),
               `${this.callsign}, BIENVENUE À ${this.activeAirport.id === 'start' ? 'MIRABEL' : this.activeAirport.title} PORTE A1. CALES EN PLACE.`,
-              `${this.spokenCallsign}, bienvenue à la porte Alpha 1. Cales en place.`,
-              'gate_welcome'
+              { bank: 'sol', cues: [{ key: 'gate_welcome', gapMs: 40 }] }
             );
           } else if (this.clearanceState === 'CLEARED_TAKEOFF') {
-            this.taxiGuidanceText = `ALIGNÉ PISTE ${this.activeRunwayLabel} · AUTORISÉ DÉCOLLAGE`;
+            this.taxiGuidanceText = `ALIGNÉ PISTE ${this.activeRunwayLabel} · AUTORISÉ DÉCOLLAGE · CAP ${String(this.assignedHeadingDeg).padStart(3, '0')}° · ${this.assignedAltitudeFt} FT`;
           }
           this.taxiRoute = [];
         }

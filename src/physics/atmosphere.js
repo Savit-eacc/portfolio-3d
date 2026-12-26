@@ -17,20 +17,62 @@ const KTS_TO_MPS = 0.514444;
  */
 export class AtmosphereModel {
   constructor() {
+    this.weatherId = 'scattered';
+    this.atisCode = 'BRAVO';
+    this.skyCode = 'SCT';
     this.qnhHpa = 1013.25;
-    this.surfaceWindSpeedKts = 5;
-    this.surfaceWindDirDeg = 320; // Direction wind comes FROM (meteorological convention!)
-    this.turbulenceIntensity = 0.018;
+    this.surfaceWindSpeedKts = 11;
+    this.surfaceWindGustKts = 0;
+    this.surfaceWindDirDeg = 290; // Direction wind comes FROM (meteorological convention!)
+    this.visibilityM = 28000;
+    this.cloudBaseM = 1150;
+    this.cloudCoverage = 0.44;
+    this.rainIntensity = 0.0;
+    this.lightning = false;
+    this.turbulenceIntensity = 0.18;
     this.isaTempOffsetC = 0.0;
+    this.dewpointOffsetC = 5.0;
     this.runwayCondition = 'dry'; // dry | wet | icy
     this.simTime = 0;
   }
 
   applyWeather(preset) {
+    this.weatherId = preset.id || 'scattered';
+    this.atisCode = preset.atisCode || 'BRAVO';
+    this.skyCode = preset.skyCode || 'SCT';
+    if (Number.isFinite(preset.qnhHpa)) this.qnhHpa = preset.qnhHpa;
     this.surfaceWindSpeedKts = preset.windSpeedKts;
+    this.surfaceWindGustKts = preset.gustKts || 0;
     this.surfaceWindDirDeg = preset.windDirDeg;
+    if (Number.isFinite(preset.visibilityM)) this.visibilityM = preset.visibilityM;
+    if (Number.isFinite(preset.cloudBaseM)) this.cloudBaseM = preset.cloudBaseM;
+    if (Number.isFinite(preset.cloudCoverage)) this.cloudCoverage = preset.cloudCoverage;
+    this.rainIntensity = preset.rainIntensity || 0;
+    this.lightning = Boolean(preset.lightning);
     this.turbulenceIntensity = preset.turbulence;
+    if (Number.isFinite(preset.isaTempOffsetC)) this.isaTempOffsetC = preset.isaTempOffsetC;
+    if (Number.isFinite(preset.dewpointOffsetC)) this.dewpointOffsetC = preset.dewpointOffsetC;
     this.runwayCondition = preset.runwayCondition || 'dry';
+  }
+
+  getAltimeterInHg() {
+    return (this.qnhHpa * 0.029529983).toFixed(2);
+  }
+
+  getSurfaceTempC() {
+    return Math.round(15 + this.isaTempOffsetC);
+  }
+
+  getDewpointC() {
+    return Math.round(15 + this.isaTempOffsetC - this.dewpointOffsetC);
+  }
+
+  getVisibilitySm() {
+    return Math.max(1, Math.round(this.visibilityM / 1609.344));
+  }
+
+  getCloudBaseFt() {
+    return Math.round((this.cloudBaseM * 3.28084) / 100) * 100;
   }
 
   /**

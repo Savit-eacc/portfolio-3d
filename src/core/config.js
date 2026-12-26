@@ -19,10 +19,16 @@ export const WEATHER_PRESETS = {
   cavok: {
     id: 'cavok',
     label: 'CAVOK Clear',
+    atisCode: 'ALPHA',
+    skyCode: 'CAVOK',
+    qnhHpa: 1020.0, // 30.12 inHg
+    isaTempOffsetC: 3.0, // 18°C sea-level
+    dewpointOffsetC: 8.0, // 10°C dewpoint
     cloudCoverage: 0.14,
     cloudBaseM: 1850,
     visibilityM: 34000,
     windSpeedKts: 5,
+    gustKts: 0,
     windDirDeg: 320,
     turbulence: 0.05,
     rainIntensity: 0.0,
@@ -32,10 +38,16 @@ export const WEATHER_PRESETS = {
   scattered: {
     id: 'scattered',
     label: 'Scattered Cumulus',
+    atisCode: 'BRAVO',
+    skyCode: 'SCT',
+    qnhHpa: 1013.25, // 29.92 inHg
+    isaTempOffsetC: 0.0, // 15°C sea-level
+    dewpointOffsetC: 5.0, // 10°C dewpoint
     cloudCoverage: 0.44,
     cloudBaseM: 1150,
     visibilityM: 28000,
     windSpeedKts: 11,
+    gustKts: 0,
     windDirDeg: 290,
     turbulence: 0.18,
     rainIntensity: 0.0,
@@ -45,10 +57,16 @@ export const WEATHER_PRESETS = {
   ifr: {
     id: 'ifr',
     label: 'Low IFR Overcast',
+    atisCode: 'CHARLIE',
+    skyCode: 'OVC',
+    qnhHpa: 1008.5, // 29.78 inHg
+    isaTempOffsetC: -3.0, // 12°C sea-level
+    dewpointOffsetC: 2.0, // 10°C dewpoint
     cloudCoverage: 0.84,
     cloudBaseM: 420,
     visibilityM: 4800,
     windSpeedKts: 16,
+    gustKts: 22,
     windDirDeg: 250,
     turbulence: 0.34,
     rainIntensity: 0.25,
@@ -58,10 +76,16 @@ export const WEATHER_PRESETS = {
   storm: {
     id: 'storm',
     label: 'Storm & Rain',
+    atisCode: 'DELTA',
+    skyCode: 'TSRA',
+    qnhHpa: 1001.0, // 29.56 inHg
+    isaTempOffsetC: -1.0, // 14°C sea-level
+    dewpointOffsetC: 1.0, // 13°C dewpoint
     cloudCoverage: 0.94,
     cloudBaseM: 340,
     visibilityM: 3200,
     windSpeedKts: 24,
+    gustKts: 34,
     windDirDeg: 230,
     turbulence: 0.62,
     rainIntensity: 1.0,

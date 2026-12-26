@@ -478,7 +478,8 @@ export class AvionicsRenderer {
 
     ctx.fillStyle = '#38bdf8';
     ctx.font = `700 ${Math.round(12.5 * scale)}px "JetBrains Mono", monospace`;
-    ctx.fillText(`QNH ${Math.round(fdm.atmosphere.qnhHpa)}`, altX + altTapeW * 0.5, ahY + ahH + 16 * scale);
+    const qnhInHg = fdm.atmosphere.getAltimeterInHg ? fdm.atmosphere.getAltimeterInHg() : '29.92';
+    ctx.fillText(`QNH ${qnhInHg}`, altX + altTapeW * 0.5, ahY + ahH + 16 * scale);
 
     // VSI Vertical Speed Scale (far right)
     const vsiX = w - vsiW - 2 * scale;
@@ -1390,12 +1391,12 @@ export class AvionicsRenderer {
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(0, 58); ctx.lineTo(w, 58); ctx.stroke();
 
-    const activeFreq = atc?.frequency || '118.40 TWR';
+    const activeFreq = atc?.frequency || '118.40 TOUR';
     const radios = [
       ['VHF 1 ACT', activeFreq, '#22c55e'],
-      ['VHF 2 STBY', '121.90 GND', '#38bdf8'],
+      ['VHF 2 ATIS', '125.70 ATIS', '#38bdf8'],
       ['ILS NAV1', '110.30 MHz', '#e879f9'],
-      ['XPDR', '2401 ALT', '#facc15']
+      ['XPDR', `${atc?.squawkCode || '4215'} ALT`, '#facc15']
     ];
     const rw = w / 4;
     radios.forEach(([k, v, col], idx) => {
@@ -1585,7 +1586,8 @@ export class AvionicsRenderer {
     ctx.fillText(`${Math.round(fdm.altFt)}`, w - 25, cy);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '700 14px "JetBrains Mono", monospace';
-    ctx.fillText('ISIS · 1013 HPA', cx, h - 14);
+    const isisQnh = fdm.atmosphere.getAltimeterInHg ? fdm.atmosphere.getAltimeterInHg() : '29.92';
+    ctx.fillText(`ISIS · ${isisQnh} IN`, cx, h - 14);
     ctx.restore();
   }
 

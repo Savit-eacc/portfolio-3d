@@ -268,6 +268,19 @@ function showToast(msg, dur = 3.0) {
   toastTimer = dur;
 }
 
+function syncAtcClearanceDisplay() {
+  const setT = (id, v) => {
+    const el = document.getElementById(id);
+    if (el && el.textContent !== v) el.textContent = v;
+  };
+  setT('atc-clr-hdg', `${String(atc.assignedHeadingDeg || 360).padStart(3, '0')}°`);
+  setT('atc-clr-alt', `${atc.assignedAltitudeFt || 3000} FT`);
+  setT('atc-clr-spd', `${atc.assignedSpeedKts || 220} KT`);
+  setT('atc-clr-qnh', atc.altimeterInHg || '29.92');
+  setT('atc-clr-xpdr', atc.squawkCode || '4215');
+  setT('atc-metar-text', atc.metarSummary || '');
+}
+
 function renderAtcLog(latestMsg, radioLog = []) {
   if (els.atcText && latestMsg) {
     els.atcText.textContent = latestMsg;
@@ -275,6 +288,7 @@ function renderAtcLog(latestMsg, radioLog = []) {
   }
   if (els.atcFreqBadge) els.atcFreqBadge.textContent = atc.frequency;
   if (els.atcPanelFreq) els.atcPanelFreq.textContent = atc.frequency;
+  syncAtcClearanceDisplay();
   if (els.atcLog && radioLog.length > 0) {
     els.atcLog.innerHTML = radioLog
       .map((entry) => `<div class="atc-log-entry"><span>${entry.freq}</span>${entry.sender}: ${entry.text}</div>`)
@@ -338,6 +352,8 @@ function applyWeatherPreset(presetId) {
       stormDarkness: preset.lightning ? 0.85 : preset.cloudCoverage > 0.72 ? 0.55 : 0.0
     });
   }
+  atc.onWeatherChanged(fdm, gameStarted);
+  syncAtcClearanceDisplay();
   syncWeatherUI();
 }
 
@@ -721,7 +737,12 @@ function selectDestination(zoneId) {
     b.classList.toggle('active', b.dataset.zone === zoneId);
   });
   const reqTxt = autopilot.requiredHdgDeg !== null ? ` · REQ ${formatHdg3(autopilot.requiredHdgDeg)}°` : '';
-  els.atcText.textContent = `FMS: ${ap.icao} RWY ${autopilot.activeRunwayNum}${reqTxt} · PRESS [F] FOR AP`;
+  if (!fdm.onGround && gameStarted) {
+    atc.onDestinationChanged(fdm, autopilot);
+  } else {
+    atc.onDestinationChanged(fdm, autopilot);
+    els.atcText.textContent = `FMS: ${ap.icao} RWY ${autopilot.activeRunwayNum}${reqTxt} · PRESS [F] FOR AP`;
+  }
   showToast(`FMS LOCKED ${ap.icao} (${ap.shortLabel})${reqTxt}`);
   syncFcuButtons(true);
 }
@@ -1042,14 +1063,28 @@ document.getElementById('btn-atc-autotaxi')?.addEventListener('click', () => {
 });
 document.getElementById('btn-atc-takeoff')?.addEventListener('click', () => {
   spatialAudio.init();
-  atc.requestTakeoffClearance(fdm);
-  showToast(`TOUR: PISTE ${atc.activeRunwayLabel}, AUTORISÉ DÉCOLLAGE`, 3.6);
+  atc.requestTakeoffClearance(fdm, autopilot);
+  showToast(`TOUR: PISTE ${atc.activeRunwayLabel}, AUTORISÉ DÉCOLLAGE · ${atc.assignedAltitudeFt} FT`, 3.6);
 });
 document.getElementById('btn-atc-approach')?.addEventListener('click', () => {
   spatialAudio.init();
   atc.requestApproachOrLanding(fdm, autopilot);
   showToast(fdm.onGround ? `TOUR: AUTORISÉ DÉCOLLAGE` : `ATC: AUTORISÉ APPROCHE / ATTERRISSAGE`, 3.4);
 });
+const handleRequestVectors = () => {
+  spatialAudio.init();
+  atc.requestVectors(fdm, autopilot, 'REQUEST');
+  showToast(`APPROCHE: CAP ${formatHdg3(atc.assignedHeadingDeg)}° · ${atc.assignedAltitudeFt} FT · ${atc.assignedSpeedKts} KT · QNH ${atc.altimeterInHg}`, 4.0);
+};
+const handleRequestAtis = () => {
+  spatialAudio.init();
+  atc.requestAtisWeather(fdm);
+  showToast(`ATIS MIRABEL 125.70 · INFO ${atc.atisCode} · QNH ${atc.altimeterInHg}`, 4.2);
+};
+document.getElementById('btn-atc-vectors')?.addEventListener('click', handleRequestVectors);
+document.getElementById('btn-panel-vectors')?.addEventListener('click', handleRequestVectors);
+document.getElementById('btn-atc-atis')?.addEventListener('click', handleRequestAtis);
+document.getElementById('btn-panel-atis')?.addEventListener('click', handleRequestAtis);
 document.getElementById('btn-atc-gate')?.addEventListener('click', () => {
   spatialAudio.init();
   if (atc.requestTaxiToGate(fdm)) {
@@ -1136,8 +1171,8 @@ document.getElementById('btn-m-taxi')?.addEventListener('click', () => {
 });
 document.getElementById('btn-m-takeoff')?.addEventListener('click', () => {
   spatialAudio.init();
-  atc.requestTakeoffClearance(fdm);
-  showToast(`TOWER: RUNWAY ${atc.activeRunwayLabel}, CLEARED FOR TAKEOFF`);
+  atc.requestTakeoffClearance(fdm, autopilot);
+  showToast(`TOUR: PISTE ${atc.activeRunwayLabel}, AUTORISÉ DÉCOLLAGE · ${atc.assignedAltitudeFt} FT`);
 });
 document.getElementById('btn-m-gear')?.addEventListener('click', () => {
   const down = fdm.toggleGear();
@@ -1229,6 +1264,8 @@ document.querySelectorAll('.wx-chip').forEach((chip) => {
 document.querySelectorAll('.wx-rwy-chip').forEach((chip) => {
   chip.addEventListener('click', () => {
     fdm.atmosphere.runwayCondition = chip.dataset.cond;
+    atc.refreshMetar(fdm);
+    syncAtcClearanceDisplay();
     syncWeatherUI();
     showToast(`RUNWAY SURFACE: ${chip.dataset.cond.toUpperCase()}`);
   });
@@ -1239,14 +1276,24 @@ document.getElementById('wx-time')?.addEventListener('input', (e) => {
 });
 document.getElementById('wx-wind')?.addEventListener('input', (e) => {
   fdm.atmosphere.surfaceWindSpeedKts = parseFloat(e.target.value);
+  atc.refreshMetar(fdm);
+  syncAtcClearanceDisplay();
   syncWeatherUI();
 });
 document.getElementById('wx-vis')?.addEventListener('input', (e) => {
-  if (skySystem) skySystem.setWeatherAtmosphere({ visibilityM: parseFloat(e.target.value) });
+  const visM = parseFloat(e.target.value);
+  fdm.atmosphere.visibilityM = visM;
+  if (skySystem) skySystem.setWeatherAtmosphere({ visibilityM: visM });
+  atc.refreshMetar(fdm);
+  syncAtcClearanceDisplay();
   syncWeatherUI();
 });
 document.getElementById('wx-base')?.addEventListener('input', (e) => {
-  if (cloudWeather) cloudWeather.setCloudBase(parseFloat(e.target.value));
+  const baseM = parseFloat(e.target.value);
+  fdm.atmosphere.cloudBaseM = baseM;
+  if (cloudWeather) cloudWeather.setCloudBase(baseM);
+  atc.refreshMetar(fdm);
+  syncAtcClearanceDisplay();
   syncWeatherUI();
 });
 
@@ -1479,7 +1526,9 @@ function updateHudReadouts(dt) {
   if (_hudAccum < 0.08) return;
   _hudAccum = 0;
 
-  if (autopilot.enabled && els.atcText._prev !== autopilot.statusText) {
+  // Keep fresh ATC clearances visible on the top radio banner for 7.5s before showing AP phase status
+  const atcPriorityActive = performance.now() - (atc.lastTxTimestampMs || 0) < 7500;
+  if (autopilot.enabled && !atcPriorityActive && els.atcText._prev !== autopilot.statusText) {
     els.atcText.textContent = autopilot.statusText;
     els.atcText._prev = autopilot.statusText;
   }
@@ -1494,6 +1543,8 @@ function updateHudReadouts(dt) {
           ? 'AUTORISATION TOUR'
           : atc.clearanceState === 'CLEARED_ILS'
           ? 'AUTORISATION APPROCHE'
+          : atc.taxiGuidanceText.startsWith('ATC RADAR')
+          ? 'GUIDAGE RADAR'
           : 'VOIE ALPHA';
       if (els.taxiGuidanceTag && els.taxiGuidanceTag._prev !== tagLabel) {
         els.taxiGuidanceTag.textContent = tagLabel;
@@ -1712,8 +1763,8 @@ function animate(nowMs) {
   // Update 5-Mode MSFS Camera Suite (passes autopilot & simSpeedMult for zero-shake 1x/2x/4x tracking!)
   cameraRig.update(frameDt, simClock, activeAircraft.root, fdm, floatingOrigin, !gameStarted, autopilot.enabled, simSpeedMult);
 
-  // Track ATC progressive taxiway progression
-  if (gameStarted) atc.update(fdm, autopilot);
+  // Track ATC progressive taxiway progression & automatic airborne radar control milestones
+  if (gameStarted) atc.update(fdm, autopilot, frameDt * simSpeedMult);
 
   // Update World: Volumetric Clouds, Ephemeris Sky, Fresnel Water, Airports + Progressive Taxi Chevrons!
   _camWorldPos.set(
