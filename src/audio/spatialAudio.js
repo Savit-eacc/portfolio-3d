@@ -21,6 +21,12 @@ export class SpatialAudioEngine {
     this._clackerTimer = 0;
     this._stallTimer = 0;
     this._speechAvailable = typeof window !== 'undefined' && 'speechSynthesis' in window;
+    this._noiseBuf = null;
+    this._atcRadioIn = null;
+    this._atcBufferCache = new Map();
+    this._activeAtcSource = null;
+    this._activeAtcNoise = null;
+    this._atcPlaySeq = 0;
   }
 
   init() {
@@ -86,11 +92,52 @@ export class SpatialAudioEngine {
       this.coreOsc.connect(this.coreFilter).connect(this.coreGain).connect(this.cabinFilter);
       this.coreOsc.start();
 
-      // Shared white-noise buffer for jet exhaust roar, slipstream wind & runway rumble
+      // Shared white-noise buffer for jet exhaust roar, slipstream wind, runway rumble & VHF carrier hiss
       const bufSize = this.ctx.sampleRate * 2;
       const noiseBuf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
       const data = noiseBuf.getChannelData(0);
       for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+      this._noiseBuf = noiseBuf;
+
+      // Authentic AM VHF Aviation Transceiver DSP Bus (330 Hz - 3.15 kHz bandpass + presence EQ + gentle soft-clip + AGC!)
+      // Routes pre-recorded human neural Québec French controller voices directly to cockpit headset (bypasses engine muffling!)
+      const vhfHp = this.ctx.createBiquadFilter();
+      vhfHp.type = 'highpass';
+      vhfHp.frequency.value = 330;
+      vhfHp.Q.value = 0.85;
+
+      const vhfPresence = this.ctx.createBiquadFilter();
+      vhfPresence.type = 'peaking';
+      vhfPresence.frequency.value = 1780;
+      vhfPresence.Q.value = 1.1;
+      vhfPresence.gain.value = 3.4;
+
+      const vhfLp = this.ctx.createBiquadFilter();
+      vhfLp.type = 'lowpass';
+      vhfLp.frequency.value = 3150;
+      vhfLp.Q.value = 0.90;
+
+      const vhfShaper = this.ctx.createWaveShaper();
+      const curve = new Float32Array(512);
+      for (let i = 0; i < 512; i++) {
+        const x = (i / 255.5) - 1.0;
+        curve[i] = Math.tanh(x * 1.45);
+      }
+      vhfShaper.curve = curve;
+      vhfShaper.oversample = '2x';
+
+      const vhfComp = this.ctx.createDynamicsCompressor();
+      vhfComp.threshold.value = -20;
+      vhfComp.knee.value = 14;
+      vhfComp.ratio.value = 4.2;
+      vhfComp.attack.value = 0.006;
+      vhfComp.release.value = 0.14;
+
+      const vhfOutGain = this.ctx.createGain();
+      vhfOutGain.gain.value = 1.48;
+
+      vhfHp.connect(vhfPresence).connect(vhfLp).connect(vhfShaper).connect(vhfComp).connect(vhfOutGain).connect(this.masterGain);
+      this._atcRadioIn = vhfHp;
 
       // 3. Jet Exhaust Roar (low-pass filtered noise)
       this.jetSrc = this.ctx.createBufferSource();
@@ -142,9 +189,37 @@ export class SpatialAudioEngine {
       this.actOsc.start();
 
       this.initialized = true;
+      // Lazily pre-fetch the 2 primary Mirabel CYMX clearances so first radio click responds instantaneously!
+      this._loadAtcClip('to_36r').catch(() => {});
+      this._loadAtcClip('taxi_36r_a1').catch(() => {});
     } catch {
       this.initialized = false;
     }
+  }
+
+  _stopActiveAtc() {
+    if (this._activeAtcSource) {
+      try { this._activeAtcSource.stop(); } catch {}
+      this._activeAtcSource = null;
+    }
+    if (this._activeAtcNoise) {
+      try { this._activeAtcNoise.stop(); } catch {}
+      this._activeAtcNoise = null;
+    }
+  }
+
+  async _loadAtcClip(clipId) {
+    if (!clipId || !this.ctx || typeof fetch !== 'function') return null;
+    if (this._atcBufferCache.has(clipId)) return this._atcBufferCache.get(clipId);
+    const loadProm = fetch(`/audio/atc/${clipId}.mp3`)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((ab) => (ab && this.ctx ? this.ctx.decodeAudioData(ab) : null))
+      .catch(() => null);
+    this._atcBufferCache.set(clipId, loadProm);
+    const decoded = await loadProm;
+    if (decoded) this._atcBufferCache.set(clipId, decoded);
+    else this._atcBufferCache.delete(clipId);
+    return decoded;
   }
 
   get isSilenced() {
@@ -155,8 +230,11 @@ export class SpatialAudioEngine {
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.isSilenced ? 0 : 0.42, this.ctx.currentTime, 0.03);
     }
-    if (this.isSilenced && this._speechAvailable) {
-      try { window.speechSynthesis.cancel(); } catch {}
+    if (this.isSilenced) {
+      this._stopActiveAtc();
+      if (this._speechAvailable) {
+        try { window.speechSynthesis.cancel(); } catch {}
+      }
     }
   }
 
@@ -249,24 +327,34 @@ export class SpatialAudioEngine {
   }
 
   /**
-   * Play VHF Aviation Radio Squelch Chirp + Optional Spoken ATC Clearance (Québec French fr-CA by default!)
+   * Play Human Neural Québec French ATC Voice Clip through Authentic AM VHF Aviation Radio DSP!
+   * Includes realistic PTT key-down click, subtle VHF carrier hiss bed & squelch tail release.
+   * Gracefully falls back to fr-CA speechSynthesis only if offline / audio decode unavailable.
    */
-  playAtcTransmission(spokenText = '', lang = 'fr-CA') {
+  playAtcTransmission(spokenText = '', lang = 'fr-CA', clipId = null) {
     if (this.isSilenced) return;
-    if (this.initialized && this.ctx) {
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(1180, now);
-      osc.frequency.exponentialRampToValueAtTime(760, now + 0.055);
-      g.gain.setValueAtTime(0.08, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
-      osc.connect(g).connect(this.masterGain);
-      osc.start(now);
-      osc.stop(now + 0.075);
+    this.init();
+    const seq = ++this._atcPlaySeq;
+    this._stopActiveAtc();
+    if (this._speechAvailable) {
+      try { window.speechSynthesis.cancel(); } catch {}
     }
-    if (spokenText && this._speechAvailable) {
+
+    const playRadioClick = (atTime, isTail = false) => {
+      if (!this.ctx || !this._noiseBuf || !this._atcRadioIn) return;
+      const clickSrc = this.ctx.createBufferSource();
+      clickSrc.buffer = this._noiseBuf;
+      const g = this.ctx.createGain();
+      const dur = isTail ? 0.055 : 0.028;
+      g.gain.setValueAtTime(0.001, atTime);
+      g.gain.linearRampToValueAtTime(isTail ? 0.09 : 0.13, atTime + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0008, atTime + dur);
+      clickSrc.connect(g).connect(this._atcRadioIn);
+      clickSrc.start(atTime, Math.random() * 0.8, dur + 0.01);
+    };
+
+    const fallbackSpeak = () => {
+      if (seq !== this._atcPlaySeq || this.isSilenced || !spokenText || !this._speechAvailable) return;
       try {
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(spokenText);
@@ -280,7 +368,63 @@ export class SpatialAudioEngine {
       } catch {
         // Ignore browser autoplay speech blocks silently
       }
+    };
+
+    if (clipId && this.initialized && this.ctx && this._atcRadioIn) {
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      this._loadAtcClip(clipId).then((audioBuf) => {
+        if (seq !== this._atcPlaySeq || this.isSilenced) return;
+        if (!audioBuf || !this.ctx || !this._atcRadioIn) {
+          fallbackSpeak();
+          return;
+        }
+        const now = this.ctx.currentTime + 0.015;
+        const dur = audioBuf.duration;
+
+        // 1. PTT Key-Down Mic Click
+        playRadioClick(now, false);
+
+        // 2. Human Neural Québec Controller Voice through AM VHF Radio DSP Bus
+        const src = this.ctx.createBufferSource();
+        src.buffer = audioBuf;
+        const vGain = this.ctx.createGain();
+        vGain.gain.setValueAtTime(0.95, now + 0.02);
+        src.connect(vGain).connect(this._atcRadioIn);
+        src.start(now + 0.025);
+        this._activeAtcSource = src;
+        src.onended = () => {
+          if (this._activeAtcSource === src) this._activeAtcSource = null;
+        };
+
+        // 3. Subtle AM VHF Carrier Static Bed while controller holds PTT + Crisp Squelch Tail Release!
+        if (this._noiseBuf) {
+          const nSrc = this.ctx.createBufferSource();
+          nSrc.buffer = this._noiseBuf;
+          nSrc.loop = true;
+          const nGain = this.ctx.createGain();
+          nGain.gain.setValueAtTime(0.0001, now);
+          nGain.gain.linearRampToValueAtTime(0.012, now + 0.03);
+          nGain.gain.setValueAtTime(0.011, now + dur + 0.02);
+          nGain.gain.exponentialRampToValueAtTime(0.0005, now + dur + 0.09);
+          nSrc.connect(nGain).connect(this._atcRadioIn);
+          nSrc.start(now, Math.random() * 0.5);
+          nSrc.stop(now + dur + 0.11);
+          this._activeAtcNoise = nSrc;
+          nSrc.onended = () => {
+            if (this._activeAtcNoise === nSrc) this._activeAtcNoise = null;
+          };
+        }
+        playRadioClick(now + dur + 0.03, true);
+      });
+      return;
     }
+
+    if (this.initialized && this.ctx) {
+      playRadioClick(this.ctx.currentTime, false);
+    }
+    fallbackSpeak();
   }
 
   /**

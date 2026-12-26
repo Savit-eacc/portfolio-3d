@@ -95,12 +95,12 @@ export class AtcController {
     };
   }
 
-  _emit(freq, sender, text, spoken = '') {
+  _emit(freq, sender, text, spoken = '', clipId = null) {
     this.frequency = freq;
     this.lastAtcMessage = `${sender}: ${text}`;
     this.radioLog.unshift({ freq, sender, text });
     if (this.radioLog.length > 6) this.radioLog.pop();
-    if (this._audio) this._audio.playAtcTransmission(spoken || text, 'fr-CA');
+    if (this._audio) this._audio.playAtcTransmission(spoken || text, 'fr-CA', clipId);
     if (this._onMessageCb) this._onMessageCb(this.lastAtcMessage, this.radioLog);
   }
 
@@ -137,7 +137,8 @@ export class AtcController {
         '124.65 APP',
         this._facilityName(this.activeAirport, 'APP'),
         `${this.callsign}, ROULAGE IMPOSSIBLE EN VOL.`,
-        `${this.spokenCallsign}, roulage impossible en vol.`
+        `${this.spokenCallsign}, roulage impossible en vol.`,
+        'app_unable_taxi'
       );
       return false;
     }
@@ -189,7 +190,11 @@ export class AtcController {
     const connSpk = this._spokenConnector(dep.connectorName);
     const msg = `${this.callsign}, ROULEZ VERS LA PISTE ${dep.rwyNum} VIA VOIE DE CIRCULATION ALPHA, ${dep.connectorName}. ATTENDEZ À L'ÉCART DE LA PISTE ${dep.rwyNum}.`;
     const spk = `${this.spokenCallsign}, roulez vers la piste ${rwySpk} via voie de circulation Alpha, ${connSpk}. Attendez à l'écart de la piste ${rwySpk}.`;
-    this._emit('121.90 SOL', this._facilityName(ap, 'GND'), msg, spk);
+    const taxiClip =
+      ap.id === 'start' && dep.rwyNum === '36R' ? 'taxi_36r_a1'
+        : ap.id === 'start' && dep.rwyNum === '18L' ? 'taxi_18l_a3'
+        : dep.connectorName === 'A1' ? 'taxi_rwy_a1' : 'taxi_rwy_a3';
+    this._emit('121.90 SOL', this._facilityName(ap, 'GND'), msg, spk, taxiClip);
     return true;
   }
 
@@ -202,7 +207,8 @@ export class AtcController {
         '118.40 TOUR',
         this._facilityName(this.activeAirport, 'TWR'),
         `${this.callsign}, CONTACT RADAR, POURSUIVEZ LA MONTÉE DANS L'AXE.`,
-        `${this.spokenCallsign}, contact radar, poursuivez la montée dans l'axe.`
+        `${this.spokenCallsign}, contact radar, poursuivez la montée dans l'axe.`,
+        'to_airborne'
       );
       return false;
     }
@@ -254,7 +260,11 @@ export class AtcController {
     const rwySpk = this._spokenRunway(dep.rwyNum);
     const msg = `${this.callsign}, VENT ${windDir} À ${windSpd} KT, PISTE ${dep.rwyNum}, AUTORISÉ DÉCOLLAGE. MAINTENEZ L'AXE DE PISTE.`;
     const spk = `${this.spokenCallsign}, vent ${Number(windDir)} degrés à ${windSpd} nœuds, piste ${rwySpk}, autorisé décollage. Maintenez l'axe de piste.`;
-    this._emit('118.40 TOUR', this._facilityName(ap, 'TWR'), msg, spk);
+    const toClip =
+      ap.id === 'start' && dep.rwyNum === '36R' ? 'to_36r'
+        : ap.id === 'start' && dep.rwyNum === '18L' ? 'to_18l'
+        : 'to_active';
+    this._emit('118.40 TOUR', this._facilityName(ap, 'TWR'), msg, spk, toClip);
     return true;
   }
 
@@ -279,13 +289,14 @@ export class AtcController {
       this.taxiGuidanceText = `AUTORISÉ ATTERRISSAGE ${dest.icao} PISTE ${rwyNum} · SUIVEZ LE PAPI 3.0° ET L'ILS`;
       const msg = `${this.callsign}, VENT ${windDir} À ${windSpd} KT, ${dest.icao} PISTE ${rwyNum}, AUTORISÉ ATTERRISSAGE.`;
       const spk = `${this.spokenCallsign}, vent ${Number(windDir)} degrés à ${windSpd} nœuds, piste ${rwySpk}, autorisé atterrissage.`;
-      this._emit('118.40 TOUR', this._facilityName(dest, 'TWR'), msg, spk);
+      const landClip = dest.id === 'start' && rwyNum === '36R' ? 'land_36r' : 'land_active';
+      this._emit('118.40 TOUR', this._facilityName(dest, 'TWR'), msg, spk, landClip);
     } else {
       this.clearanceState = 'CLEARED_ILS';
       this.taxiGuidanceText = `AUTORISÉ ILS ${dest.icao} PISTE ${rwyNum} · MAINTENEZ 165 KT JUSQU'EN FINALE`;
       const msg = `${this.callsign}, AUTORISÉ APPROCHE ILS PISTE ${rwyNum} VERS ${dest.icao} (${dest.shortLabel}). RAPPORTEZ ÉTABLI.`;
       const spk = `${this.spokenCallsign}, autorisé approche I L S piste ${rwySpk}. Rapportez établi.`;
-      this._emit('124.65 APP', this._facilityName(dest, 'APP'), msg, spk);
+      this._emit('124.65 APP', this._facilityName(dest, 'APP'), msg, spk, 'app_ils');
     }
     return true;
   }
@@ -299,7 +310,8 @@ export class AtcController {
         '121.90 SOL',
         this._facilityName(this.activeAirport, 'GND'),
         `${this.callsign}, ATTERRISSEZ D'ABORD AVANT DE DEMANDER LE ROULAGE VERS LA PORTE.`,
-        `${this.spokenCallsign}, atterrissez d'abord avant de demander le roulage vers la porte.`
+        `${this.spokenCallsign}, atterrissez d'abord avant de demander le roulage vers la porte.`,
+        'gate_airborne'
       );
       return false;
     }
@@ -350,7 +362,8 @@ export class AtcController {
     const connSpk = this._spokenConnector(bestConn.name);
     const msg = `${this.callsign}, DÉGAGEZ LA PISTE VIA ${bestConn.name}, ROULEZ VERS LA PORTE A1 VIA LA VOIE ALPHA.`;
     const spk = `${this.spokenCallsign}, dégagez la piste via ${connSpk}, roulez vers la porte Alpha 1 via la voie Alpha.`;
-    this._emit('121.90 SOL', this._facilityName(ap, 'GND'), msg, spk);
+    const gateClip = `gate_${bestConn.name.toLowerCase()}`;
+    this._emit('121.90 SOL', this._facilityName(ap, 'GND'), msg, spk, gateClip);
     return true;
   }
 
@@ -403,11 +416,13 @@ export class AtcController {
             if (this._lastSpokenStep !== 99) {
               this._lastSpokenStep = 99;
               const rwySpk = this._spokenRunway(this.activeRunwayLabel);
+              const holdClip = this.activeAirport?.id === 'start' && this.activeRunwayLabel === '36R' ? 'hold_36r' : 'hold_active';
               this._emit(
                 '118.40 TOUR',
                 this._facilityName(this.activeAirport, 'TWR'),
                 `${this.callsign}, CONTACTEZ LA TOUR — PRÊT AU DÉCOLLAGE PISTE ${this.activeRunwayLabel}.`,
-                `${this.spokenCallsign}, contactez la tour, prêt au décollage piste ${rwySpk}.`
+                `${this.spokenCallsign}, contactez la tour, prêt au décollage piste ${rwySpk}.`,
+                holdClip
               );
             }
           } else if (wp.isGate) {
@@ -417,7 +432,8 @@ export class AtcController {
               '121.90 SOL',
               this._facilityName(this.activeAirport, 'GND'),
               `${this.callsign}, BIENVENUE À ${this.activeAirport.id === 'start' ? 'MIRABEL' : this.activeAirport.title} PORTE A1. CALES EN PLACE.`,
-              `${this.spokenCallsign}, bienvenue à la porte Alpha 1. Cales en place.`
+              `${this.spokenCallsign}, bienvenue à la porte Alpha 1. Cales en place.`,
+              'gate_welcome'
             );
           } else if (this.clearanceState === 'CLEARED_TAKEOFF') {
             this.taxiGuidanceText = `ALIGNÉ PISTE ${this.activeRunwayLabel} · AUTORISÉ DÉCOLLAGE`;
