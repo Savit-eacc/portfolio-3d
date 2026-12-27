@@ -11,6 +11,7 @@ import {
   createMontrealFacadeAtlas
 } from './montrealSkyline.js';
 import { buildAirportLogistics } from './airportLogistics.js';
+import { buildUrbanCommercialInfra } from './urbanCommercial.js';
 
 function smoothstep(edge0, edge1, x) {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -704,7 +705,32 @@ function* buildTerrainWorldGen(worldRoot) {
         float mowBand = 0.5 + 0.5 * sin(vTerrWorld.x * 0.28 + mesoN * 1.1);
         float tuftBreakup = 0.84 + 0.32 * detailN + 0.18 * (microN - 0.5) * nearFade;
         mutedFieldCol *= (1.0 + (mowBand - 0.5) * 0.12 * nearFade) * tuftBreakup;
-        diffuseColor.rgb = mix(diffuseColor.rgb, mutedFieldCol, lowlandMask * 0.72);
+
+        // 1B. Metropolitan Urban Concrete/Asphalt Ground Mask beneath ALL 10 Greater Montreal Districts & Commercial Parks!
+        //     Eliminates "buildings sitting on green grass" with authentic weathered urban pavement & pocket park greens!
+        vec2 pXZ = vTerrWorld.xz;
+        float u1  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2(-1580.0, -4780.0)) / vec2(1620.0, 1280.0))); // Downtown Montreal
+        float u2  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2(-1920.0, -2800.0)) / vec2(1240.0, 1180.0))); // Midtown / Saint-Laurent (connects into Downtown!)
+        float u3  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2( 2520.0, -4260.0)) / vec2(1280.0, 1020.0))); // East Montreal / Olympic Park
+        float u4  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2( 4480.0, -1420.0)) / vec2( 960.0, 1340.0))); // Longueuil / South Shore Core
+        float u5  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2( 1940.0,  3260.0)) / vec2(1580.0, 1620.0))); // Mirabel East / Brossard + Airport Logistics
+        float u6  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2(-2340.0,  3180.0)) / vec2(1620.0, 1620.0))); // Laval / West Mirabel + West Logistics
+        float u7  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2( 1740.0,  5860.0)) / vec2(1280.0,  820.0))); // A-50 South-East Commercial/Urban Belt
+        float u8  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2(-1960.0,  5820.0)) / vec2(1280.0,  820.0))); // A-50 South-West Commercial/Urban Belt
+        float u9  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2(-2160.0,   520.0)) / vec2(1180.0, 1360.0))); // Chomedey / Central West Connector
+        float u10 = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2( 4160.0,  1080.0)) / vec2( 860.0, 1480.0))); // Saint-Hubert / South Shore Central Connector
+        float urbanZone = clamp(max(max(max(max(u1, u2), max(u3, u4)), max(max(u5, u6), max(u7, u8))), max(u9, u10)), 0.0, 1.0);
+        // Keep ONLY the fenced CYMX grass airfield apron mowed green!
+        float cymxGrassKeep = 1.0 - smoothstep(0.84, 1.04, max(abs((pXZ.x + 80.0) / 470.0), abs((pXZ.y - 2880.0) / 1420.0)));
+        urbanZone *= (1.0 - cymxGrassKeep) * smoothstep(8.2, 13.0, vTerrWorld.y) * lowlandMask;
+        vec3 urbanPave = mix(vec3(0.21, 0.23, 0.26), vec3(0.30, 0.31, 0.33), mesoN * 0.65 + detailN * 0.35);
+        // Subtle fine city-block sidewalk / asphalt micro-grid texture inside urban ground!
+        float blkGrid = smoothstep(0.05, 0.11, abs(fract(pXZ.x / 120.0) - 0.5)) * smoothstep(0.05, 0.11, abs(fract(pXZ.y / 120.0) - 0.5));
+        urbanPave *= (0.84 + 0.18 * blkGrid);
+        // Preserve ~10% muted urban tree-lined park patches inside city districts
+        float parkPatch = smoothstep(0.78, 0.88, macroN);
+        vec3 finalLowland = mix(mutedFieldCol, mix(urbanPave, vec3(0.21, 0.26, 0.18), parkPatch * 0.42), urbanZone * 0.96);
+        diffuseColor.rgb = mix(diffuseColor.rgb, finalLowland, lowlandMask * 0.90);
 
         // 2. Multi-Octave Ridged Mountain Rock Slopes (sunlit grey-brown rock vs cool shadowed valleys!)
         float mtnMask = smoothstep(75.0, 195.0, vTerrWorld.y);
@@ -860,9 +886,9 @@ function* buildTerrainWorldGen(worldRoot) {
     envMapIntensity: 1.48
   });
 
-  const numTowers = 175;
-  const numSetbacks = 72; // Architectural stepped upper tiers & podiums on tall Montreal towers!
-  const numMidrise = 840;
+  const numTowers = 520;
+  const numSetbacks = 180; // Architectural stepped upper tiers & podiums on tall Montreal towers!
+  const numMidrise = 9200; // Full capacity across ALL 10 continuous Greater Montreal metropolitan districts (1 draw call!)
   const totalCityBldgs = numTowers + numSetbacks + numMidrise;
   const boxUnit = new THREE.BoxGeometry(1, 1, 1);
   boxUnit.translate(0, 0.5, 0);
@@ -877,13 +903,29 @@ function* buildTerrainWorldGen(worldRoot) {
   const spireGeo = new THREE.CylinderGeometry(0.32, 0.65, 20, 6);
   spireGeo.translate(0, 10, 0);
 
-  // ONLY TWO authentic, cohesive, cleanly bounded Montreal urban cores across the St. Lawrence North Shore
-  // (Eliminates all fake outlying rural skyscraper clusters and dead-end spiderweb streets in empty fields!)
+  // Ten Continuous, Interconnected Greater Montreal Metropolitan Urban Districts (100% clear of ICAO runways & water!)
+  // Transforms the basin into a sprawling North American metropolis with zero sparse gaps between cores!
   const cityDistricts = [
-    // 1. Downtown Montreal Core (anchored tightly around 1000 DLG, 1250 RL, PVM & Tour de la Bourse!)
-    { cx: -1580, cz: -4780, rx: 840, rz: 600, r: 840, maxH: 154, density: 0.72, grid: 120, allowHighrise: true },
-    // 2. East Montreal / Olympic Park Neighborhood (low-to-mid-rise brick/stone around The Big O!)
-    { cx:  2480, cz: -4320, rx: 600, rz: 480, r: 600, maxH:  46, density: 0.28, grid: 120, allowHighrise: false }
+    // 1. Downtown Montreal Core & Griffintown / Old Montreal (Dense skyscraper skyline!)
+    { cx: -1580, cz: -4780, rx: 1440, rz: 1080, r: 1440, maxH: 158, towerShare: 0.42, grid: 120, allowHighrise: true },
+    // 2. Saint-Laurent / Midtown Montreal (Bridges directly into Downtown Montreal along A-15 / A-40!)
+    { cx: -1920, cz: -2800, rx: 1080, rz:  960, r: 1080, maxH:  76, towerShare: 0.13, grid: 120, allowHighrise: true },
+    // 3. East Montreal / Olympic Park / Hochelaga (Expanded dense mid-rise & residential towers!)
+    { cx:  2520, cz: -4260, rx: 1080, rz:  840, r: 1080, maxH:  66, towerShare: 0.09, grid: 120, allowHighrise: true },
+    // 4. Longueuil / South Shore Waterfront Core (East landing of Champlain Bridge along A-132!)
+    { cx:  4480, cz: -1420, rx:  720, rz: 1080, r: 1080, maxH:  78, towerShare: 0.10, grid: 120, allowHighrise: true },
+    // 5. Brossard / Mirabel East Urban-Commercial Hub (Right beside CYMX East Logistics & Airport Expressway!)
+    { cx:  1940, cz:  3260, rx: 1200, rz: 1320, r: 1320, maxH:  54, towerShare: 0.09, grid: 120, allowHighrise: true },
+    // 6. Laval / West Mirabel Urban Hub (West of Autoroute 15 & CYMX West Logistics!)
+    { cx: -2340, cz:  3180, rx: 1200, rz: 1320, r: 1320, maxH:  56, towerShare: 0.09, grid: 120, allowHighrise: true },
+    // 7. South Autoroute 50 East Urban Belt (Flanking east side of CYMX south approach!)
+    { cx:  1740, cz:  5860, rx: 1080, rz:  600, r: 1080, maxH:  36, towerShare: 0.00, grid: 120, allowHighrise: false },
+    // 8. South Autoroute 50 West Urban Belt (Flanking west side of CYMX south approach!)
+    { cx: -1960, cz:  5820, rx: 1080, rz:  600, r: 1080, maxH:  36, towerShare: 0.00, grid: 120, allowHighrise: false },
+    // 9. Chomedey / Central West Connector (Bridges Laval seamlessly northward into Midtown along A-15 & A-13!)
+    { cx: -2160, cz:   520, rx:  960, rz: 1080, r: 1080, maxH:  48, towerShare: 0.04, grid: 120, allowHighrise: true },
+    // 10. Saint-Hubert / South Shore Central Connector (Bridges Longueuil seamlessly into Mirabel East along A-132!)
+    { cx:  4160, cz:  1080, rx:  600, rz: 1200, r: 1200, maxH:  44, towerShare: 0.04, grid: 120, allowHighrise: true }
   ];
 
   // =========================================================================
@@ -1060,7 +1102,7 @@ function* buildTerrainWorldGen(worldRoot) {
           lampPos.push(lx - nx * side * 2.1, ly + 8.6, lz - nz * side * 2.1);
           lampCol.push(1.0, 0.88, 0.62);
           // Place slender 3D cobra-head streetlight poles along Quebec autoroutes (batched into 1 InstancedMesh!)
-          if (isAutoroute && highwayPoleTransforms.length < 360) {
+          if (isAutoroute && highwayPoleTransforms.length < 1400) {
             const poleYaw = Math.atan2(-nx * side, -nz * side);
             highwayPoleTransforms.push([lx, ly - 0.3, lz, poleYaw]);
           }
@@ -1152,40 +1194,60 @@ function* buildTerrainWorldGen(worldRoot) {
   const cyskOut  = airportLocalToWorld(apById.skills, 260, 420);
 
   const arterialHighways = [
-    // Autoroute 15 North-South Spine: Downtown Montreal -> Champlain West Interchange -> Smooth West Valley -> Autoroute 50
-    { width: 26, isAutoroute: true, pts: smoothHighwayPts([[-1580, -4780], [-1480, -3200], [-950, -1880], [-1420, -450], [-1480, 1200], [-1680, 3400], [-1420, 5060]]) },
+    // Autoroute 15 (6-Lane North-South Metropolitan Spine): Downtown Montreal -> Midtown -> Champlain West -> Laval -> A-50 -> South Belt
+    { width: 30, isAutoroute: true, pts: smoothHighwayPts([[-1580, -4780], [-1580, -3720], [-1480, -3000], [-950, -1880], [-1420, -450], [-1520, 1280], [-1680, 3400], [-1420, 5060], [-1420, 6250]]) },
+    // Autoroute 13 (Chomedey / West Metropolitan Expressway): Downtown West -> Saint-Laurent -> Laval -> West Island / CYEX -> A-50 South
+    { width: 28, isAutoroute: true, pts: smoothHighwayPts([[-2880, -5100], [-2760, -3680], [-2580, -2420], [-2480, -680], [-2680, 1280], [-2860, 3180], [-2680, 5060], [-2640, 6250]]) },
     // Autoroute 10 / Samuel De Champlain Bridge West & East Viaduct Approaches (deck y = WATER_LEVEL + 20.0 m!)
-    { width: 24, isAutoroute: true, pts: smoothHighwayPts([[-950, -1880], [-680, -1660], [-420, -1520]]) },
-    { width: 24, isAutoroute: true, allowOverWater: true, yEndOverride: WATER_LEVEL + 20.05, pts: [[-420, -1520], [-210, -1520]] },
-    { width: 24, isAutoroute: true, allowOverWater: true, yStartOverride: WATER_LEVEL + 20.05, pts: [[3930, -1520], [4160, -1520]] },
+    { width: 26, isAutoroute: true, pts: smoothHighwayPts([[-950, -1880], [-680, -1660], [-420, -1520]]) },
+    { width: 26, isAutoroute: true, allowOverWater: true, yEndOverride: WATER_LEVEL + 20.05, pts: [[-420, -1520], [-210, -1520]] },
+    { width: 26, isAutoroute: true, allowOverWater: true, yStartOverride: WATER_LEVEL + 20.05, pts: [[3930, -1520], [4160, -1520]] },
     // Autoroute 132 East Shore North -> Jacques-Cartier East -> Olympic Park
-    { width: 25, isAutoroute: true, pts: smoothHighwayPts([[4160, -1520], [3860, -2450], [3420, -2950], [2950, -3650], [2480, -4320]]) },
-    // Autoroute 132 East Valley South -> Autoroute 50
-    { width: 25, isAutoroute: true, pts: smoothHighwayPts([[4160, -1520], [4150, 150], [4120, 1850], [3920, 3450], [2900, 4450], [1400, 5060]]) },
-    // Autoroute 40 Metropolitan Corridor: Downtown Montreal -> CYAB Interchange -> Olympic Park
-    { width: 25, isAutoroute: true, pts: smoothHighwayPts([[-1580, -4780], [-820, -3720], [1024, -3720], [1950, -4050], [2480, -4320]]) },
+    { width: 28, isAutoroute: true, pts: smoothHighwayPts([[4160, -1520], [3860, -2450], [3420, -2950], [2950, -3650], [2520, -4260]]) },
+    // Autoroute 132 East Valley South -> Longueuil / Brossard -> Autoroute 50
+    { width: 28, isAutoroute: true, pts: smoothHighwayPts([[4160, -1520], [4150, 150], [4120, 1850], [3860, 3420], [2920, 4420], [2480, 4680], [1400, 5060]]) },
+    // Autoroute 440 / Boulevard Taschereau East Corridor (Mirabel East Commercial Hub -> A-50 -> South Belt!)
+    { width: 26, isAutoroute: true, pts: smoothHighwayPts([[4160, -1520], [3620, 420], [2820, 1980], [2480, 3260], [2480, 4680], [2460, 6250]]) },
+    // Autoroute 40 Metropolitan Corridor: West Island -> Downtown Montreal -> CYAB Interchange -> Olympic Park -> CYPR
+    { width: 28, isAutoroute: true, pts: smoothHighwayPts([[-3950, -4550], [-2760, -3680], [-1580, -3720], [-820, -3720], [1024, -3720], [1950, -4050], [2520, -4260], [3920, -3650]]) },
     // Autoroute 134 / Jacques-Cartier Bridge North & East Approaches (z = -2950, x = 1040..2760, deck y = WATER_LEVEL + 21.0 m!)
-    { width: 22, isAutoroute: true, allowOverWater: true, yEndOverride: WATER_LEVEL + 21.05, pts: [[1024, -3720], [1040, -2950]] },
-    { width: 22, isAutoroute: true, allowOverWater: true, yStartOverride: WATER_LEVEL + 21.05, pts: [[2760, -2950], [3420, -2950]] },
-    // Autoroute 50 Southern Mirabel Valley Corridor (CYEX <-> CYMX Interchange <-> CYSK — completely clear of CYMX approaches!)
-    { width: 26, isAutoroute: true, allowNearApron: true, pts: smoothHighwayPts([cyexGate, cyexOut, [-4380, 2250], [-3200, 4250], [-1420, 5060], [860, 5060], [1400, 5060], [3200, 4200], cyskOut, cyskGate]) },
+    { width: 24, isAutoroute: true, allowOverWater: true, yEndOverride: WATER_LEVEL + 21.05, pts: [[1024, -3720], [1040, -2950]] },
+    { width: 24, isAutoroute: true, allowOverWater: true, yStartOverride: WATER_LEVEL + 21.05, pts: [[2760, -2950], [3420, -2950]] },
+    // Autoroute 50 Southern Mirabel Valley Corridor (6-Lane Divided Highway: CYEX <-> A-13 <-> A-15 <-> CYMX <-> A-440 <-> CYSK!)
+    { width: 30, isAutoroute: true, allowNearApron: true, pts: smoothHighwayPts([cyexGate, cyexOut, [-4380, 2250], [-3200, 4250], [-2680, 5060], [-1420, 5060], [860, 5060], [1400, 5060], [2480, 4680], [3400, 4120], cyskOut, cyskGate]) },
+    // Boulevard des Laurentides / Southern Metropolitan Ring Expressway (crosses cleanly under CYMX 36R final approach with flowing headlights!)
+    { width: 26, isAutoroute: true, pts: smoothHighwayPts([[-3400, 5600], [-2640, 6250], [-1420, 6250], [0, 6250], [1260, 6250], [2460, 6250], [3850, 5300], [5120, 3850]]) },
+    // Boulevard Saint-Martin / Laval-Midtown East-West Commercial Arterial (CYEX -> A-13 -> A-15)
+    { width: 22, isAutoroute: true, pts: smoothHighwayPts([[-4380, 1480], [-2680, 1280], [-1520, 1280], [-780, 1180]]) },
+    // Boulevard Industriel East-West Mirabel Commercial Arterials (East Commercial Park & West Laval Corridor)
+    { width: 20, isAutoroute: true, pts: smoothHighwayPts([[860, 3260], [1620, 3260], [2480, 3260], [3860, 3420]]) },
+    { width: 20, isAutoroute: true, pts: smoothHighwayPts([[860, 2380], [1760, 2380], [2680, 2380], [4120, 1850]]) },
+    { width: 20, isAutoroute: true, pts: smoothHighwayPts([[-4120, 3180], [-2860, 3180], [-1680, 3180], [-960, 3180]]) },
 
-    // Clean Direct Airport Access Spurs (ZERO aimless rural loops, ZERO runway crossings!)
-    { width: 22, isAutoroute: true, allowNearApron: true, pts: smoothHighwayPts([cymxGate, cymxOut, [860, 3400], [860, 5060]]) },
+    // Clean Direct Airport Access Spurs (ZERO runway crossings!)
+    { width: 24, isAutoroute: true, allowNearApron: true, pts: smoothHighwayPts([cymxGate, cymxOut, [860, 3400], [860, 5060], [860, 6250]]) },
     // Grade-Separated Autoroute 50 / CYMX Mirabel Airport Trumpet Interchange Slip & Loop Ramps (with moving traffic!)
-    { width: 13.5, isAutoroute: true, pts: smoothHighwayPts([[860, 4680], [895, 4850], [990, 4985], [1160, 5060]]) },
-    { width: 13.5, isAutoroute: true, pts: smoothHighwayPts([[860, 4680], [825, 4855], [715, 4990], [540, 5060]]) },
-    { width: 13.5, isAutoroute: true, pts: smoothHighwayPts([[1160, 5060], [1030, 5135], [965, 5205], [880, 5165], [860, 5040], [860, 4820]]) },
-    // Grade-Separated Autoroute 15 / Autoroute 50 West Interchange Curved Connecting Ramps
+    { width: 14, isAutoroute: true, pts: smoothHighwayPts([[860, 4680], [895, 4850], [990, 4985], [1160, 5060]]) },
+    { width: 14, isAutoroute: true, pts: smoothHighwayPts([[860, 4680], [825, 4855], [715, 4990], [540, 5060]]) },
+    { width: 14, isAutoroute: true, pts: smoothHighwayPts([[1160, 5060], [1030, 5135], [965, 5205], [880, 5165], [860, 5040], [860, 4820]]) },
+    // Grade-Separated Autoroute 15 / Autoroute 50 Laval-Mirabel Full Interchange Ramps
     { width: 14.5, isAutoroute: true, pts: smoothHighwayPts([[-1480, 4700], [-1340, 4880], [-1120, 5040], [-920, 5060]]) },
     { width: 14.5, isAutoroute: true, pts: smoothHighwayPts([[-1840, 4880], [-1640, 5020], [-1460, 5060]]) },
-    { width: 20, allowNearApron: true, pts: smoothHighwayPts([cyabGate, cyabOut, [1024, -4600], [1024, -3720]]) },
-    { width: 20, allowNearApron: true, pts: smoothHighwayPts([cyedGate, cyedOut, [-4250, -5250], [-2850, -5100], [-1580, -4780]]) },
-    { width: 20, allowNearApron: true, pts: smoothHighwayPts([cyprGate, cyprOut, [6180, -3520], [5420, -2580], [4380, -2780], [3420, -2950]]) }
+    { width: 14.5, isAutoroute: true, pts: smoothHighwayPts([[-1420, 5360], [-1280, 5220], [-1120, 5100], [-940, 5060]]) },
+    // Grade-Separated Autoroute 15 / Autoroute 40 Metropolitan Décarie Interchange Ramps
+    { width: 15, isAutoroute: true, pts: smoothHighwayPts([[-1580, -3420], [-1440, -3560], [-1240, -3700], [-1040, -3720]]) },
+    { width: 15, isAutoroute: true, pts: smoothHighwayPts([[-1960, -3720], [-1740, -3660], [-1600, -3480], [-1580, -3260]]) },
+    // Grade-Separated Champlain East / Autoroute 132 South Shore Interchange Ramps
+    { width: 14.5, isAutoroute: true, pts: smoothHighwayPts([[3980, -1520], [4120, -1380], [4150, -1180], [4155, -960]]) },
+    { width: 14.5, isAutoroute: true, pts: smoothHighwayPts([[3980, -1520], [4100, -1680], [4020, -1960], [3920, -2220]]) },
+    // Airport Access Spurs for CYAB, CYED & CYPR
+    { width: 22, allowNearApron: true, pts: smoothHighwayPts([cyabGate, cyabOut, [1024, -4600], [1024, -3720]]) },
+    { width: 22, allowNearApron: true, pts: smoothHighwayPts([cyedGate, cyedOut, [-4250, -5250], [-2880, -5100], [-1580, -4780]]) },
+    { width: 22, allowNearApron: true, pts: smoothHighwayPts([cyprGate, cyprOut, [6180, -3520], [5420, -2580], [4380, -2780], [3420, -2950]]) }
   ];
   arterialHighways.forEach((hw) => pushRoadPolyline(hw.pts, {
     width: hw.width,
-    lampSpacing: hw.isAutoroute ? 135 : 145,
+    lampSpacing: hw.isAutoroute ? 78 : 115,
     isAutoroute: Boolean(hw.isAutoroute),
     allowNearApron: Boolean(hw.allowNearApron),
     allowOverWater: Boolean(hw.allowOverWater),
@@ -1193,32 +1255,6 @@ function* buildTerrainWorldGen(worldRoot) {
     yEndOverride: hw.yEndOverride ?? null,
     deckLift: hw.allowNearApron ? 1.24 : 1.32
   }));
-
-  // Elevated Concrete Overpass Bridges & Piers spanning A-50 at CYMX Airport Interchange (860, 5060) & A-15 Interchange (-1420, 5060)!
-  [
-    { x: 860, z: 5060, rotY: 0, span: 56, deckW: 20 },
-    { x: -1420, z: 5060, rotY: 0.14, span: 58, deckW: 22 }
-  ].forEach((ic) => {
-    const gy = sampleRoadGroundY(ic.x, ic.z);
-    const deckY = gy + 8.4;
-    // Reinforced concrete box-girder overpass span + parapet barriers + twin concrete pier bents
-    worldPropGeos.push(
-      bakeColoredWorldGeo(boxUnit, 0x9aa2ab, ic.x, deckY, ic.z, ic.deckW, 1.8, ic.span, 0, ic.rotY, 0),
-      bakeColoredWorldGeo(boxUnit, 0x3b4048, ic.x, deckY + 1.8, ic.z, ic.deckW - 1.4, 0.25, ic.span, 0, ic.rotY, 0),
-      bakeColoredWorldGeo(boxUnit, 0xb2bac2, ic.x - ic.deckW * 0.47, deckY + 1.8, ic.z, 0.9, 1.15, ic.span, 0, ic.rotY, 0),
-      bakeColoredWorldGeo(boxUnit, 0xb2bac2, ic.x + ic.deckW * 0.47, deckY + 1.8, ic.z, 0.9, 1.15, ic.span, 0, ic.rotY, 0)
-    );
-    [-19, 19].forEach((pz) => {
-      [-6.2, 6.2].forEach((px) => {
-        worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x878f98, ic.x + px, gy - 1.0, ic.z + pz, 1.8, 9.6, 1.8, 0, ic.rotY, 0));
-      });
-      worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x929aa4, ic.x, deckY - 1.2, ic.z + pz, ic.deckW - 1.5, 1.4, 2.2, 0, ic.rotY, 0));
-    });
-    // High-mast interchange luminaire tower + warm sodium halo
-    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x76808c, ic.x + 28, gy, ic.z - 26, 0.75, 28, 0.75, 0, 0, 0));
-    lampPos.push(ic.x + 28, gy + 28.6, ic.z - 26, ic.x - 28, gy + 28.6, ic.z + 26);
-    lampCol.push(1.0, 0.88, 0.64, 1.0, 0.88, 0.64);
-  });
 
   if (roadPos.length > 0) {
     const roadGeo = new THREE.BufferGeometry();
@@ -1330,86 +1366,88 @@ function* buildTerrainWorldGen(worldRoot) {
   };
 
   let bIdx = 0;
-  let tCount = 0, setbackCount = 0, att = 0;
-  const downtown = cityDistricts[0];
-  // 1. Cohesive Downtown Montreal High-Rises with Varied Proportions & Stepped Architectural Setbacks!
-  while (tCount < numTowers && att < numTowers * 28) {
-    att++;
-    const dist = downtown;
-    const rxOff = (hash2(att * 3.7, tCount * 0.9) * 2 - 1) * (dist.rx - 50);
-    const rzOff = (hash2(att * 5.3, tCount * 1.7) * 2 - 1) * (dist.rz - 50);
-    // Elliptical falloff keeps skyline tapering gracefully toward the outer boulevards!
-    const normR = Math.hypot(rxOff / dist.rx, rzOff / dist.rz);
-    if (normR > 0.94) continue;
+  let tCount = 0, setbackCount = 0;
+  // 1. Multi-Core Greater Montreal High-Rises & Secondary Skyline Nodes (Downtown, Midtown, Olympic Park, Longueuil, Brossard & Laval!)
+  cityDistricts.forEach((dist, dIdx) => {
+    if (!dist.allowHighrise || !dist.towerShare) return;
+    const targetForDist = Math.round(numTowers * dist.towerShare);
+    let placed = 0;
+    let att = 0;
+    while (placed < targetForDist && tCount < numTowers && att < targetForDist * 26) {
+      att++;
+      const rxOff = (hash2(att * 3.7 + dIdx * 13, placed * 0.9) * 2 - 1) * (dist.rx - 50);
+      const rzOff = (hash2(att * 5.3, placed * 1.7 + dIdx * 19) * 2 - 1) * (dist.rz - 50);
+      const normR = Math.hypot(rxOff / dist.rx, rzOff / dist.rz);
+      if (normR > 0.94) continue;
 
-    // Varied architectural aspect ratios (slender residential point towers + wide slab office towers!)
-    const isSlab = hash2(att * 5.9, tCount * 2.3) > 0.58;
-    const w = isSlab ? (28 + hash2(att * 7.1, 1.3) * 24) : (18 + hash2(att * 7.1, 1.3) * 16);
-    const d = isSlab ? (18 + hash2(att * 2.9, 4.7) * 14) : (18 + hash2(att * 2.9, 4.7) * 16);
-    const [bx, bz] = snapToCityBlock(dist, dist.cx + rxOff, dist.cz + rzOff, Math.max(w, d) * 0.52);
+      const isSlab = hash2(att * 5.9, placed * 2.3 + dIdx) > 0.56;
+      const w = isSlab ? (28 + hash2(att * 7.1, 1.3 + dIdx) * 24) : (18 + hash2(att * 7.1, 1.3 + dIdx) * 17);
+      const d = isSlab ? (18 + hash2(att * 2.9, 4.7 + dIdx) * 14) : (18 + hash2(att * 2.9, 4.7 + dIdx) * 17);
+      const [bx, bz] = snapToCityBlock(dist, dist.cx + rxOff, dist.cz + rzOff, Math.max(w, d) * 0.52);
 
-    if (!isClearOfAirports(bx, bz, 220, true) || !isClearOfHeroLandmarks(bx, bz, Math.max(w, d) * 0.5)) continue;
-    const gh = getTerrainHeight(bx, bz);
-    if (gh <= WATER_LEVEL + 4.5 || gh > 130) continue;
+      if (!isClearOfAirports(bx, bz, dIdx === 0 ? 220 : 140, true) || !isClearOfHeroLandmarks(bx, bz, Math.max(w, d) * 0.5)) continue;
+      if (isNearRoadSegment(bx, bz)) continue;
+      const gh = getTerrainHeight(bx, bz);
+      if (gh <= WATER_LEVEL + 4.5 || gh > 140) continue;
 
-    const core = Math.max(0, 1.0 - normR * 1.05);
-    // Respect Montreal's Mont-Royal height cap (<= 156 m so 1000 DLG, 1250 RL, PVM & Tour de la Bourse lead the skyline!)
-    const h = Math.min(156, 30 + Math.pow(hash2(att * 6.3, tCount * 3.1), 1.3) * dist.maxH * (0.28 + 0.85 * core));
-    const rotY = Math.floor(hash2(att, 9.1) * 4) * (Math.PI / 2);
+      const core = Math.max(0, 1.0 - normR * 1.05);
+      const minH = dIdx === 0 ? 32 : 22;
+      const h = Math.min(dist.maxH, minH + Math.pow(hash2(att * 6.3 + dIdx, placed * 3.1), 1.25) * (dist.maxH - minH) * (0.28 + 0.85 * core));
+      const rotY = Math.floor(hash2(att, 9.1 + dIdx) * 4) * (Math.PI / 2);
 
-    const hasSetback = h > 64 && setbackCount < numSetbacks && hash2(att * 8.3, tCount * 4.7) > 0.42;
-    const baseH = hasSetback ? h * 0.68 : h;
-    const topW = hasSetback ? w * 0.68 : w;
-    const topD = hasSetback ? d * 0.68 : d;
+      const hasSetback = h > 54 && setbackCount < numSetbacks && hash2(att * 8.3, placed * 4.7 + dIdx) > 0.44;
+      const baseH = hasSetback ? h * 0.68 : h;
+      const topW = hasSetback ? w * 0.68 : w;
+      const topD = hasSetback ? d * 0.68 : d;
 
-    const stRoll = hash2(att * 4.1, tCount * 5.3);
-    const fStyle = stRoll < 0.52 ? 0.0 : stRoll < 0.78 ? 1.0 : 2.0;
-    const bTint = towerTints[tCount % towerTints.length];
+      const stRoll = hash2(att * 4.1 + dIdx, placed * 5.3);
+      const fStyle = stRoll < 0.50 ? 0.0 : stRoll < 0.78 ? 1.0 : 2.0;
+      const bTint = towerTints[(tCount + dIdx) % towerTints.length];
 
-    dummy.position.set(bx, gh - 2.0, bz);
-    dummy.scale.set(w, baseH, d);
-    dummy.rotation.set(0, rotY, 0);
-    dummy.updateMatrix();
-    cityBuildingsMesh.setMatrixAt(bIdx, dummy.matrix);
-    facadeStyles[bIdx] = fStyle;
-    floorScales[bIdx] = Math.min(1.0, Math.max(0.28, baseH / 96.0));
-    col.setHex(bTint);
-    cityBuildingsMesh.setColorAt(bIdx, col);
-    bIdx++;
-
-    if (hasSetback) {
-      // Upper stepped architectural crown setback tier (gives true multi-massing Manhattan/Montreal silhouettes!)
-      const stepH = h - baseH;
-      dummy.position.set(bx, gh - 2.0 + baseH - 0.6, bz);
-      dummy.scale.set(topW, stepH + 0.6, topD);
+      dummy.position.set(bx, gh - 2.0, bz);
+      dummy.scale.set(w, baseH, d);
       dummy.rotation.set(0, rotY, 0);
       dummy.updateMatrix();
       cityBuildingsMesh.setMatrixAt(bIdx, dummy.matrix);
       facadeStyles[bIdx] = fStyle;
-      floorScales[bIdx] = Math.min(1.0, Math.max(0.22, stepH / 96.0));
+      floorScales[bIdx] = Math.min(1.0, Math.max(0.28, baseH / 96.0));
       col.setHex(bTint);
       cityBuildingsMesh.setColorAt(bIdx, col);
-      // Lower setback terrace parapet lip
-      worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3b424c, bx, gh - 2.0 + baseH, bz, w * 1.01, 1.1, d * 1.01, 0, rotY, 0));
-      setbackCount++;
       bIdx++;
+
+      if (hasSetback && bIdx < totalCityBldgs) {
+        const stepH = h - baseH;
+        dummy.position.set(bx, gh - 2.0 + baseH - 0.6, bz);
+        dummy.scale.set(topW, stepH + 0.6, topD);
+        dummy.rotation.set(0, rotY, 0);
+        dummy.updateMatrix();
+        cityBuildingsMesh.setMatrixAt(bIdx, dummy.matrix);
+        facadeStyles[bIdx] = fStyle;
+        floorScales[bIdx] = Math.min(1.0, Math.max(0.22, stepH / 96.0));
+        col.setHex(bTint);
+        cityBuildingsMesh.setColorAt(bIdx, col);
+        worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3b424c, bx, gh - 2.0 + baseH, bz, w * 1.01, 1.1, d * 1.01, 0, rotY, 0));
+        setbackCount++;
+        bIdx++;
+      }
+
+      const phH = 4.0 + hash2(att, 3.3 + dIdx) * 6.5;
+      worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3b424c, bx, gh - 2.0 + h, bz, topW * 1.02, 1.4, topD * 1.02, 0, rotY, 0));
+      worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x2f353e, bx, gh - 2.0 + h + 1.2, bz, topW * 0.58, phH, topD * 0.58, 0, rotY, 0));
+
+      if (h > 84) {
+        worldPropGeos.push(bakeColoredWorldGeo(spireGeo, 0x626c78, bx, gh - 2.0 + h + phH + 1.0, bz, 1, 1, 1));
+        extraRedBeacons.push([bx, gh - 2.0 + h + phH + 21.5, bz, hash2(bx, bz)]);
+      }
+
+      buildingColliders.push({ x: bx, z: bz, r: Math.max(w, d) * 0.65, topY: gh + h });
+      placed++;
+      tCount++;
     }
-
-    const phH = 4.5 + hash2(att, 3.3) * 7.5;
-    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3b424c, bx, gh - 2.0 + h, bz, topW * 1.02, 1.4, topD * 1.02, 0, rotY, 0));
-    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x2f353e, bx, gh - 2.0 + h + 1.2, bz, topW * 0.58, phH, topD * 0.58, 0, rotY, 0));
-
-    if (h > 92) {
-      worldPropGeos.push(bakeColoredWorldGeo(spireGeo, 0x626c78, bx, gh - 2.0 + h + phH + 1.0, bz, 1, 1, 1));
-      extraRedBeacons.push([bx, gh - 2.0 + h + phH + 21.5, bz, hash2(bx, bz)]);
-    }
-
-    buildingColliders.push({ x: bx, z: bz, r: Math.max(w, d) * 0.65, topY: gh + h });
-    tCount++;
-  }
+  });
   spireGeo.dispose();
 
-  // 2. Clean Bounded Mid-Rise & Low-Rise Heritage Montreal Blocks (STRICTLY inside Downtown Montreal & Olympic Park!)
+  // 2. Dense Urban City-Block Perimeter Mid-Rise & Commercial-Residential Fabric Across ALL 8 Metropolitan Districts!
   let mCount = 0;
   cityDistricts.forEach((dist, dIdx) => {
     const step = dist.grid;
@@ -1419,23 +1457,24 @@ function* buildTerrainWorldGen(worldRoot) {
       for (let gz = -halfZ; gz < halfZ && bIdx < totalCityBldgs; gz += step) {
         const blkCx = dist.cx + gx + step * 0.5;
         const blkCz = dist.cz + gz + step * 0.5;
-        // 2x2 coherent city-block fill (muted brick Q3 & Saint-Marc limestone Q1 — ZERO pitched-roof toy houses!)
-        const quads = [[-25, -25], [25, -25], [-25, 25], [25, 25]];
+        // Dense 2x2 perimeter city-block fill (only 12% open courtyard plazas -> true metropolitan urban density!)
+        const quads = [[-26, -26], [26, -26], [-26, 26], [26, 26]];
         for (let q = 0; q < quads.length && bIdx < totalCityBldgs; q++) {
           const seed = hash2((blkCx + q * 29) * 0.07, (blkCz - dIdx * 17) * 0.07);
-          if (seed < 0.22) continue; // Natural courtyards / plazas between Montreal blocks
-          const bx = blkCx + quads[q][0] + (hash2(seed * 13.1, q * 4.7) - 0.5) * 6;
-          const bz = blkCz + quads[q][1] + (hash2(q * 6.3, seed * 19.7) - 0.5) * 6;
-          if (!isClearOfAirports(bx, bz, 200, true) || !isClearOfHeroLandmarks(bx, bz, 18)) continue;
+          if (seed < 0.12) continue;
+          const bx = blkCx + quads[q][0] + (hash2(seed * 13.1, q * 4.7) - 0.5) * 5;
+          const bz = blkCz + quads[q][1] + (hash2(q * 6.3, seed * 19.7) - 0.5) * 5;
+          if (!isClearOfAirports(bx, bz, 120, true) || !isClearOfHeroLandmarks(bx, bz, 18)) continue;
+          if (isNearRoadSegment(bx, bz)) continue;
           const gh = getTerrainHeight(bx, bz);
-          if (gh <= WATER_LEVEL + 4.5 || gh > 140) continue;
+          if (gh <= WATER_LEVEL + 4.5 || gh > 145) continue;
 
-          const w = 22 + hash2(bx * 0.11, bz * 0.09) * 16;
-          const d = 20 + hash2(bz * 0.13, bx * 0.07) * 16;
+          const w = 24 + hash2(bx * 0.11, bz * 0.09) * 18;
+          const d = 22 + hash2(bz * 0.13, bx * 0.07) * 18;
           const core = Math.max(0, 1.0 - Math.hypot((bx - dist.cx) / dist.rx, (bz - dist.cz) / dist.rz));
           const h = dist.allowHighrise
-            ? (12 + hash2(bx * 0.05, bz * 0.17) * 28 * (0.45 + 0.55 * core))
-            : (10 + hash2(bx * 0.05, bz * 0.17) * 26 * (0.40 + 0.60 * core));
+            ? (13 + hash2(bx * 0.05, bz * 0.17) * 32 * (0.45 + 0.55 * core))
+            : (10 + hash2(bx * 0.05, bz * 0.17) * 20 * (0.45 + 0.55 * core));
           const rotY = Math.floor(hash2(bx * 0.19, bz * 0.23) * 4) * (Math.PI / 2);
 
           dummy.position.set(bx, gh - 2.0, bz);
@@ -1443,7 +1482,8 @@ function* buildTerrainWorldGen(worldRoot) {
           dummy.rotation.set(0, rotY, 0);
           dummy.updateMatrix();
           cityBuildingsMesh.setMatrixAt(bIdx, dummy.matrix);
-          facadeStyles[bIdx] = seed > 0.44 ? 3.0 : 1.0; // Old Montreal brick (Q3) or grey limestone (Q1)
+          // Varied authentic urban facades: brick (Q3), limestone (Q1), glass office (Q0), dark modernist (Q2)
+          facadeStyles[bIdx] = seed > 0.58 ? 3.0 : seed > 0.30 ? 1.0 : seed > 0.18 ? 0.0 : 2.0;
           floorScales[bIdx] = Math.min(1.0, Math.max(0.22, h / 64.0));
           col.setHex(midriseTints[mCount % midriseTints.length]);
           cityBuildingsMesh.setColorAt(bIdx, col);
@@ -1478,6 +1518,20 @@ function* buildTerrainWorldGen(worldRoot) {
     buildingColliders
   });
 
+  // Dense Commercial Plazas, Shopping Malls, Corporate Office Parks, Airport Hotels, Multi-Level Parking Garages & Power Corridors!
+  const urbanComm = buildUrbanCommercialInfra({
+    worldRoot,
+    worldPropGeos,
+    lampPos,
+    lampCol,
+    extraRedBeacons,
+    bakeColoredWorldGeo,
+    getTerrainHeight,
+    isClearOfAirports,
+    isNearRoadSegment,
+    buildingColliders
+  });
+
   // Commit ALL streetlamp halos (1 call), GPU blinking red obstruction lights + Mont-Royal Cross (1 call), & flowing traffic (1 call)!
   if (lampPos.length > 0) {
     const lampGeo = new THREE.BufferGeometry();
@@ -1487,10 +1541,10 @@ function* buildTerrainWorldGen(worldRoot) {
       map: createStreetLampGlowTexture(),
       color: 0xffffff,
       vertexColors: true,
-      size: 13.5,
+      size: 20.0,
       sizeAttenuation: true,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.92,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
@@ -1643,7 +1697,7 @@ function* buildTerrainWorldGen(worldRoot) {
     terrainUniforms,
     bldgMat: montrealTowerMat,
     masonryMat: heroFacadeMat,
-    lowRiseMat: null,
+    lowRiseMat: urbanComm.commercialMat,
     lampsPoints,
     buildingColliders,
     update(dt, time, skyState, fog) {

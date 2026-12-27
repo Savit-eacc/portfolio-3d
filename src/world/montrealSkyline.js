@@ -937,16 +937,28 @@ export function buildMontrealSkylineAndInfra({
   const gantrySpecs = [
     // Autoroute 15 Mirabel Airport Expressway heading north/south
     { x: 860,   z: 4200,  yaw:  0.00, span: 26, signIdx: 0 },
-    // Autoroute 15 West Valley Corridor
-    { x: -1450, z: 450,   yaw:  0.04, span: 28, signIdx: 0 },
+    // Autoroute 15 West Valley Corridor & Décarie approach
+    { x: -1450, z: 450,   yaw:  0.04, span: 30, signIdx: 0 },
+    { x: -1460, z: -2650, yaw: -0.22, span: 30, signIdx: 1 },
+    // Autoroute 13 Chomedey / Laval & Saint-Laurent Expressway
+    { x: -2680, z: 2450,  yaw:  0.06, span: 28, signIdx: 0 },
+    { x: -2640, z: -2950, yaw: -0.10, span: 28, signIdx: 1 },
+    // Autoroute 40 Metropolitan Westbound
+    { x: -2150, z: -3720, yaw:  1.57, span: 28, signIdx: 2 },
     // Autoroute 10 / Samuel De Champlain Bridge West Approach
     { x: -680,  z: -1680, yaw:  1.05, span: 28, signIdx: 1 },
-    // Autoroute 132 East Shore toward Olympic Park
+    // Autoroute 132 East Shore toward Olympic Park & CYSK
     { x: 3680,  z: -2680, yaw: -0.62, span: 28, signIdx: 2 },
+    { x: 4135,  z: 950,   yaw:  0.02, span: 28, signIdx: 2 },
+    // Autoroute 440 / Taschereau East Corridor
+    { x: 2480,  z: 3920,  yaw:  0.00, span: 26, signIdx: 2 },
+    // Autoroute 50 Eastbound & Westbound approaching Mirabel Airport (clear of runway approach splay!)
+    { x: -860,  z: 5060,  yaw:  1.57, span: 30, signIdx: 0 },
+    { x: 1640,  z: 5060,  yaw:  1.57, span: 30, signIdx: 0 },
+    // Boulevard des Laurentides Southern Ring Expressway
+    { x: 1680,  z: 6250,  yaw:  1.57, span: 26, signIdx: 2 },
     // Autoroute 134 / Jacques-Cartier North Approach
-    { x: 1032,  z: -3350, yaw:  0.02, span: 25, signIdx: 3 },
-    // Autoroute 132 East Valley toward CYSK
-    { x: 4135,  z: 950,   yaw:  0.02, span: 28, signIdx: 2 }
+    { x: 1032,  z: -3350, yaw:  0.02, span: 25, signIdx: 3 }
   ];
 
   const signGeos = [];
@@ -1011,16 +1023,28 @@ export function buildMontrealSkylineAndInfra({
     worldRoot.add(gantrySignMesh);
   }
 
-  // 3D Concrete Highway Overpasses & Piers strictly at Active Autoroute Interchanges (0 extra draw calls!)
+  // 3D Concrete Highway Overpasses, Piers & High-Mast Interchange Luminaires at Major Greater Montreal Interchanges (0 extra draw calls!)
   const overpassSpecs = [
     // Autoroute 15 / Champlain West Approach Interchange
     { x: -950,  z: -1880, yaw: 0.42, len: 135, width: 24, clearH: 7.5 },
+    // Autoroute 15 / Autoroute 40 Metropolitan Décarie Stack Interchange
+    { x: -1580, z: -3720, yaw: 1.57, len: 148, width: 26, clearH: 7.8 },
     // Autoroute 40 / Autoroute 134 Jacques-Cartier North / CYAB Interchange
     { x: 1024,  z: -3720, yaw: 1.57, len: 145, width: 24, clearH: 7.6 },
     // Autoroute 132 / Jacques-Cartier East / CYPR Interchange
     { x: 3420,  z: -2950, yaw: 0.35, len: 130, width: 23, clearH: 7.4 },
-    // Autoroute 50 / Mirabel CYMX Airport South Interchange
-    { x: 860,   z: 5060,  yaw: 1.57, len: 140, width: 24, clearH: 7.4 }
+    // Autoroute 50 / Mirabel CYMX Airport South Trumpet Interchange
+    { x: 860,   z: 5060,  yaw: 1.57, len: 145, width: 26, clearH: 7.6 },
+    // Autoroute 50 / Autoroute 15 Laval-Mirabel Interchange
+    { x: -1420, z: 5060,  yaw: 1.57, len: 145, width: 26, clearH: 7.6 },
+    // Autoroute 50 / Autoroute 13 West Mirabel Interchange
+    { x: -2680, z: 5060,  yaw: 1.57, len: 140, width: 25, clearH: 7.5 },
+    // Autoroute 50 / Autoroute 440 Brossard East Interchange
+    { x: 2480,  z: 4680,  yaw: 0.04, len: 138, width: 24, clearH: 7.5 },
+    // Autoroute 13 / Boulevard Saint-Martin Laval Interchange
+    { x: -2680, z: 1280,  yaw: 0.04, len: 132, width: 24, clearH: 7.4 },
+    // Boulevard des Laurentides / Autoroute 440 South Ring Interchange
+    { x: 2460,  z: 6250,  yaw: 1.57, len: 136, width: 24, clearH: 7.4 }
   ];
   overpassSpecs.forEach((ov) => {
     const gy = sampleRoadGroundY(ov.x, ov.z);
@@ -1044,6 +1068,11 @@ export function buildMontrealSkylineAndInfra({
       const slopePitch = dir * 0.115;
       pushProp(unitBox, 0x89929c, px, gy + ov.clearH * 0.42, pz, ov.width, 1.9, ov.len * 0.46, slopePitch, ov.yaw, 0);
     });
+    // Dual 28 m high-mast interchange luminaire towers + warm sodium lighting
+    pushProp(unitBox, 0x76808c, ov.x + 32, gy, ov.z - 28, 0.76, 28, 0.76);
+    pushProp(unitBox, 0x76808c, ov.x - 32, gy, ov.z + 28, 0.76, 28, 0.76);
+    lampPos.push(ov.x + 32, gy + 28.6, ov.z - 28, ov.x - 32, gy + 28.6, ov.z + 28);
+    lampCol.push(1.0, 0.88, 0.64, 1.0, 0.88, 0.64);
   });
 
   // =========================================================================
@@ -1190,14 +1219,17 @@ export function buildMontrealSkylineAndInfra({
     pushLanePair([1040, WATER_LEVEL + 21.1, -2950], [2760, WATER_LEVEL + 21.1, -2950], 4.8, true,  24.0, 165);
     pushLanePair([1040, WATER_LEVEL + 21.1, -2950], [2760, WATER_LEVEL + 21.1, -2950], 4.8, false, 23.0, 175);
 
-    // Arterial Quebec Autoroutes (sample terrain height along smooth spline highway chords!)
+    // Arterial Quebec Autoroutes & Major Metropolitan Expressways (dense flowing headlights & taillights across all corridors!)
     highwayPaths.forEach((hw) => {
-      if (hw.allowOverWater || hw.width < 22) return;
+      if (hw.allowOverWater || hw.width < 18) return;
+      const isMain = hw.width >= 25;
+      const spacingA = isMain ? 125 : 185;
+      const spacingB = isMain ? 135 : 195;
       for (let s = 0; s < hw.pts.length - 1; s++) {
         const [ax, az] = hw.pts[s];
         const [bx, bz] = hw.pts[s + 1];
         const segLen = Math.hypot(bx - ax, bz - az);
-        if (segLen < 70) continue;
+        if (segLen < 65) continue;
         // Subdivide long highway segments into ~350 m chords so car lights hug rolling terrain smoothly!
         const pieces = Math.max(1, Math.ceil(segLen / 350));
         for (let p = 0; p < pieces; p++) {
@@ -1207,8 +1239,9 @@ export function buildMontrealSkylineAndInfra({
           const y0 = sampleRoadGroundY(x0, z0) + 1.35;
           const y1 = sampleRoadGroundY(x1, z1) + 1.35;
           if (Math.min(y0, y1) <= WATER_LEVEL + 2.0) continue;
-          pushLanePair([x0, y0, z0], [x1, y1, z1], 4.8, true,  29.0, 210);
-          pushLanePair([x0, y0, z0], [x1, y1, z1], 4.8, false, 27.5, 220);
+          const laneOff = isMain ? 5.6 : 4.2;
+          pushLanePair([x0, y0, z0], [x1, y1, z1], laneOff, true,  isMain ? 29.5 : 22.5, spacingA);
+          pushLanePair([x0, y0, z0], [x1, y1, z1], laneOff, false, isMain ? 28.0 : 21.5, spacingB);
         }
       }
     });
@@ -1255,9 +1288,9 @@ export function buildMontrealSkylineAndInfra({
           vec3 tailCol = vec3(1.0, 0.16, 0.12);
           vColor = mix(headCol, tailCol, aIsTail);
           float edgeFade = smoothstep(0.0, 0.04, t) * smoothstep(1.0, 0.96, t);
-          vAlpha = edgeFade * (0.28 + 0.72 * smoothstep(0.08, 0.65, uDusk));
-          float baseSz = mix(5.2, 4.5, aIsTail);
-          gl_PointSize = clamp((baseSz * 280.0) / max(vDist, 35.0), 1.6, 8.5);
+          vAlpha = edgeFade * (0.34 + 0.66 * smoothstep(0.06, 0.58, uDusk));
+          float baseSz = mix(6.8, 5.8, aIsTail);
+          gl_PointSize = clamp((baseSz * 360.0) / max(vDist, 30.0), 2.2, 11.5);
         }
       `,
       fragmentShader: /* glsl */ `
