@@ -279,55 +279,76 @@ export function buildUrbanCommercialInfra({
   extraRedBeacons,
   bakeColoredWorldGeo,
   getTerrainHeight,
+  sampleRoadGroundY,
+  getMaxBuildingHeightAt,
   isClearOfAirports,
   isNearRoadSegment,
   buildingColliders
 }) {
+  const sampleG = sampleRoadGroundY || getTerrainHeight;
   const boxUnit = new THREE.BoxGeometry(1, 1, 1);
   boxUnit.translate(0, 0.5, 0);
 
   const commItems = []; // { x, y, z, w, h, d, rotY, style, vScale, tint }
 
-  const safeCheck = (x, z, rPad = 24, apMargin = 95) => {
-    if (!isClearOfAirports(x, z, apMargin, true)) return null;
-    if (isNearRoadSegment && isNearRoadSegment(x, z)) return null;
-    const h = getTerrainHeight(x, z);
-    if (h <= WATER_LEVEL + 4.2 || h > 155) return null;
-    if (rPad > 15) {
-      if (!isClearOfAirports(x + rPad, z, apMargin - 20, true)) return null;
-      if (!isClearOfAirports(x - rPad, z, apMargin - 20, true)) return null;
-      if (!isClearOfAirports(x, z + rPad, apMargin - 20, true)) return null;
-      if (!isClearOfAirports(x, z - rPad, apMargin - 20, true)) return null;
+  const safeCheck = (x, z, rPad = 24, apMargin = 95, minH = 8.0) => {
+    let maxH = Infinity;
+    if (getMaxBuildingHeightAt) {
+      maxH = getMaxBuildingHeightAt(x, z, apMargin);
+      if (maxH < minH) return null;
+      if (rPad > 15) {
+        maxH = Math.min(
+          maxH,
+          getMaxBuildingHeightAt(x + rPad, z, apMargin - 20),
+          getMaxBuildingHeightAt(x - rPad, z, apMargin - 20),
+          getMaxBuildingHeightAt(x, z + rPad, apMargin - 20),
+          getMaxBuildingHeightAt(x, z - rPad, apMargin - 20)
+        );
+        if (maxH < minH) return null;
+      }
+    } else {
+      if (!isClearOfAirports(x, z, apMargin, true)) return null;
+      if (rPad > 15) {
+        if (!isClearOfAirports(x + rPad, z, apMargin - 20, true)) return null;
+        if (!isClearOfAirports(x - rPad, z, apMargin - 20, true)) return null;
+        if (!isClearOfAirports(x, z + rPad, apMargin - 20, true)) return null;
+        if (!isClearOfAirports(x, z - rPad, apMargin - 20, true)) return null;
+      }
     }
-    return h;
+    if (isNearRoadSegment && isNearRoadSegment(x, z)) return null;
+    const h = sampleG(x, z);
+    if (h <= WATER_LEVEL + 4.2 || h > 155) return null;
+    return { gh: h, maxH };
   };
 
   // Helper: Add a commercial shopping center / retail mall with paved parking lot & yard lighting!
   const addRetailPlaza = (cx, cz, w, d, h, rotY = 0) => {
-    const gh = safeCheck(cx, cz, Math.max(w, d) * 0.45, 95);
-    if (gh === null) return false;
+    const chk = safeCheck(cx, cz, Math.max(w, d) * 0.45, 95, 7.5);
+    if (!chk) return false;
+    const gh = chk.gh;
+    const effH = Math.min(h, chk.maxH);
     const cos = Math.cos(rotY), sin = Math.sin(rotY);
     const toW = (lx, lz) => [cx + lx * cos + lz * sin, cz - lx * sin + lz * cos];
 
     // Asphalt customer parking lot & perimeter curbs baked into worldPropGeos (0 extra calls!)
-    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3b414a, cx, gh - 2.1, cz, w + 48, 2.32, d + 54, 0, rotY, 0));
+    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3b414a, cx, gh - 2.6, cz, w + 48, 3.05, d + 54, 0, rotY, 0));
 
     // Main commercial shopping strip / big-box anchor building (Q1 = retail plaza)
     const [bx, bz] = toW(0, -14);
-    commItems.push({ x: bx, y: gh - 2.0, z: bz, w, h, d, rotY, style: 1.0, vScale: 1.0, tint: 0xd6d1c8 });
-    buildingColliders.push({ x: bx, z: bz, r: Math.hypot(w, d) * 0.5, topY: gh + h });
+    commItems.push({ x: bx, y: gh - 2.0, z: bz, w, h: effH, d, rotY, style: 1.0, vScale: 1.0, tint: 0xd6d1c8 });
+    buildingColliders.push({ x: bx, z: bz, r: Math.hypot(w, d) * 0.5, topY: gh + effH });
 
     // Rooftop HVAC chillers & stepped parapet sign tower
     worldPropGeos.push(
-      bakeColoredWorldGeo(boxUnit, 0x48505a, bx, gh - 2.0 + h, bz, w * 0.24, 2.8, d * 0.18, 0, rotY, 0),
-      bakeColoredWorldGeo(boxUnit, 0x737b85, bx - w * 0.22 * cos, gh - 2.0 + h, bz + w * 0.22 * sin, 5.5, 1.8, 4.2, 0, rotY, 0),
-      bakeColoredWorldGeo(boxUnit, 0x737b85, bx + w * 0.22 * cos, gh - 2.0 + h, bz - w * 0.22 * sin, 5.5, 1.8, 4.2, 0, rotY, 0)
+      bakeColoredWorldGeo(boxUnit, 0x48505a, bx, gh - 2.0 + effH, bz, w * 0.24, 2.8, d * 0.18, 0, rotY, 0),
+      bakeColoredWorldGeo(boxUnit, 0x737b85, bx - w * 0.22 * cos, gh - 2.0 + effH, bz + w * 0.22 * sin, 5.5, 1.8, 4.2, 0, rotY, 0),
+      bakeColoredWorldGeo(boxUnit, 0x737b85, bx + w * 0.22 * cos, gh - 2.0 + effH, bz - w * 0.22 * sin, 5.5, 1.8, 4.2, 0, rotY, 0)
     );
 
     // Outparcel commercial pad (café / bank / showroom) at front corner of parking lot
     if (w >= 64) {
       const [ox, oz] = toW(w * 0.34, d * 0.5 + 10);
-      if (safeCheck(ox, oz, 12, 85) !== null) {
+      if (safeCheck(ox, oz, 12, 85, 7.5)) {
         commItems.push({ x: ox, y: gh - 2.0, z: oz, w: 22, h: 7.5, d: 16, rotY, style: 1.0, vScale: 1.0, tint: 0xcbc7bf });
       }
     }
@@ -340,7 +361,7 @@ export function buildUrbanCommercialInfra({
       for (let c = 0; c < 4; c++) {
         if (hash2(cx + r * 7 + c, cz) < 0.32) continue;
         const [px, pz] = toW(rx + c * 4.4, d * 0.5 + 4 + (r % 2) * 9);
-        worldPropGeos.push(bakeColoredWorldGeo(boxUnit, carPalette[(r * 4 + c) % carPalette.length], px, gh + 0.15, pz, 2.0, 1.45, 4.3, 0, rotY, 0));
+        worldPropGeos.push(bakeColoredWorldGeo(boxUnit, carPalette[(r * 4 + c) % carPalette.length], px, gh + 0.45, pz, 2.0, 1.45, 4.3, 0, rotY, 0));
       }
     }
 
@@ -356,19 +377,20 @@ export function buildUrbanCommercialInfra({
 
   // Helper: Add a Corporate Office Park / Airport Hotel Cluster + Multi-Level Parking Garage!
   const addOfficePark = (cx, cz, rotY = 0, tallScale = 1.0) => {
-    const gh = safeCheck(cx, cz, 52, 100);
-    if (gh === null) return false;
+    const chk = safeCheck(cx, cz, 52, 100, 12.0);
+    if (!chk) return false;
+    const gh = chk.gh;
     const cos = Math.cos(rotY), sin = Math.sin(rotY);
     const toW = (lx, lz) => [cx + lx * cos + lz * sin, cz - lx * sin + lz * cos];
 
     // Large paved corporate campus plaza slab
-    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x444b54, cx, gh - 2.1, cz, 136, 2.35, 118, 0, rotY, 0));
+    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x444b54, cx, gh - 2.6, cz, 136, 3.05, 118, 0, rotY, 0));
 
     // Twin corporate glass & precast office buildings (Q0)
     const [b1x, b1z] = toW(-28, -16);
     const [b2x, b2z] = toW( 28, -20);
-    const h1 = Math.round((24 + hash2(cx * 0.05, cz * 0.07) * 20) * tallScale);
-    const h2 = Math.round((18 + hash2(cz * 0.05, cx * 0.07) * 18) * tallScale);
+    const h1 = Math.min(chk.maxH, Math.round((24 + hash2(cx * 0.05, cz * 0.07) * 20) * tallScale));
+    const h2 = Math.min(chk.maxH, Math.round((18 + hash2(cz * 0.05, cx * 0.07) * 18) * tallScale));
     commItems.push(
       { x: b1x, y: gh - 2.0, z: b1z, w: 42, h: h1, d: 28, rotY, style: 0.0, vScale: Math.min(1.0, h1 / 36), tint: 0xcfd6de },
       { x: b2x, y: gh - 2.0, z: b2z, w: 38, h: h2, d: 26, rotY, style: 0.0, vScale: Math.min(1.0, h2 / 36), tint: 0xc4ccd4 }
@@ -385,9 +407,11 @@ export function buildUrbanCommercialInfra({
 
     // Multi-level precast concrete parking garage (Q2) flanking the office campus!
     const [pgX, pgZ] = toW(-6, 30);
-    if (safeCheck(pgX, pgZ, 24, 90) !== null) {
-      commItems.push({ x: pgX, y: gh - 2.0, z: pgZ, w: 54, h: 16.5, d: 26, rotY, style: 2.0, vScale: 0.92, tint: 0xc2c7cc });
-      buildingColliders.push({ x: pgX, z: pgZ, r: 30, topY: gh + 16.5 });
+    const pgChk = safeCheck(pgX, pgZ, 24, 90, 10.0);
+    if (pgChk) {
+      const pgH = Math.min(16.5, pgChk.maxH);
+      commItems.push({ x: pgX, y: gh - 2.0, z: pgZ, w: 54, h: pgH, d: 26, rotY, style: 2.0, vScale: Math.min(0.92, pgH / 18), tint: 0xc2c7cc });
+      buildingColliders.push({ x: pgX, z: pgZ, r: 30, topY: gh + pgH });
     }
 
     // Perimeter campus lighting
@@ -482,16 +506,18 @@ export function buildUrbanCommercialInfra({
       const bz = z.cz + Math.round(rz / 72) * 72 + (hash2(zIdx, att) - 0.5) * 18;
       const w = 22 + hash2(bx * 0.09, bz * 0.11) * 26;
       const d = 18 + hash2(bz * 0.08, bx * 0.13) * 22;
-      const gh = safeCheck(bx, bz, Math.max(w, d) * 0.5, 95);
-      if (gh === null) continue;
+      const chk = safeCheck(bx, bz, Math.max(w, d) * 0.5, 95, 7.5);
+      if (!chk) continue;
+      const gh = chk.gh;
 
       const styleRoll = hash2(bx * 0.07, bz * 0.07);
       const style = styleRoll < 0.36 ? 3.0 : styleRoll < 0.68 ? 0.0 : styleRoll < 0.86 ? 1.0 : 2.0;
-      const h = style === 1.0
+      const rawH = style === 1.0
         ? (8 + hash2(att, 1.3) * 5)
         : style === 2.0
         ? (12 + hash2(att, 2.7) * 7)
         : (13 + Math.pow(hash2(att * 2.9, zIdx + 1), 1.3) * (z.maxH - 13));
+      const h = Math.min(rawH, chk.maxH);
       const rotY = Math.floor(hash2(bx, bz) * 4) * (Math.PI / 2);
 
       commItems.push({
@@ -501,7 +527,7 @@ export function buildUrbanCommercialInfra({
         tint: commTints[(placed + zIdx) % commTints.length]
       });
       // Grounded urban asphalt lot pad under every commercial building (0 extra draw calls!)
-      worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3e444d, bx, gh - 2.15, bz, w + 14, 2.25, d + 14, 0, rotY, 0));
+      worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3e444d, bx, gh - 2.6, bz, w + 14, 3.05, d + 14, 0, rotY, 0));
       if (h > 22) {
         worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x383f48, bx, gh - 2.0 + h, bz, w * 0.45, 2.6, d * 0.45, 0, rotY, 0));
       }
@@ -520,8 +546,9 @@ export function buildUrbanCommercialInfra({
   const addPowerCorridor = (pts) => {
     for (let i = 0; i < pts.length; i++) {
       const [px, pz] = pts[i];
-      const gh = safeCheck(px, pz, 10, 140);
-      if (gh === null) continue;
+      const chk = safeCheck(px, pz, 10, 140, 34.0);
+      if (!chk) continue;
+      const gh = chk.gh;
       const yaw = i < pts.length - 1 ? Math.atan2(pts[i + 1][0] - px, pts[i + 1][1] - pz) : 0;
       const h = 32;
       // Tapered galvanized steel lattice pylon + 2 wide horizontal cross-arms
@@ -609,6 +636,7 @@ export function buildUrbanCommercialInfra({
     };
 
     const inst = new THREE.InstancedMesh(geo, commercialMat, commItems.length);
+    inst.frustumCulled = false;
     inst.castShadow = false;
     inst.receiveShadow = true;
     const dummy = new THREE.Object3D();

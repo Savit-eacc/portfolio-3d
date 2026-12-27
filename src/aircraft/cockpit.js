@@ -1050,6 +1050,10 @@ function buildA220AftBulkheadAndCabin(isHeadless) {
   const instFrame = new THREE.InstancedMesh(seatFrameGeo, seatFrameMat, totalSeats);
   const instHead = new THREE.InstancedMesh(seatHeadGeo, headEmeraldMat, totalSeats);
   const instGold = new THREE.InstancedMesh(seatGoldGeo, seatGoldMat, totalSeats);
+  instLeather.frustumCulled = false;
+  instFrame.frustumCulled = false;
+  instHead.frustumCulled = false;
+  instGold.frustumCulled = false;
   const dummy = new THREE.Object3D();
   let sIdx = 0;
   for (let r = 0; r < rows; r++) {

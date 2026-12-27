@@ -264,10 +264,13 @@ export function buildAirportLogistics({
   extraRedBeacons,
   bakeColoredWorldGeo,
   getTerrainHeight,
+  sampleRoadGroundY,
+  getMaxBuildingHeightAt,
   isClearOfAirports,
   isNearRoadSegment,
   buildingColliders
 }) {
+  const sampleG = sampleRoadGroundY || getTerrainHeight;
   const boxUnit = new THREE.BoxGeometry(1, 1, 1);
   boxUnit.translate(0, 0.5, 0);
 
@@ -275,27 +278,33 @@ export function buildAirportLogistics({
   const boxInstances = [];    // { x, y, z, w, h, d, rotY, tint } (semi-trailers + stacked ISO shipping containers)
   const tankInstances = [];   // { x, y, z, r, h, tint }
 
-  const safeGround = (x, z, clearance = 90) => {
-    if (!isClearOfAirports(x, z, clearance, true)) return null;
+  const safeGround = (x, z, clearance = 90, reqH = 12) => {
+    if (getMaxBuildingHeightAt) {
+      if (getMaxBuildingHeightAt(x, z, clearance) < reqH) return null;
+    } else if (!isClearOfAirports(x, z, clearance, true)) {
+      return null;
+    }
     if (isNearRoadSegment && isNearRoadSegment(x, z)) return null;
-    const h = getTerrainHeight(x, z);
+    const h = sampleG(x, z);
     if (h <= WATER_LEVEL + 4.0 || h > 160) return null;
     return h;
   };
 
   // Helper: Add a sprawling distribution warehouse + asphalt loading yard + rooftop HVAC units + docked 53-ft trailers!
   const addWarehouse = (x, z, w, h, d, rotY, tint = 0xd6dce2, dockSide = 1) => {
-    const gh = safeGround(x, z, 95);
+    const gh = safeGround(x, z, 95, h + 2);
     if (gh === null) return false;
     // Also check corners stay above water and clear of airports
     const rMax = Math.hypot(w, d) * 0.5;
-    if (!isClearOfAirports(x + rMax * 0.6, z, 65, true) || !isClearOfAirports(x - rMax * 0.6, z, 65, true)) return false;
+    if (getMaxBuildingHeightAt) {
+      if (getMaxBuildingHeightAt(x + rMax * 0.6, z, 65) < h || getMaxBuildingHeightAt(x - rMax * 0.6, z, 65) < h) return false;
+    } else if (!isClearOfAirports(x + rMax * 0.6, z, 65, true) || !isClearOfAirports(x - rMax * 0.6, z, 65, true)) return false;
 
     whInstances.push({ x, y: gh - 2.2, z, w, h, d, rotY, tint });
     buildingColliders.push({ x, z, r: rMax * 0.85, topY: gh + h });
 
     // Paved industrial concrete/asphalt loading apron pad baked into worldPropGeos (0 extra draw calls!)
-    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x454b54, x, gh - 2.15, z, w + 32, 2.35, d + 34, 0, rotY, 0));
+    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x454b54, x, gh - 2.6, z, w + 32, 3.05, d + 34, 0, rotY, 0));
 
     // Rooftop HVAC chillers & exhaust penthouses
     const cos = Math.cos(rotY), sin = Math.sin(rotY);
@@ -344,7 +353,7 @@ export function buildAirportLogistics({
     const toW = (lx, lz) => [cx + lx * cos + lz * sin, cz - lx * sin + lz * cos];
 
     // Heavy reinforced concrete container-yard slab
-    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x525861, cx, gh - 2.1, cz, yardW, 2.35, yardD, 0, rotY, 0));
+    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x525861, cx, gh - 2.6, cz, yardW, 3.05, yardD, 0, rotY, 0));
 
     // Muted, realistic maritime container colors (zero cartoon primary colors!)
     const containerPalette = [0x8c443c, 0x42566b, 0x4b6150, 0x7b7158, 0x5c6470, 0x6f4b42, 0x4f687a, 0x9aa3ad];
@@ -595,6 +604,7 @@ export function buildAirportLogistics({
     };
 
     const whMesh = new THREE.InstancedMesh(whGeo, whMat, whInstances.length);
+    whMesh.frustumCulled = false;
     whMesh.castShadow = false;
     whMesh.receiveShadow = true;
     for (let i = 0; i < whInstances.length; i++) {
@@ -627,6 +637,7 @@ export function buildAirportLogistics({
       envMapIntensity: 1.05
     });
     const contMesh = new THREE.InstancedMesh(boxUnit.clone(), contMat, boxInstances.length);
+    contMesh.frustumCulled = false;
     contMesh.castShadow = false;
     contMesh.receiveShadow = false;
     for (let i = 0; i < boxInstances.length; i++) {
@@ -659,6 +670,7 @@ export function buildAirportLogistics({
       envMapIntensity: 1.25
     });
     const tankMesh = new THREE.InstancedMesh(tankGeo, tankMat, tankInstances.length);
+    tankMesh.frustumCulled = false;
     tankMesh.castShadow = false;
     tankMesh.receiveShadow = true;
     for (let i = 0; i < tankInstances.length; i++) {

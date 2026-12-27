@@ -1018,6 +1018,7 @@ export function buildMontrealSkylineAndInfra({
       emissiveIntensity: 0.25
     });
     gantrySignMesh = new THREE.Mesh(mergedSigns, signMat);
+    gantrySignMesh.frustumCulled = false;
     gantrySignMesh.matrixAutoUpdate = false;
     gantrySignMesh.updateMatrix();
     worldRoot.add(gantrySignMesh);
@@ -1125,6 +1126,8 @@ export function buildMontrealSkylineAndInfra({
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `
+        #include <common>
+        #include <logdepthbuf_pars_vertex>
         attribute vec3 aColor;
         attribute float aPhase;
         attribute float aSize;
@@ -1137,6 +1140,7 @@ export function buildMontrealSkylineAndInfra({
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           vDist = length(mv.xyz);
           gl_Position = projectionMatrix * mv;
+          #include <logdepthbuf_vertex>
           float pulse = 1.0;
           if (aPhase >= 0.0) {
             // Transport Canada aviation obstruction red beacon (~0.85 Hz smooth pulse!)
@@ -1152,6 +1156,7 @@ export function buildMontrealSkylineAndInfra({
         }
       `,
       fragmentShader: /* glsl */ `
+        #include <logdepthbuf_pars_fragment>
         varying vec3 vColor;
         varying float vAlpha;
         varying float vDist;
@@ -1165,6 +1170,7 @@ export function buildMontrealSkylineAndInfra({
           float halo = exp(-r2 * 1.9) * 0.42;
           float fogAtten = exp(-pow(vDist * uFogDensity * 0.75, 2.0));
           gl_FragColor = vec4(vColor * (core + halo) * 1.35, (core + halo) * vAlpha * fogAtten);
+          #include <logdepthbuf_fragment>
         }
       `
     });
@@ -1268,6 +1274,8 @@ export function buildMontrealSkylineAndInfra({
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `
+        #include <common>
+        #include <logdepthbuf_pars_vertex>
         attribute vec3 aEndPos;
         attribute float aPhase;
         attribute float aSpeed;
@@ -1283,6 +1291,7 @@ export function buildMontrealSkylineAndInfra({
           vec4 mv = modelViewMatrix * vec4(wPos, 1.0);
           vDist = length(mv.xyz);
           gl_Position = projectionMatrix * mv;
+          #include <logdepthbuf_vertex>
           // Warm-white headlights vs crisp ruby-red taillights (subtle in bright midday, radiant at sunset & night!)
           vec3 headCol = vec3(1.0, 0.94, 0.78);
           vec3 tailCol = vec3(1.0, 0.16, 0.12);
@@ -1294,6 +1303,7 @@ export function buildMontrealSkylineAndInfra({
         }
       `,
       fragmentShader: /* glsl */ `
+        #include <logdepthbuf_pars_fragment>
         varying vec3 vColor;
         varying float vAlpha;
         varying float vDist;
@@ -1305,6 +1315,7 @@ export function buildMontrealSkylineAndInfra({
           float g = exp(-r2 * 4.5);
           float fogAtten = exp(-pow(vDist * uFogDensity * 0.85, 2.0));
           gl_FragColor = vec4(vColor * g * 1.45, g * vAlpha * fogAtten);
+          #include <logdepthbuf_fragment>
         }
       `
     });

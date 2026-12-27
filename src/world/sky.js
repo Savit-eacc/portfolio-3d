@@ -22,7 +22,11 @@ export class SkyAtmosphereSystem {
     // 1. Physical Preetham / Rayleigh + Mie Sky Dome (always centered on camera!)
     // Soft-knee compress Three.js r185 `texColor`, blend rich sunset chrominance, add smooth horizon haze & 1-LSB anti-banding!
     this.sky = new Sky();
-    this.sky.scale.setScalar(85000);
+    this.sky.scale.setScalar(95000);
+    this.sky.frustumCulled = false;
+    this.sky.renderOrder = -100;
+    this.sky.material.depthTest = false;
+    this.sky.material.depthWrite = false;
     this.sky.material.uniforms.uSunsetGlow = { value: 0.0 };
     this.sky.material.uniforms.uHorizonBlend = { value: new THREE.Color(0xd99672) };
     this.sky.material.fragmentShader = this.sky.material.fragmentShader

@@ -133,6 +133,8 @@ export function buildWaterSurface(worldRoot) {
   };
 
   const vertexShader = /* glsl */ `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
     varying vec3 vViewVec;
     varying vec2 vUvSwell;
     varying vec2 vUvChop;
@@ -150,10 +152,12 @@ export function buildWaterSurface(worldRoot) {
       vUvChop  = wp.xz * ${CHOP_SCALE.toFixed(6)} + uUvOffChop;
       vUvMacro = wp.xz * ${MACRO_SCALE.toFixed(6)} + uUvOffMacro;
       gl_Position = projectionMatrix * viewMatrix * wp;
+      #include <logdepthbuf_vertex>
     }
   `;
 
   const fragmentShader = /* glsl */ `
+    #include <logdepthbuf_pars_fragment>
     varying vec3 vViewVec;
     varying vec2 vUvSwell;
     varying vec2 vUvChop;
@@ -264,12 +268,13 @@ export function buildWaterSurface(worldRoot) {
       col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
       gl_FragColor = vec4(col, 1.0);
+      #include <logdepthbuf_fragment>
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }
   `;
 
-  // Neutral depth bias (0, 0) while terrainMat uses (+4, +12) -> crisp shoreline with ZERO Z-fighting!
+  // Exact physical water depth (matches logarithmic depth buffer with zero terrain bleed-through!)
   const material = new THREE.ShaderMaterial({
     uniforms,
     vertexShader,
@@ -281,6 +286,7 @@ export function buildWaterSurface(worldRoot) {
   const mesh = new THREE.Mesh(geo, material);
   mesh.position.y = WATER_LEVEL;
   mesh.renderOrder = 0;
+  mesh.frustumCulled = false;
   worldRoot.add(mesh);
 
   let driftTime = 0;

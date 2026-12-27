@@ -2225,6 +2225,7 @@ function createCadA220Model() {
     side: THREE.DoubleSide
   });
   const gearDoorsInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), gearDoorsMat, 4);
+  gearDoorsInst.frustumCulled = false;
   body.add(gearDoorsInst);
   const _doorDummy = new THREE.Object3D();
   const _doorOffsetM = new THREE.Matrix4();
@@ -2273,6 +2274,7 @@ function createCadA220Model() {
     new THREE.MeshBasicMaterial({ color: 0xffffff }),
     navBulbSpecs.length
   );
+  navBulbInst.frustumCulled = false;
   const _navDummy = new THREE.Object3D();
   navBulbSpecs.forEach((sp, i) => {
     _navDummy.position.set(...sp.pos);

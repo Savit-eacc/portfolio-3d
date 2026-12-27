@@ -176,6 +176,52 @@ export function isClearOfAirports(x, z, extraMargin = 140, isBuilding = false) {
   return true;
 }
 
+/**
+ * True ICAO Annex 14 Obstacle Limitation Surface height cap (in meters AGL):
+ * - 0 m strictly inside immediate airfield perimeter fences & inner 720 m precision approach clearway
+ * - Smoothly rising conservative 2.3° approach clearance envelope (with 18 m extra margin below 3° ILS glideslope)
+ *   from 720 m..4,600 m past runway thresholds -> allows realistic low-rise cities, commercial plazas & parks
+ *   under outer approaches while keeping every approach 50-180 m obstacle-free!
+ */
+export function getMaxBuildingHeightAt(x, z, extraMargin = 95) {
+  let maxH = Infinity;
+  let gh = null;
+  for (let i = 0; i < AIRPORTS_DATA.length; i++) {
+    const ap = AIRPORTS_DATA[i];
+    const dx = x - ap.x;
+    const dz = z - ap.z;
+    const cos = Math.cos(ap.angle);
+    const sin = Math.sin(ap.angle);
+    const lx = dx * cos - dz * sin;
+    const lz = dx * sin + dz * cos;
+
+    // 1. Immediate airfield, parallel taxiway, apron & dual-runway perimeter box (0 m)
+    const minX = (ap.hasDualRunway ? -430 : -280) - extraMargin;
+    const maxX = 290 + extraMargin;
+    if (lx > minX && lx < maxX && Math.abs(lz) < RUNWAY_HALF_LEN + 920 + extraMargin) {
+      return 0;
+    }
+
+    // 2. Precision ILS Approach & Departure Splay Funnel
+    const distPastThresh = Math.abs(lz) - RUNWAY_HALF_LEN;
+    if (distPastThresh > 0 && distPastThresh < 4600) {
+      const splayHalfW = 265 + distPastThresh * 0.12;
+      const leftBound = (ap.hasDualRunway ? -190 : 0) - splayHalfW;
+      const rightBound = splayHalfW;
+      if (lx > leftBound && lx < rightBound) {
+        if (distPastThresh <= 720) return 0;
+        if (gh === null) gh = getTerrainHeight(x, z);
+        // Conservative ~2.3° clearance surface + 18 m safety margin below the 3.0° glideslope!
+        const safeTopY = ap.elevation + (distPastThresh - 720) * 0.040 - 18.0;
+        const allowed = safeTopY - gh;
+        if (allowed < 7.0) return 0;
+        maxH = Math.min(maxH, Math.min(28.0, allowed));
+      }
+    }
+  }
+  return maxH;
+}
+
 function createTerrainDetailTextures() {
   if (typeof document === 'undefined') return { map: null, bumpMap: null };
   const size = 256;
@@ -660,10 +706,7 @@ function* buildTerrainWorldGen(worldRoot) {
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.92,
-    metalness: 0.02,
-    polygonOffset: true,
-    polygonOffsetFactor: 4,
-    polygonOffsetUnits: 12
+    metalness: 0.02
   });
   terrainMat.onBeforeCompile = (shader) => {
     shader.uniforms.uCloudShadowOffset = terrainUniforms.uCloudShadowOffset;
@@ -763,6 +806,7 @@ function* buildTerrainWorldGen(worldRoot) {
   };
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
   terrainMesh.receiveShadow = true;
+  terrainMesh.frustumCulled = false;
   terrainMesh.matrixAutoUpdate = false;
   terrainMesh.updateMatrix();
   worldRoot.add(terrainMesh);
@@ -888,7 +932,7 @@ function* buildTerrainWorldGen(worldRoot) {
 
   const numTowers = 520;
   const numSetbacks = 180; // Architectural stepped upper tiers & podiums on tall Montreal towers!
-  const numMidrise = 9200; // Full capacity across ALL 10 continuous Greater Montreal metropolitan districts (1 draw call!)
+  const numMidrise = 15500; // Full capacity across ALL 10 continuous Greater Montreal metropolitan districts (1 draw call!)
   const totalCityBldgs = numTowers + numSetbacks + numMidrise;
   const boxUnit = new THREE.BoxGeometry(1, 1, 1);
   boxUnit.translate(0, 0.5, 0);
@@ -898,6 +942,7 @@ function* buildTerrainWorldGen(worldRoot) {
   cityBoxGeo.setAttribute('aFacadeStyle', new THREE.InstancedBufferAttribute(facadeStyles, 1));
   cityBoxGeo.setAttribute('aFloorScale', new THREE.InstancedBufferAttribute(floorScales, 1));
   const cityBuildingsMesh = new THREE.InstancedMesh(cityBoxGeo, montrealTowerMat, totalCityBldgs);
+  cityBuildingsMesh.frustumCulled = false;
   cityBuildingsMesh.castShadow = false;
   cityBuildingsMesh.receiveShadow = false;
   const spireGeo = new THREE.CylinderGeometry(0.32, 0.65, 20, 6);
@@ -961,6 +1006,7 @@ function* buildTerrainWorldGen(worldRoot) {
     montreal.heroFacadeGeos.forEach((g) => g.dispose());
     if (mergedHero) {
       const heroMesh = new THREE.Mesh(mergedHero, heroFacadeMat);
+      heroMesh.frustumCulled = false;
       heroMesh.matrixAutoUpdate = false;
       heroMesh.updateMatrix();
       worldRoot.add(heroMesh);
@@ -1022,7 +1068,8 @@ function* buildTerrainWorldGen(worldRoot) {
         const hB = sampleRoadGroundY(bx, bz);
         const hM = sampleRoadGroundY(mx, mz);
 
-        if (!allowOverWater && Math.min(getTerrainHeight(ax, az), getTerrainHeight(bx, bz), getTerrainHeight(mx, mz)) <= WATER_LEVEL + 1.4) {
+        const minWaterElev = opts.minGroundY ?? (WATER_LEVEL + 1.4);
+        if (!allowOverWater && Math.min(getTerrainHeight(ax, az), getTerrainHeight(bx, bz), getTerrainHeight(mx, mz)) <= minWaterElev) {
           vAccum += subLen;
           continue;
         }
@@ -1122,8 +1169,8 @@ function* buildTerrainWorldGen(worldRoot) {
     }
   };
 
-  // 1. Cleanly Bounded Rectangular Urban Street Grids Inside ONLY Downtown Montreal & Olympic Park
-  // Every street terminates cleanly at the bounding perimeter boulevard — ZERO dead-end stubs sticking into open grass!
+  // 1. Cleanly Bounded Rectangular Urban Street Grids Inside All 10 Greater Montreal Districts
+  // Strictly clipped to dry buildable land (minGroundY = WATER_LEVEL + 3.5) so zero empty street squares extend over lake edges!
   cityDistricts.forEach((d) => {
     const step = d.grid;
     const halfX = Math.floor(d.rx / step) * step;
@@ -1135,7 +1182,8 @@ function* buildTerrainWorldGen(worldRoot) {
       pushRoadPolyline([[d.cx + ox, d.cz - halfZ], [d.cx + ox, d.cz + halfZ]], {
         width: isMain ? 19.0 : 13.5,
         lampSpacing: isMain ? 120 : 190,
-        deckLift: isMain ? 1.16 : 1.02
+        deckLift: isMain ? 1.16 : 1.02,
+        minGroundY: WATER_LEVEL + 3.5
       });
     }
     // East-West Cross-Streets cleanly bounded between [cx - halfX .. cx + halfX]
@@ -1145,7 +1193,8 @@ function* buildTerrainWorldGen(worldRoot) {
       pushRoadPolyline([[d.cx - halfX, d.cz + oz], [d.cx + halfX, d.cz + oz]], {
         width: isMain ? 19.0 : 13.5,
         lampSpacing: isMain ? 120 : 190,
-        deckLift: isMain ? 1.22 : 1.08
+        deckLift: isMain ? 1.22 : 1.08,
+        minGroundY: WATER_LEVEL + 3.5
       });
     }
   });
@@ -1276,6 +1325,7 @@ function* buildTerrainWorldGen(worldRoot) {
     });
     const roadMesh = new THREE.Mesh(roadGeo, roadMat);
     roadMesh.receiveShadow = true;
+    roadMesh.frustumCulled = false;
     roadMesh.matrixAutoUpdate = false;
     roadMesh.updateMatrix();
     worldRoot.add(roadMesh);
@@ -1299,6 +1349,7 @@ function* buildTerrainWorldGen(worldRoot) {
     [pShaft, pArm, pHead, ...poleParts].forEach((g) => g.dispose());
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x8b95a2, roughness: 0.42, metalness: 0.68 });
     const polesInst = new THREE.InstancedMesh(poleGeo, poleMat, highwayPoleTransforms.length);
+    polesInst.frustumCulled = false;
     const pDummy = new THREE.Object3D();
     for (let i = 0; i < highwayPoleTransforms.length; i++) {
       const [px, py, pz, yaw] = highwayPoleTransforms[i];
@@ -1447,8 +1498,14 @@ function* buildTerrainWorldGen(worldRoot) {
   });
   spireGeo.dispose();
 
-  // 2. Dense Urban City-Block Perimeter Mid-Rise & Commercial-Residential Fabric Across ALL 8 Metropolitan Districts!
+  // 2. Dense Zero-Empty-Lot Urban City Landscape Across ALL 10 Metropolitan Districts!
+  //    Every single square block between city roads becomes one of 3 authentic urban uses (ZERO empty bare squares!):
+  //      (A) Lush Municipal Urban Park / Sports Field / Tree-Lined Civic Square (~9.5% of blocks + low-height approach blocks)
+  //      (B) Paved Surface Parking Lot with Parked Cars, Lighting & Corner Commercial Pavilion (~7% of blocks)
+  //      (C) Full 4-Quadrant Montreal Perimeter-Block Urban Mid-Rises on a Continuous Weathered Concrete/Asphalt Plinth (~83.5%)
   let mCount = 0;
+  const parkTreeCoords = [];
+  const parkedCarColors = [0x6c747e, 0x3b424c, 0xa8aeb6, 0x5c4743, 0x445260, 0x878d96];
   cityDistricts.forEach((dist, dIdx) => {
     const step = dist.grid;
     const halfX = Math.floor(dist.rx / step) * step;
@@ -1457,24 +1514,112 @@ function* buildTerrainWorldGen(worldRoot) {
       for (let gz = -halfZ; gz < halfZ && bIdx < totalCityBldgs; gz += step) {
         const blkCx = dist.cx + gx + step * 0.5;
         const blkCz = dist.cz + gz + step * 0.5;
-        // Dense 2x2 perimeter city-block fill (only 12% open courtyard plazas -> true metropolitan urban density!)
-        const quads = [[-26, -26], [26, -26], [-26, 26], [26, 26]];
+        if (!isClearOfHeroLandmarks(blkCx, blkCz, 40)) continue;
+        // Skip blocks sitting inside an immediate runway/apron fence
+        if (!isClearOfAirports(blkCx, blkCz, 75, false)) continue;
+        const ghBlk = sampleRoadGroundY(blkCx, blkCz);
+        if (ghBlk <= WATER_LEVEL + 3.2 || ghBlk > 148) continue;
+
+        const blkMaxH = getMaxBuildingHeightAt(blkCx, blkCz, 85);
+        const blkRoll = hash2((blkCx * 0.019) + dIdx * 3.7, (blkCz * 0.019) - dIdx * 2.3);
+
+        // (A) Authentic Municipal Urban Park / Sports Field / Tree-Lined Civic Plaza
+        if (blkMaxH < 8.5 || blkRoll < 0.095) {
+          // Lush muted park grass pad grounded cleanly above terrain mesh
+          worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3d5437, blkCx, ghBlk - 2.6, blkCz, 94, 2.98, 94));
+          const isSportsField = hash2(blkCx * 0.07, blkCz * 0.11) > 0.48;
+          if (isSportsField) {
+            // Community soccer / athletics turf pitch + crisp off-white pitch markings + compact bleacher/pavilion!
+            worldPropGeos.push(
+              bakeColoredWorldGeo(boxUnit, 0x44633a, blkCx, ghBlk + 0.40, blkCz, 66, 0.12, 46),
+              bakeColoredWorldGeo(boxUnit, 0xd8dde2, blkCx, ghBlk + 0.52, blkCz - 22.2, 64, 0.06, 0.8),
+              bakeColoredWorldGeo(boxUnit, 0xd8dde2, blkCx, ghBlk + 0.52, blkCz + 22.2, 64, 0.06, 0.8),
+              bakeColoredWorldGeo(boxUnit, 0xd8dde2, blkCx - 31.8, ghBlk + 0.52, blkCz, 0.8, 0.06, 45),
+              bakeColoredWorldGeo(boxUnit, 0xd8dde2, blkCx + 31.8, ghBlk + 0.52, blkCz, 0.8, 0.06, 45),
+              bakeColoredWorldGeo(boxUnit, 0xd8dde2, blkCx, ghBlk + 0.52, blkCz, 0.8, 0.06, 45),
+              bakeColoredWorldGeo(boxUnit, 0x7b838d, blkCx, ghBlk + 0.40, blkCz + 32, 34, 3.2, 6.5)
+            );
+            if (blkMaxH >= 14) {
+              parkTreeCoords.push([blkCx - 38, blkCz - 34], [blkCx + 38, blkCz - 34], [blkCx - 38, blkCz + 34], [blkCx + 38, blkCz + 34]);
+            }
+          } else {
+            // Tree-lined Civic Square with criss-crossing pedestrian concrete footpaths + central granite plaza!
+            worldPropGeos.push(
+              bakeColoredWorldGeo(boxUnit, 0x9fa6ae, blkCx, ghBlk + 0.40, blkCz, 90, 0.10, 5.2),
+              bakeColoredWorldGeo(boxUnit, 0x9fa6ae, blkCx, ghBlk + 0.40, blkCz, 5.2, 0.10, 90),
+              bakeColoredWorldGeo(boxUnit, 0x8d959e, blkCx, ghBlk + 0.44, blkCz, 24, 0.14, 24),
+              bakeColoredWorldGeo(boxUnit, 0x5c6670, blkCx, ghBlk + 0.55, blkCz, 7.5, 1.2, 7.5)
+            );
+            if (blkMaxH >= 14) {
+              parkTreeCoords.push(
+                [blkCx - 26, blkCz - 26], [blkCx + 26, blkCz - 26],
+                [blkCx - 26, blkCz + 26], [blkCx + 26, blkCz + 26],
+                [blkCx - 34, blkCz + 2],  [blkCx + 34, blkCz - 2]
+              );
+            }
+          }
+          continue;
+        }
+
+        // (B) Urban Paved Surface Parking Lot + Parked Cars + Corner Commercial Retail Building
+        if (blkRoll < 0.165) {
+          worldPropGeos.push(
+            bakeColoredWorldGeo(boxUnit, 0x363c44, blkCx, ghBlk - 2.6, blkCz, 94, 3.00, 94),
+            bakeColoredWorldGeo(boxUnit, 0x7e8690, blkCx, ghBlk + 0.40, blkCz - 45.5, 94, 0.22, 1.8),
+            bakeColoredWorldGeo(boxUnit, 0x7e8690, blkCx, ghBlk + 0.40, blkCz + 45.5, 94, 0.22, 1.8)
+          );
+          // Corner 1-2 story retail/commercial pavilion
+          const pavX = blkCx - 24, pavZ = blkCz - 24;
+          if (!isNearRoadSegment(pavX, pavZ) && bIdx < totalCityBldgs) {
+            const pavH = Math.min(blkMaxH, 8.5 + hash2(blkCx, blkCz) * 5.0);
+            dummy.position.set(pavX, ghBlk - 1.8, pavZ);
+            dummy.scale.set(34, pavH, 28);
+            dummy.rotation.set(0, 0, 0);
+            dummy.updateMatrix();
+            cityBuildingsMesh.setMatrixAt(bIdx, dummy.matrix);
+            facadeStyles[bIdx] = 1.0;
+            floorScales[bIdx] = Math.min(1.0, pavH / 64.0);
+            col.setHex(0xcbc4ba);
+            cityBuildingsMesh.setColorAt(bIdx, col);
+            bIdx++;
+            mCount++;
+          }
+          // Rows of parked cars across the lot + light mast
+          for (let row = 0; row < 3; row++) {
+            const rz = blkCz - 8 + row * 18;
+            for (let c = 0; c < 8; c++) {
+              if (hash2(blkCx + row * 13 + c * 5, blkCz) < 0.35) continue;
+              const cx = blkCx - 30 + c * 8.6;
+              worldPropGeos.push(bakeColoredWorldGeo(boxUnit, parkedCarColors[(row * 8 + c) % parkedCarColors.length], cx, ghBlk + 0.42, rz, 2.1, 1.45, 4.4));
+            }
+          }
+          lampPos.push(blkCx + 24, ghBlk + 12.5, blkCz + 22);
+          lampCol.push(1.0, 0.89, 0.68);
+          continue;
+        }
+
+        // (C) Dense Montreal Perimeter-Block Mixed-Use Urban Fabric (100% paved urban block plinth + ALL 4 quadrants filled!)
+        worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3b4149, blkCx, ghBlk - 2.6, blkCz, 94, 2.96, 94));
+        const quads = [[-25, -25], [25, -25], [-25, 25], [25, 25]];
+        let quadsPlaced = 0;
         for (let q = 0; q < quads.length && bIdx < totalCityBldgs; q++) {
           const seed = hash2((blkCx + q * 29) * 0.07, (blkCz - dIdx * 17) * 0.07);
-          if (seed < 0.12) continue;
-          const bx = blkCx + quads[q][0] + (hash2(seed * 13.1, q * 4.7) - 0.5) * 5;
-          const bz = blkCz + quads[q][1] + (hash2(q * 6.3, seed * 19.7) - 0.5) * 5;
-          if (!isClearOfAirports(bx, bz, 120, true) || !isClearOfHeroLandmarks(bx, bz, 18)) continue;
+          const bx = blkCx + quads[q][0] + (hash2(seed * 13.1, q * 4.7) - 0.5) * 4;
+          const bz = blkCz + quads[q][1] + (hash2(q * 6.3, seed * 19.7) - 0.5) * 4;
+          if (!isClearOfHeroLandmarks(bx, bz, 18)) continue;
           if (isNearRoadSegment(bx, bz)) continue;
-          const gh = getTerrainHeight(bx, bz);
-          if (gh <= WATER_LEVEL + 4.5 || gh > 145) continue;
+          const quadMaxH = getMaxBuildingHeightAt(bx, bz, 85);
+          if (quadMaxH < 7.0) continue;
+          const gh = sampleRoadGroundY(bx, bz);
+          if (gh <= WATER_LEVEL + 3.2 || gh > 148) continue;
 
-          const w = 24 + hash2(bx * 0.11, bz * 0.09) * 18;
-          const d = 22 + hash2(bz * 0.13, bx * 0.07) * 18;
+          const w = 27 + hash2(bx * 0.11, bz * 0.09) * 14;
+          const d = 25 + hash2(bz * 0.13, bx * 0.07) * 14;
           const core = Math.max(0, 1.0 - Math.hypot((bx - dist.cx) / dist.rx, (bz - dist.cz) / dist.rz));
-          const h = dist.allowHighrise
-            ? (13 + hash2(bx * 0.05, bz * 0.17) * 32 * (0.45 + 0.55 * core))
-            : (10 + hash2(bx * 0.05, bz * 0.17) * 20 * (0.45 + 0.55 * core));
+          const rawH = dist.allowHighrise
+            ? (12 + hash2(bx * 0.05, bz * 0.17) * 32 * (0.45 + 0.55 * core))
+            : (10 + hash2(bx * 0.05, bz * 0.17) * 18 * (0.45 + 0.55 * core));
+          const h = Math.min(rawH, quadMaxH);
           const rotY = Math.floor(hash2(bx * 0.19, bz * 0.23) * 4) * (Math.PI / 2);
 
           dummy.position.set(bx, gh - 2.0, bz);
@@ -1483,12 +1628,17 @@ function* buildTerrainWorldGen(worldRoot) {
           dummy.updateMatrix();
           cityBuildingsMesh.setMatrixAt(bIdx, dummy.matrix);
           // Varied authentic urban facades: brick (Q3), limestone (Q1), glass office (Q0), dark modernist (Q2)
-          facadeStyles[bIdx] = seed > 0.58 ? 3.0 : seed > 0.30 ? 1.0 : seed > 0.18 ? 0.0 : 2.0;
+          facadeStyles[bIdx] = seed > 0.56 ? 3.0 : seed > 0.28 ? 1.0 : seed > 0.14 ? 0.0 : 2.0;
           floorScales[bIdx] = Math.min(1.0, Math.max(0.22, h / 64.0));
           col.setHex(midriseTints[mCount % midriseTints.length]);
           cityBuildingsMesh.setColorAt(bIdx, col);
           mCount++;
           bIdx++;
+          quadsPlaced++;
+        }
+        // Subtle green pocket courtyard tree in residential/mid-rise block interiors
+        if (quadsPlaced >= 3 && blkMaxH >= 16 && hash2(blkCx * 0.13, blkCz * 0.17) > 0.62) {
+          parkTreeCoords.push([blkCx, blkCz]);
         }
       }
     }
@@ -1513,6 +1663,8 @@ function* buildTerrainWorldGen(worldRoot) {
     extraRedBeacons,
     bakeColoredWorldGeo,
     getTerrainHeight,
+    sampleRoadGroundY,
+    getMaxBuildingHeightAt,
     isClearOfAirports,
     isNearRoadSegment,
     buildingColliders
@@ -1527,6 +1679,8 @@ function* buildTerrainWorldGen(worldRoot) {
     extraRedBeacons,
     bakeColoredWorldGeo,
     getTerrainHeight,
+    sampleRoadGroundY,
+    getMaxBuildingHeightAt,
     isClearOfAirports,
     isNearRoadSegment,
     buildingColliders
@@ -1549,6 +1703,7 @@ function* buildTerrainWorldGen(worldRoot) {
       blending: THREE.AdditiveBlending
     });
     lampsPoints = new THREE.Points(lampGeo, lampMat);
+    lampsPoints.frustumCulled = false;
     lampsPoints.matrixAutoUpdate = false;
     lampsPoints.updateMatrix();
     worldRoot.add(lampsPoints);
@@ -1585,6 +1740,7 @@ function* buildTerrainWorldGen(worldRoot) {
           );
       };
       const worldPropsMesh = new THREE.Mesh(mergedProps, worldPropsMat);
+      worldPropsMesh.frustumCulled = false;
       worldPropsMesh.matrixAutoUpdate = false;
       worldPropsMesh.updateMatrix();
       worldRoot.add(worldPropsMesh);
@@ -1593,8 +1749,9 @@ function* buildTerrainWorldGen(worldRoot) {
   yield;
 
   // Naturalistic Unified Botanical Foliage Atlas (packs BOTH conifer & broadleaf sprig cards into 1 InstancedMesh = 1 draw call!)
+  // Includes urban municipal park trees + Laurentian woodland trees with smooth distance alpha-fade (ZERO distant pixel speckles!)
   const numConifers = 1350;
-  const numBroadleaf = 620;
+  const numBroadleaf = 1450;
   const totalTrees = numConifers + numBroadleaf;
   let foliageAtlasTex = null;
   if (typeof document !== 'undefined') {
@@ -1617,7 +1774,7 @@ function* buildTerrainWorldGen(worldRoot) {
   const foliageMat = new THREE.MeshStandardMaterial({
     map: foliageAtlasTex,
     color: 0xffffff,
-    alphaTest: 0.42,
+    alphaTest: 0.25,
     side: THREE.DoubleSide,
     roughness: 0.91,
     metalness: 0.0
@@ -1632,12 +1789,21 @@ function* buildTerrainWorldGen(worldRoot) {
           vMapUv.x = vMapUv.x * 0.492 + aTreeKind * 0.504 + 0.002;
         #endif`
       );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <alphatest_fragment>',
+        `float tCamDist = length(vViewPosition);
+        // Preserve solid canopy silhouette at mid-range mip levels, then smoothly dissolve beyond 5.5 km (ZERO black horizon dot speckles!)
+        diffuseColor.a *= (1.0 + 0.45 * smoothstep(350.0, 2200.0, tCamDist)) * (1.0 - smoothstep(4800.0, 7600.0, tCamDist));
+        #include <alphatest_fragment>`
+      );
   };
 
   const treeGeo = createCrossedCardTreeGeo(16.0, 21.5);
   const treeKinds = new Float32Array(totalTrees);
   treeGeo.setAttribute('aTreeKind', new THREE.InstancedBufferAttribute(treeKinds, 1));
   const allTreesMesh = new THREE.InstancedMesh(treeGeo, foliageMat, totalTrees);
+  allTreesMesh.frustumCulled = false;
   allTreesMesh.receiveShadow = false;
 
   // Desaturated natural Laurentian woodland palette (subtle hue/value variation, blends smoothly into horizon haze!)
@@ -1645,6 +1811,24 @@ function* buildTerrainWorldGen(worldRoot) {
   const broadleafPalette = [0x586846, 0x64704b, 0x6f6c47, 0x7a6544, 0x5b6446, 0x806a48, 0x4f5f43];
 
   let cIdx = 0, dIdx = 0, fAtt = 0, tIdx = 0;
+  // First seed lush broadleaf park trees inside every urban municipal park, civic plaza & courtyard!
+  for (let p = 0; p < parkTreeCoords.length && tIdx < totalTrees && dIdx < numBroadleaf - 350; p++) {
+    const [tx, tz] = parkTreeCoords[p];
+    const th = sampleRoadGroundY(tx, tz);
+    if (th <= WATER_LEVEL + 3.2) continue;
+    const scale = 0.58 + hash2(tx * 0.17, tz * 0.21) * 0.34;
+    const rotY = hash2(p * 3.1, tx * 0.05) * Math.PI * 2;
+    dummy.position.set(tx, th - 0.5, tz);
+    dummy.scale.set(scale * 1.06, scale * 0.86, scale * 1.06);
+    dummy.rotation.set(0, rotY, 0);
+    dummy.updateMatrix();
+    allTreesMesh.setMatrixAt(tIdx, dummy.matrix);
+    treeKinds[tIdx] = 1.0;
+    col.setHex(broadleafPalette[dIdx % broadleafPalette.length]);
+    allTreesMesh.setColorAt(tIdx, col);
+    dIdx++;
+    tIdx++;
+  }
   while (tIdx < totalTrees && fAtt < totalTrees * 10) {
     fAtt++;
     const tx = (hash2(fAtt * 2.31, tIdx * 0.77) - 0.5) * (WORLD_HALF_SIZE * 1.9);

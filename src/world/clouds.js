@@ -108,15 +108,19 @@ export class VolumetricCloudWeatherSystem {
     };
 
     const cloudVert = /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
       varying vec3 vRayDir;
       void main() {
         vRayDir = normalize(position);
         vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mvPos;
+        #include <logdepthbuf_vertex>
       }
     `;
 
     const cloudFrag = /* glsl */ `
+      #include <logdepthbuf_pars_fragment>
       varying vec3 vRayDir;
 
       uniform float uTime;
@@ -253,6 +257,7 @@ export class VolumetricCloudWeatherSystem {
         float horizonFade = smoothstep(0.0, 0.085, rd.y);
         outCol = mix(uHorizonColor, outCol, 0.30 + 0.70 * horizonFade);
         gl_FragColor = vec4(outCol, accumAlpha * horizonFade);
+        #include <logdepthbuf_fragment>
       }
     `;
 
@@ -265,7 +270,7 @@ export class VolumetricCloudWeatherSystem {
       depthWrite: false,
       fog: false
     });
-    this.domeMesh = new THREE.Mesh(new THREE.SphereGeometry(48000, 32, 20), this.domeMat);
+    this.domeMesh = new THREE.Mesh(new THREE.SphereGeometry(54000, 32, 20), this.domeMat);
     this.domeMesh.frustumCulled = false;
     this.domeMesh.renderOrder = 2;
     scene.add(this.domeMesh);

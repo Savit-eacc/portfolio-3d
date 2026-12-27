@@ -37,6 +37,8 @@ export class AeroVaporSystem {
     const ribbonMat = new THREE.ShaderMaterial({
       uniforms: this.ribbonUniforms,
       vertexShader: /* glsl */ `
+        #include <common>
+        #include <logdepthbuf_pars_vertex>
         attribute float aAge;
         attribute float aAlpha;
         varying vec2 vUv;
@@ -47,9 +49,11 @@ export class AeroVaporSystem {
           vAge = aAge;
           vAlpha = aAlpha;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #include <logdepthbuf_vertex>
         }
       `,
       fragmentShader: /* glsl */ `
+        #include <logdepthbuf_pars_fragment>
         uniform float uTime;
         uniform float uOpacity;
         uniform vec3 uTint;
@@ -88,6 +92,7 @@ export class AeroVaporSystem {
           float alpha = (core + halo) * wisp * headFade * tailFade * vAlpha * uOpacity;
           if (alpha < 0.004) discard;
           gl_FragColor = vec4(uTint, clamp(alpha, 0.0, 0.52));
+          #include <logdepthbuf_fragment>
         }
       `,
       transparent: true,
@@ -113,13 +118,17 @@ export class AeroVaporSystem {
     const wingVaporMat = new THREE.ShaderMaterial({
       uniforms: this.wingVaporUniforms,
       vertexShader: /* glsl */ `
+        #include <common>
+        #include <logdepthbuf_pars_vertex>
         varying vec2 vUv;
         void main() {
           vUv = uv;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #include <logdepthbuf_vertex>
         }
       `,
       fragmentShader: /* glsl */ `
+        #include <logdepthbuf_pars_fragment>
         uniform float uTime;
         uniform float uIntensity;
         uniform vec3 uTint;
@@ -153,6 +162,7 @@ export class AeroVaporSystem {
           float alpha = spanEnv * chordEnv * mist * uIntensity * 0.34;
           if (alpha < 0.004) discard;
           gl_FragColor = vec4(uTint, clamp(alpha, 0.0, 0.38));
+          #include <logdepthbuf_fragment>
         }
       `,
       transparent: true,

@@ -2170,6 +2170,7 @@ function addAirportPerimeterFence(group, ap, sharedMats) {
   fenceGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   fenceGeo.setIndex(idx);
   const fenceMesh = new THREE.Mesh(fenceGeo, sharedMats.chainLinkMat);
+  fenceMesh.frustumCulled = false;
   fenceMesh.matrixAutoUpdate = false;
   fenceMesh.updateMatrix();
   group.add(fenceMesh);
@@ -2194,6 +2195,7 @@ function addAirportPerimeterFence(group, ap, sharedMats) {
 function buildInstancedMarkings(specs, unitGeo, mat, yHeight, dummy) {
   if (!specs.length) return null;
   const mesh = new THREE.InstancedMesh(unitGeo, mat, specs.length);
+  mesh.frustumCulled = false;
   for (let i = 0; i < specs.length; i++) {
     const ln = specs[i];
     dummy.position.set(ln.x, yHeight, ln.z);
@@ -2681,6 +2683,7 @@ export function buildAirports(worldRoot) {
     const totalMarkings = blackLineSpecs.length + whiteLineSpecs.length + redLineSpecs.length + yellowLineSpecs.length + runwayWhiteSpecs.length;
     if (totalMarkings > 0) {
       const allMarkings = new THREE.InstancedMesh(sharedMats.unitLineGeo, sharedMats.instancedMarkingMat, totalMarkings);
+      allMarkings.frustumCulled = false;
       allMarkings.renderOrder = 2;
       let mIdx = 0;
       const pushLayer = (specs, yH, hex) => {
@@ -2709,6 +2712,7 @@ export function buildAirports(worldRoot) {
     // Batched ONE-DRAW-CALL Instanced Grounded Edge & Centerline Light Fixtures (Runway White/Yellow, Thresh Green, End Red, Taxi Blue/Green/Amber!)
     if (lightBatch.length > 0) {
       const allLightsMesh = new THREE.InstancedMesh(sharedMats.bulbGeo, sharedMats.instancedLightMat, lightBatch.length);
+      allLightsMesh.frustumCulled = false;
       dummy.rotation.set(0, 0, 0);
       for (let i = 0; i < lightBatch.length; i++) {
         const [lx, ly, lz, hex, ySc] = lightBatch[i];
@@ -2809,6 +2813,8 @@ export function buildAirports(worldRoot) {
           uPixelRatio: { value: Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 1.75) }
         },
         vertexShader: `
+          #include <common>
+          #include <logdepthbuf_pars_vertex>
           attribute vec3 color;
           attribute vec3 aColorBack;
           attribute float aDirMode;
@@ -2839,13 +2845,15 @@ export function buildAirports(worldRoot) {
             }
             vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
             float dist = max(8.0, -mvPosition.z);
-            // Smooth aerial attenuation at extreme distance while preserving crisp approach visibility up to 5.5 km!
-            vVis *= (1.0 - smoothstep(4200.0, 6200.0, dist));
+            // Smooth aerial attenuation at long distance while preserving crisp approach visibility up to 11.5 km!
+            vVis *= (1.0 - smoothstep(7800.0, 12500.0, dist));
             gl_PointSize = clamp(aSize * uPixelRatio * 340.0 / dist, 3.2, 28.0) * step(0.01, vVis);
             gl_Position = projectionMatrix * mvPosition;
+            #include <logdepthbuf_vertex>
           }
         `,
         fragmentShader: `
+          #include <logdepthbuf_pars_fragment>
           uniform sampler2D uMap;
           uniform float uOpacity;
           varying vec3 vColor;
@@ -2856,6 +2864,7 @@ export function buildAirports(worldRoot) {
             float a = tex.a * uOpacity * vVis;
             if (a < 0.015) discard;
             gl_FragColor = vec4(vColor * tex.rgb, a);
+            #include <logdepthbuf_fragment>
           }
         `,
         transparent: true,
@@ -2863,11 +2872,13 @@ export function buildAirports(worldRoot) {
         depthWrite: false
       });
       haloPtsMesh = new THREE.Points(ptsGeo, ptsMat);
+      haloPtsMesh.frustumCulled = false;
       group.add(haloPtsMesh);
     }
 
     // Unified ONE-DRAW-CALL InstancedMesh for ALL live dynamic airport lights (PAPI + ALSF-2 Strobes + Hold Wig-Wags!)
     const dynLightsInst = new THREE.InstancedMesh(sharedMats.unitSphereGeo, sharedMats.instancedLightMat, dynLightsBatch.length);
+    dynLightsInst.frustumCulled = false;
     dummy.rotation.set(0, 0, 0);
     for (let d = 0; d < dynLightsBatch.length; d++) {
       const it = dynLightsBatch[d];

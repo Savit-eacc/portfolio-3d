@@ -114,7 +114,7 @@ const els = {
 // Lightweight core state objects (zero GPU cost at parse time!)
 const canvas = document.getElementById('gameCanvas');
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 1.5, 65000);
+const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 1.5, 120000);
 const floatingOrigin = new FloatingOrigin(2500);
 const worldRoot = new THREE.Group();
 scene.add(worldRoot);
@@ -2053,7 +2053,7 @@ async function bootSimulatorSmooth() {
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = !isMobileGpu;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
 

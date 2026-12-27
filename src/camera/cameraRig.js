@@ -356,9 +356,9 @@ export class CameraRig {
         new THREE.Euler(this._smoothCockpitPitch, this._smoothCockpitYaw, 0, 'YXZ')
       );
       this.camera.quaternion.copy(acQuat).multiply(lookQuat);
-      if (Math.abs(this.camera.fov - this._smoothCockpitFov) > 0.02 || Math.abs(this.camera.near - 0.14) > 0.005) {
+      if (Math.abs(this.camera.fov - this._smoothCockpitFov) > 0.02 || Math.abs(this.camera.near - 0.22) > 0.005) {
         this.camera.fov = this._smoothCockpitFov;
-        this.camera.near = 0.14;
+        this.camera.near = 0.22;
         this.camera.updateProjectionMatrix();
       }
       return;
