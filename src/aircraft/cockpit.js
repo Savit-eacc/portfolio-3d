@@ -240,10 +240,12 @@ function buildA220AftBulkheadAndCabin(isHeadless) {
   bulkheadMesh.position.set(0, 0, 0.998);
   aftRoot.add(bulkheadMesh);
 
-  // Seamless Non-Slip Flight-Deck Floor Extension (closes the open floor gap Z = +0.44 .. +1.12 behind seats!)
+  // Seamless Non-Slip Flight-Deck Floor & Charcoal Overhead Ceiling Liner Extension (closes Z = +0.40 .. +1.08 behind seats!)
   const aftFloor = new THREE.Mesh(new THREE.BoxGeometry(2.94, 0.055, 0.72), floorMat);
   aftFloor.position.set(0.016, -0.686, 0.78);
-  aftRoot.add(aftFloor);
+  const aftCeilingLiner = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.045, 0.76), wallMat);
+  aftCeilingLiner.position.set(0.016, 1.185, 0.72);
+  aftRoot.add(aftFloor, aftCeilingLiner);
 
   // Metallic seat track rails & brushed stainless door sill threshold kickplate
   [-0.72, -0.40, 0.42, 0.74].forEach((tx) => {
@@ -427,113 +429,650 @@ function buildA220AftBulkheadAndCabin(isHeadless) {
   aftRoot.add(torchMount, torchBody, torchLed);
 
   // =========================================================================
-  // REAL AIRBUS A220 FORWARD GALLEY VESTIBULE & 2+3 HARYANA AIRWAYS PASSENGER CABIN
-  // Revealed smoothly inside the real aft fuselage whenever the cockpit door swings open!
+  // REAL AIRBUS A220-300 FORWARD GALLEY VESTIBULE & ULTRA-REALISTIC 2+3 HARYANA AIRWAYS CABIN
+  // Sized 100% STRICTLY INSIDE the real A220 fuselage (y_local = -0.686 .. +1.125, x = ±1.54, z_local = +1.01 .. +18.35)
+  // with airtight forward vestibule seal, contoured curved sidewall panels & recessed A220 windows,
+  // segmented pivot overhead bins with PSU reading-light strips, sculpted ergonomic 2+3 seats with armrests,
+  // headrests, tray tables & aluminum legs, and illuminated aft galley rear bulkhead (ZERO outside exposure!).
   // Zero GPU draw cost while the armored security door is closed (`visible = false`).
   // =========================================================================
   const aftCabinGroup = new THREE.Group();
   aftCabinGroup.visible = false;
   aftRoot.add(aftCabinGroup);
 
-  const cabinWallMat = new THREE.MeshStandardMaterial({ color: 0xdce3ec, roughness: 0.65, metalness: 0.08, side: THREE.BackSide });
-  const cabinBinMat = new THREE.MeshStandardMaterial({ color: 0xe6ecf4, roughness: 0.52, metalness: 0.06 });
-  const cabinCarpetMat = new THREE.MeshStandardMaterial({ color: 0x0a2e28, roughness: 0.96, metalness: 0.02 }); // Haryana Airways deep emerald carpet!
-  const galleyMat = new THREE.MeshStandardMaterial({ color: 0x2c3542, roughness: 0.56, metalness: 0.35 });
-  const moodLightMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd });
-  const winGlowMat = new THREE.MeshBasicMaterial({ color: 0xffefd6 });
+  // Procedural A220 Cabin Sidewall Panel Texture (sculpted pearl-cream bay panels, dado kickstrip & recessed oval windows!)
+  const createCabinSidewallTex = () => {
+    if (isHeadless) return { map: null, emMap: null };
+    const w = 1024, h = 512;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    const ce = document.createElement('canvas'); ce.width = w; ce.height = h;
+    const eCtx = ce.getContext('2d');
 
-  // Cylindrical Cabin Liner Envelope starting tight at Z = +1.00 .. +15.0 inside aftFuselage (zero doorway seam!)
-  const cabinTube = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.48, 14.1, 24, 1, true), cabinWallMat);
-  cabinTube.rotation.x = Math.PI / 2;
-  cabinTube.position.set(0.016, 0.24, 8.05);
-  aftCabinGroup.add(cabinTube);
+    // Warm architectural Airbus A220 off-white / light pearl-grey cabin wall panel gradient
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0.00, '#dde4ec'); // upper ceiling arch
+    g.addColorStop(0.32, '#e8edf3'); // upper window surround
+    g.addColorStop(0.74, '#dce2ea'); // lower wall
+    g.addColorStop(0.84, '#b8c2ce'); // dado trim strip
+    g.addColorStop(1.00, '#788492'); // floor-level scuff kickplate
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
 
-  // Cabin Floor & Emerald Carpet Aisle Runner (joins flush to cockpit door sill at Z = +1.04!)
-  const cabinFloor = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.05, 14.1), cabinCarpetMat);
-  cabinFloor.position.set(0.016, -0.686, 8.05);
+    // Subtle soft ambient cabin bounce in emissive map so interior never looks like a dark cave!
+    eCtx.fillStyle = '#303844';
+    eCtx.fillRect(0, 0, w, h);
+
+    // Vertical sculpted Airbus A220 sidewall rib seams & recessed oversized A220 oval windows (8 windows per repeat!)
+    const cols = 8;
+    const cw = w / cols;
+    for (let i = 0; i < cols; i++) {
+      const cx = i * cw + cw * 0.5;
+      // Vertical sculpted panel joint seam
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.16)';
+      ctx.fillRect(i * cw, 0, 2, h);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.fillRect(i * cw + 2, 0, 1.5, h);
+
+      // Molded recessed outer window bezel
+      ctx.fillStyle = '#c2ccd8';
+      ctx.beginPath(); ctx.roundRect(cx - 38, 128, 76, 152, 26); ctx.fill();
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.28)';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Inner dark shadow reveal
+      ctx.fillStyle = '#9aa6b5';
+      ctx.beginPath(); ctx.roundRect(cx - 31, 136, 62, 136, 22); ctx.fill();
+
+      // Soft daylight-tinted laminated window glass (subtle atmospheric gradient — realistic, NOT flat neon!)
+      const wg = ctx.createLinearGradient(0, 140, 0, 268);
+      wg.addColorStop(0.0, '#7ca2c8');
+      wg.addColorStop(0.55, '#b8cfe4');
+      wg.addColorStop(1.0, '#8ba3b8');
+      ctx.fillStyle = wg;
+      ctx.beginPath(); ctx.roundRect(cx - 26, 141, 52, 126, 19); ctx.fill();
+
+      // Authentic partially-pulled pleated Airbus window shade on alternating windows!
+      const shadeDrop = (i % 3 === 1) ? 54 : (i % 4 === 2) ? 28 : 14;
+      ctx.fillStyle = '#e5ebf2';
+      ctx.beginPath(); ctx.roundRect(cx - 26, 141, 52, shadeDrop, [19, 19, 3, 3]); ctx.fill();
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(cx - 26, 141 + shadeDrop - 4, 52, 4);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(cx - 9, 141 + shadeDrop - 3, 18, 3);
+
+      // Soft cool-white natural window light spill on emissive map
+      const eg = eCtx.createLinearGradient(0, 140, 0, 268);
+      eg.addColorStop(0.0, '#6a829c');
+      eg.addColorStop(0.5, '#8faac4');
+      eg.addColorStop(1.0, '#6b7e92');
+      eCtx.fillStyle = eg;
+      eCtx.beginPath(); eCtx.roundRect(cx - 24, 141 + shadeDrop, 48, Math.max(8, 124 - shadeDrop), 14); eCtx.fill();
+    }
+
+    // Horizontal aluminum dado rail & floor return-air grille louvers
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(0, 412, w, 5);
+    ctx.fillStyle = '#334155';
+    for (let gx = 14; gx < w; gx += 32) {
+      ctx.fillRect(gx, 446, 20, 22);
+    }
+
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.ClampToEdgeWrapping;
+    map.repeat.set(3, 1);
+    map.anisotropy = 8;
+
+    const emMap = new THREE.CanvasTexture(ce);
+    emMap.colorSpace = THREE.SRGBColorSpace;
+    emMap.wrapS = THREE.RepeatWrapping;
+    emMap.wrapT = THREE.ClampToEdgeWrapping;
+    emMap.repeat.set(3, 1);
+    return { map, emMap };
+  };
+
+  // Procedural Sculpted A220 Pivot Overhead Bin Doors, Latch Handles & Under-Bin PSU Panels Texture!
+  const createOverheadBinTex = () => {
+    if (isHeadless) return null;
+    const w = 1024, h = 256;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0.0, '#edf1f6');
+    bg.addColorStop(0.58, '#e3e9f0');
+    bg.addColorStop(0.76, '#cdd6e2');
+    bg.addColorStop(1.0, '#b2becd'); // PSU underside strip
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // 8 distinct segmented Airbus A220 XL pivot overhead bin doors per repeat!
+    const bins = 8;
+    const bw = w / bins;
+    for (let i = 0; i < bins; i++) {
+      const bx = i * bw;
+      // Crisp dark vertical door parting seam + recessed shadow bevel
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(bx, 6, 3, 178);
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.fillRect(bx + 3, 6, 2, 178);
+
+      // Horizontal curved upper fascia crease
+      ctx.fillStyle = 'rgba(51, 65, 85, 0.22)';
+      ctx.fillRect(bx + 4, 152, bw - 8, 2);
+
+      // Brushed-aluminum recessed pivot-bin latch handle centered near lower lip
+      const lx = bx + bw * 0.5;
+      ctx.fillStyle = '#334155';
+      ctx.beginPath(); ctx.roundRect(lx - 20, 128, 40, 14, 5); ctx.fill();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath(); ctx.roundRect(lx - 17, 130, 34, 9, 4); ctx.fill();
+
+      // Small Airbus handrail lip strip along bottom outer edge
+      ctx.fillStyle = '#8b99ab';
+      ctx.fillRect(bx + 2, 176, bw - 4, 6);
+
+      // Underside Passenger Service Unit (PSU): reading lamp rings, air gaspers & row badge!
+      ctx.fillStyle = '#9aa7b8';
+      ctx.fillRect(bx + 6, 192, bw - 12, 50);
+      for (let p = 0; p < 3; p++) {
+        const px = bx + 24 + p * 36;
+        ctx.fillStyle = '#334155';
+        ctx.beginPath(); ctx.arc(px, 214, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.arc(px, 214, 4, 0, Math.PI * 2); ctx.fill();
+      }
+      // Mini illuminated green/amber seatbelt placard icon
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(bx + bw - 30, 204, 18, 16);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(bx + bw - 26, 209, 10, 6);
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.repeat.set(2.5, 1);
+    tex.anisotropy = 8;
+    return tex;
+  };
+
+  // Procedural Aft Cabin Bulkhead & Haryana Airways Flagship Wall Crest + Illuminated EXIT Sign!
+  const createRearBulkheadTex = () => {
+    if (isHeadless) return null;
+    const w = 512, h = 512;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0.0, '#d5dde7');
+    bg.addColorStop(0.65, '#c2ccd8');
+    bg.addColorStop(1.0, '#8d99a8');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Haryana Airways Royal Emerald & Imperial Gold Cabin Wall Accent Feature Panel
+    ctx.fillStyle = '#093830';
+    ctx.fillRect(92, 128, w - 184, 240);
+    ctx.strokeStyle = '#e5a82e';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(98, 134, w - 196, 228);
+
+    // Center aft galley passage curtain alcove
+    ctx.fillStyle = '#14202c';
+    ctx.fillRect(204, 188, 104, 324);
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(204, 188, 104, 324);
+
+    // Crisp Flagship Wordmark on Aft Cabin Header
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '700 22px "Instrument Sans", "Inter", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('HARYANA AIRWAYS', w / 2, 166);
+    ctx.fillStyle = '#f2c752';
+    ctx.fillRect(156, 176, w - 312, 2.5);
+
+    // Illuminated Overhead EXIT / SORTIE Sign
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(198, 66, 116, 36);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(204, 72, 104, 24);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 16px "JetBrains Mono", monospace';
+    ctx.fillText('EXIT · SORTIE', w / 2, 89);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+  };
+
+  // Procedural Woven Haryana Airways Deep Emerald Cabin Carpet with Subtle Gold Thread Flecks & Aisle Runners
+  const createCabinCarpetTex = () => {
+    if (isHeadless) return null;
+    const w = 256, h = 256;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#0b2d27';
+    ctx.fillRect(0, 0, w, h);
+    // Subtle center aisle runner slightly lighter emerald + dark woven under-seat borders
+    ctx.fillStyle = '#103c34';
+    ctx.fillRect(88, 0, 80, h);
+    ctx.fillStyle = '#c89b3c';
+    ctx.fillRect(86, 0, 2, h);
+    ctx.fillRect(168, 0, 2, h);
+    for (let i = 0; i < 1800; i++) {
+      const rx = ((i * 73) % w);
+      const ry = ((i * 137) % h);
+      ctx.fillStyle = i % 9 === 0 ? 'rgba(235, 200, 115, 0.14)' : 'rgba(255, 255, 255, 0.05)';
+      ctx.fillRect(rx, ry, 2, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1, 14);
+    return tex;
+  };
+
+  const wallTextures = createCabinSidewallTex();
+  const binTex = createOverheadBinTex();
+  const rearBulkTex = createRearBulkheadTex();
+  const carpetTex = createCabinCarpetTex();
+
+  const cabinWallMat = new THREE.MeshStandardMaterial({
+    map: wallTextures.map || undefined,
+    emissive: 0xffffff,
+    emissiveMap: wallTextures.emMap || undefined,
+    emissiveIntensity: 0.42,
+    color: 0xf4f7fb,
+    roughness: 0.62,
+    metalness: 0.06,
+    side: THREE.DoubleSide
+  });
+  const cabinCeilingMat = new THREE.MeshStandardMaterial({
+    color: 0xeaf0f6,
+    emissive: 0xdbe8f5,
+    emissiveIntensity: 0.34,
+    roughness: 0.56,
+    metalness: 0.05,
+    side: THREE.DoubleSide
+  });
+  const cabinBinMat = new THREE.MeshStandardMaterial({
+    map: binTex || undefined,
+    color: 0xf3f6fa,
+    emissive: 0xcbd8e6,
+    emissiveIntensity: 0.24,
+    roughness: 0.48,
+    metalness: 0.08
+  });
+  const cabinCarpetMat = new THREE.MeshStandardMaterial({
+    map: carpetTex || undefined,
+    color: carpetTex ? 0xffffff : 0x0c3029,
+    emissive: 0x09241f,
+    emissiveIntensity: 0.28,
+    roughness: 0.94,
+    metalness: 0.02
+  });
+  const galleyMat = new THREE.MeshStandardMaterial({
+    color: 0x333e4d,
+    emissive: 0x161d26,
+    emissiveIntensity: 0.30,
+    roughness: 0.48,
+    metalness: 0.36
+  });
+  const galleySteelMat = new THREE.MeshStandardMaterial({
+    color: 0xb8c4d0,
+    emissive: 0x262e38,
+    emissiveIntensity: 0.20,
+    roughness: 0.28,
+    metalness: 0.78
+  });
+  const moodLightMat = new THREE.MeshBasicMaterial({ color: 0xd8f1ff });
+  const warmCoveMat = new THREE.MeshBasicMaterial({ color: 0xfff1d6 });
+  const floorPathLedMat = new THREE.MeshBasicMaterial({ color: 0xeef9ff });
+
+  // 1. AIRTIGHT ENCLOSED CABIN SHELL STRICTLY INSIDE THE A220 FUSELAGE (z_local = +1.01 .. +18.35, y_local = -0.686 .. +1.13!)
+  //    Left & Right curved sidewall liners (custom curved strip strictly inside x = ±1.54, y = -0.68 .. +0.96 -> ZERO roof clip!)
+  const cabinLen = 17.35;
+  const cabinMidZ = 1.01 + cabinLen * 0.5;
+  [-1, 1].forEach((side) => {
+    const segs = 10;
+    const pts = [];
+    for (let k = 0; k <= segs; k++) {
+      const t = k / segs; // 0 = floor (-0.68), 1 = upper bin junction (+0.96)
+      const y = -0.68 + t * 1.64;
+      // Authentic A220 curved fuselage barrel contour (widest at window armrest beltline y=+0.15 -> x=1.53 m!)
+      const bulge = Math.sin(t * Math.PI);
+      const x = side * (1.28 + bulge * 0.26);
+      pts.push([x, y]);
+    }
+    const pos = [];
+    const uv = [];
+    const idx = [];
+    for (let k = 0; k <= segs; k++) {
+      const [px, py] = pts[k];
+      const v = 1.0 - k / segs;
+      pos.push(px + 0.016, py, 1.01, px + 0.016, py, 1.01 + cabinLen);
+      uv.push(0, v, 1, v);
+    }
+    for (let k = 0; k < segs; k++) {
+      const a = k * 2, b = a + 1, c = a + 2, d = a + 3;
+      if (side > 0) idx.push(a, c, b, b, c, d);
+      else idx.push(a, b, c, b, d, c);
+    }
+    const swGeo = new THREE.BufferGeometry();
+    swGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    swGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    swGeo.setIndex(idx);
+    swGeo.computeVertexNormals();
+    aftCabinGroup.add(new THREE.Mesh(swGeo, cabinWallMat));
+  });
+
+  // 2. Sculpted Airbus A220 Vaulted Center Ceiling Arch (strictly y_local = +0.94 .. +1.125 -> 100% inside outer roof +1.177!)
+  {
+    const segs = 12;
+    const pos = [];
+    const uv = [];
+    const idx = [];
+    for (let k = 0; k <= segs; k++) {
+      const t = k / segs; // 0 = port (-1.30), 1 = stbd (+1.30)
+      const u = (t - 0.5) * 2.0; // -1 .. +1
+      const x = 0.016 + u * 1.32;
+      // Gentle Airbus A220 vaulted center ceiling panel rising to y_local = +1.12 m at center aisle!
+      const y = 0.94 + Math.cos(u * Math.PI * 0.5) * 0.18;
+      pos.push(x, y, 1.01, x, y, 1.01 + cabinLen);
+      uv.push(0, t, 1, t);
+    }
+    for (let k = 0; k < segs; k++) {
+      const a = k * 2, b = a + 1, c = a + 2, d = a + 3;
+      idx.push(a, b, c, b, d, c);
+    }
+    const ceilGeo = new THREE.BufferGeometry();
+    ceilGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    ceilGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    ceilGeo.setIndex(idx);
+    ceilGeo.computeVertexNormals();
+    aftCabinGroup.add(new THREE.Mesh(ceilGeo, cabinCeilingMat));
+  }
+
+  // 3. Airtight Forward Vestibule Seal Collar (strictly behind bulkhead z_local = +1.09..+1.31 -> ZERO bleed into cockpit!)
+  const vestCeiling = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.06, 0.22), cabinCeilingMat);
+  vestCeiling.position.set(0.016, 1.11, 1.20);
+  aftCabinGroup.add(vestCeiling);
+
+  // 4. Cabin Floor, Emerald Carpet Aisle Runner & Glowing Floor Emergency Escape Path-Marking Strips!
+  const cabinFloor = new THREE.Mesh(new THREE.BoxGeometry(3.08, 0.06, cabinLen), cabinCarpetMat);
+  cabinFloor.position.set(0.016, -0.690, cabinMidZ);
   aftCabinGroup.add(cabinFloor);
+  [-0.28, 0.24].forEach((lx) => {
+    const pathStrip = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.005, cabinLen - 0.6), floorPathLedMat);
+    pathStrip.position.set(lx, -0.657, cabinMidZ);
+    aftCabinGroup.add(pathStrip);
+  });
 
-  // Aft Cabin Rear Closing Bulkhead (Z = +15.05) with subtle Haryana Airways emerald accent header
-  const rearCap = new THREE.Mesh(new THREE.CircleGeometry(1.50, 24), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 }));
-  rearCap.rotation.y = Math.PI;
-  rearCap.position.set(0.016, 0.24, 15.06);
-  aftCabinGroup.add(rearCap);
+  // 5. Airtight Aft Cabin Rear Bulkhead Wall + Haryana Airways Crest + Illuminated EXIT / SORTIE Sign (z_local = +18.32!)
+  const rearBulkMat = new THREE.MeshStandardMaterial({
+    map: rearBulkTex || undefined,
+    emissive: 0xffffff,
+    emissiveMap: rearBulkTex || undefined,
+    emissiveIntensity: 0.36,
+    color: 0xffffff,
+    roughness: 0.58,
+    metalness: 0.08,
+    side: THREE.DoubleSide
+  });
+  const rearWall = new THREE.Mesh(new THREE.PlaneGeometry(3.16, 1.96), rearBulkMat);
+  rearWall.rotation.y = Math.PI;
+  rearWall.position.set(0.016, 0.24, 18.32);
+  aftCabinGroup.add(rearWall);
 
-  // Forward Entry Vestibule & Galley ATLAS Trolley Cabinets (Z = +1.25 .. +2.90, leaving wide clear center aisle!)
-  [-1.08, 1.12].forEach((gx) => {
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.72, 1.45), galleyMat);
-    cab.position.set(gx, 0.20, 2.25);
+  // 6. Forward Entry Vestibule & Galley ATLAS Trolley Cabinets + Espresso Station + Partition Bulkheads (z = +1.25 .. +3.00!)
+  //    Leaves a clean 0.64 m center entry aisle aligned 1:1 with the armored cockpit doorway!
+  [-1, 1].forEach((side) => {
+    const gx = side < 0 ? -1.04 : 1.08;
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.72, 1.48), galleyMat);
+    cab.position.set(gx, 0.18, 2.15);
     aftCabinGroup.add(cab);
+    // Stainless galley countertop recess & ATLAS catering trolley doors facing the center aisle
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 1.24), galleySteelMat);
+    counter.position.set(gx - side * 0.36, 0.18, 2.15);
+    const trolleyDoor = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.78, 1.18), galleySteelMat);
+    trolleyDoor.position.set(gx - side * 0.38, -0.26, 2.15);
+    // Warm galley work-counter LED strip
+    const galLed = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.02, 1.12), warmCoveMat);
+    galLed.position.set(gx - side * 0.34, 0.56, 2.15);
+    // Sleek partial cabin class-divider bulkhead wall separating vestibule from Row 1!
+    const divWall = new THREE.Mesh(new THREE.BoxGeometry(0.88, 1.66, 0.055), cabinCeilingMat);
+    divWall.position.set(side < 0 ? -0.96 : 0.98, 0.16, 3.02);
+    aftCabinGroup.add(counter, trolleyDoor, galLed, divWall);
   });
 
-  // Curved White Airbus A220 Overhead Stowage Bins + Recessed Sky-Blue LED Ceiling Mood Lighting Strips
-  [-0.95, 0.98].forEach((bx) => {
-    const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 11.8, 12, 1, false, 0, Math.PI), cabinBinMat);
-    bin.rotation.x = Math.PI / 2;
-    bin.rotation.z = bx < 0 ? -0.45 : 0.45;
-    bin.position.set(bx, 0.88, 9.10);
-    aftCabinGroup.add(bin);
+  // 7. Sculpted Contoured Airbus A220 XL Pivot Overhead Bins + Indirect Sky-Blue & Warm-White LED Ceiling Mood Strips!
+  //    Positioned strictly at y_local = +0.58 .. +1.03 (100% INSIDE the +1.125 vaulted ceiling, zero roof protrusion!)
+  const binLen = 14.8;
+  const binMidZ = 3.22 + binLen * 0.5;
+  [-1, 1].forEach((side) => {
+    // Contoured quarter-ellipse Airbus A220 XL pivot overhead luggage bin profile
+    const bSegs = 8;
+    const bPts = [];
+    for (let k = 0; k <= bSegs; k++) {
+      const t = k / bSegs; // 0 = upper ceiling mount, 0.65 = rounded aisle lower nose, 1.0 = PSU back wall
+      if (t <= 0.68) {
+        const u = t / 0.68;
+        const ang = u * Math.PI * 0.58;
+        const lx = side * (0.52 + (1.0 - Math.sin(ang)) * 0.52);
+        const ly = 0.99 - (1.0 - Math.cos(ang)) * 0.36;
+        bPts.push([lx, ly]);
+      } else {
+        const u = (t - 0.68) / 0.32;
+        const lx = side * THREE.MathUtils.lerp(0.55, 1.38, u);
+        const ly = THREE.MathUtils.lerp(0.60, 0.56, u);
+        bPts.push([lx, ly]);
+      }
+    }
+    const pos = [], uv = [], idx = [];
+    for (let k = 0; k <= bSegs; k++) {
+      const [px, py] = bPts[k];
+      const v = 1.0 - k / bSegs;
+      pos.push(px + 0.016, py, 3.22, px + 0.016, py, 3.22 + binLen);
+      uv.push(0, v, 1, v);
+    }
+    for (let k = 0; k < bSegs; k++) {
+      const a = k * 2, b = a + 1, c = a + 2, d = a + 3;
+      if (side > 0) idx.push(a, b, c, b, d, c);
+      else idx.push(a, c, b, b, c, d);
+    }
+    const bGeo = new THREE.BufferGeometry();
+    bGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    bGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    bGeo.setIndex(idx);
+    bGeo.computeVertexNormals();
+    aftCabinGroup.add(new THREE.Mesh(bGeo, cabinBinMat));
 
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 13.8), moodLightMat);
-    strip.position.set(bx * 0.42, 1.14, 8.10);
-    aftCabinGroup.add(strip);
+    // Rounded endcap closing the forward face of each overhead bin at Row 1 (`z = 3.22`)!
+    const binCap = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.40, 0.05), cabinCeilingMat);
+    binCap.position.set(0.016 + side * 0.96, 0.78, 3.22);
+    aftCabinGroup.add(binCap);
+
+    // Dual Airbus A220 Indirect LED Mood-Lighting Cove Strips (cool sky-blue ceiling cove + warm sidewall valance!)
+    const upperStrip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.018, cabinLen - 0.4), moodLightMat);
+    upperStrip.position.set(0.016 + side * 0.46, 1.045, cabinMidZ);
+    const lowerValance = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.016, binLen), warmCoveMat);
+    lowerValance.position.set(0.016 + side * 1.38, 0.545, binMidZ);
+    aftCabinGroup.add(upperStrip, lowerValance);
   });
 
-  // 12 Rows of Signature Airbus A220 2+3 Passenger Seating (2 Port, Center Aisle, 3 Starboard — Instanced = 3 draw calls!)
-  const rows = 12;
-  const seatXs = [-1.14, -0.64, 0.44, 0.88, 1.30];
+  // 8. ULTRA-REALISTIC SCULPTED AIRBUS A220 2+3 PASSENGER SEATS (14 Rows × 5 Seats = 70 Seats!)
+  //    Each seat is a sculpted multi-part ergonomic assembly (contoured seat pan, lumbar backrest, lateral bolsters,
+  //    dual armrests, Haryana Airways emerald headrest with gold piping, rear tray table + literature pocket,
+  //    and sculpted anodized-aluminum floor frame legs) batched into ONLY 4 InstancedMeshes!
+  const buildMergedPartGeo = (parts) => {
+    const norm = parts.map((g) => {
+      const ng = g.index ? g.toNonIndexed() : g;
+      ng.deleteAttribute('uv');
+      if (!ng.attributes.normal) ng.computeVertexNormals();
+      return ng;
+    });
+    const merged = mergeGeometries(norm, false);
+    parts.forEach((g) => g.dispose());
+    norm.forEach((g) => g.dispose());
+    return merged;
+  };
+
+  // Part A: Contoured Ergonomic Dark-Charcoal Leather Cushion, Backrest, Lateral Bolsters & Seat Pan
+  const seatLeatherGeo = (() => {
+    const p = [];
+    // Contoured slightly-angled lumbar backrest cushion
+    const back = new THREE.BoxGeometry(0.41, 0.66, 0.085);
+    back.rotateX(-0.14);
+    back.translate(0, 0.02, 0.02);
+    p.push(back);
+    // Left & right sculpted ergonomic side lumbar bolsters
+    [-0.185, 0.185].forEach((bx) => {
+      const bol = new THREE.BoxGeometry(0.055, 0.58, 0.11);
+      bol.rotateX(-0.14);
+      bol.translate(bx, 0.01, -0.005);
+      p.push(bol);
+    });
+    // Contoured horizontal seat pan cushion + rolled thigh front edge
+    const pan = new THREE.BoxGeometry(0.42, 0.105, 0.44);
+    pan.translate(0, -0.31, -0.19);
+    p.push(pan);
+    const frontRoll = new THREE.CylinderGeometry(0.052, 0.052, 0.42, 8);
+    frontRoll.rotateZ(Math.PI / 2);
+    frontRoll.translate(0, -0.31, -0.40);
+    p.push(frontRoll);
+    return buildMergedPartGeo(p);
+  })();
+
+  // Part B: Sculpted Pearl-Grey Composite Seat-Back Shell, Folding Tray Table, Armrests & Aluminum Legs
+  const seatFrameGeo = (() => {
+    const p = [];
+    // Slimline composite rear shell + tray table recess
+    const shell = new THREE.BoxGeometry(0.42, 0.68, 0.026);
+    shell.rotateX(-0.14);
+    shell.translate(0, 0.02, 0.068);
+    p.push(shell);
+    const tray = new THREE.BoxGeometry(0.34, 0.25, 0.018);
+    tray.rotateX(-0.14);
+    tray.translate(0, 0.02, 0.084);
+    p.push(tray);
+    // Dual ergonomic armrests on left & right sides of each seat
+    [-0.215, 0.215].forEach((ax) => {
+      const arm = new THREE.BoxGeometry(0.044, 0.046, 0.34);
+      arm.translate(ax, -0.13, -0.17);
+      p.push(arm);
+    });
+    // Sculpted anodized-aluminum vertical seat legs & horizontal baggage cross-bar
+    [-0.16, 0.16].forEach((lx) => {
+      const legF = new THREE.BoxGeometry(0.028, 0.34, 0.036);
+      legF.translate(lx, -0.50, -0.29);
+      const legR = new THREE.BoxGeometry(0.028, 0.34, 0.036);
+      legR.translate(lx, -0.50, -0.05);
+      p.push(legF, legR);
+    });
+    const xBar = new THREE.CylinderGeometry(0.016, 0.016, 0.38, 6);
+    xBar.rotateZ(Math.PI / 2);
+    xBar.translate(0, -0.44, -0.16);
+    p.push(xBar);
+    return buildMergedPartGeo(p);
+  })();
+
+  // Part C: Haryana Airways Flagship Deep Emerald Sculpted Headrest Pillow (Antimacassar)
+  const seatHeadGeo = (() => {
+    const p = [];
+    const hr = new THREE.BoxGeometry(0.32, 0.18, 0.095);
+    hr.rotateX(-0.12);
+    hr.translate(0, 0.37, -0.025);
+    p.push(hr);
+    // Subtle curved headrest side wings (authentic A220 ergonomic comfort pillow!)
+    [-0.155, 0.155].forEach((wx) => {
+      const wing = new THREE.BoxGeometry(0.042, 0.16, 0.075);
+      wing.rotateY(wx > 0 ? -0.35 : 0.35);
+      wing.translate(wx, 0.37, -0.048);
+      p.push(wing);
+    });
+    return buildMergedPartGeo(p);
+  })();
+
+  // Part D: Burnished Imperial Gold Headrest Accent Piping + Tray Latch Tab
+  const seatGoldGeo = (() => {
+    const p = [];
+    const pipe = new THREE.BoxGeometry(0.33, 0.016, 0.100);
+    pipe.rotateX(-0.12);
+    pipe.translate(0, 0.285, -0.015);
+    p.push(pipe);
+    const latch = new THREE.BoxGeometry(0.052, 0.018, 0.018);
+    latch.translate(0, 0.16, 0.078);
+    p.push(latch);
+    return buildMergedPartGeo(p);
+  })();
+
+  const seatLeatherMat = new THREE.MeshStandardMaterial({
+    color: 0x263142,
+    emissive: 0x101620,
+    emissiveIntensity: 0.35,
+    roughness: 0.72,
+    metalness: 0.06
+  });
+  const seatFrameMat = new THREE.MeshStandardMaterial({
+    color: 0xc2ccd8,
+    emissive: 0x38414e,
+    emissiveIntensity: 0.28,
+    roughness: 0.44,
+    metalness: 0.34
+  });
+  const headEmeraldMat = new THREE.MeshStandardMaterial({
+    color: 0x0d5c4d,
+    emissive: 0x08342c,
+    emissiveIntensity: 0.42,
+    roughness: 0.76,
+    metalness: 0.05
+  });
+  const seatGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xe5b242,
+    emissive: 0x6b4e16,
+    emissiveIntensity: 0.35,
+    roughness: 0.34,
+    metalness: 0.72
+  });
+
+  const rows = 14;
+  // Authentic Airbus A220 2+3 wide-aisle layout (2 Port: -1.16, -0.68 | Wide 0.56m Center Aisle | 3 Starboard: +0.34, +0.81, +1.28)
+  const seatXs = [-1.14, -0.68, 0.36, 0.81, 1.26];
   const totalSeats = rows * seatXs.length;
-  const seatBackGeo = new THREE.BoxGeometry(0.42, 0.74, 0.11);
-  const seatBaseGeo = new THREE.BoxGeometry(0.42, 0.12, 0.44);
-  const headRestGeo = new THREE.BoxGeometry(0.32, 0.15, 0.125);
-  const seatLeatherMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78, metalness: 0.06 });
-  const headEmeraldMat = new THREE.MeshStandardMaterial({ color: 0x0c4a3e, roughness: 0.82, metalness: 0.05 });
-
-  const instBack = new THREE.InstancedMesh(seatBackGeo, seatLeatherMat, totalSeats);
-  const instBase = new THREE.InstancedMesh(seatBaseGeo, seatLeatherMat, totalSeats);
-  const instHead = new THREE.InstancedMesh(headRestGeo, headEmeraldMat, totalSeats);
+  const instLeather = new THREE.InstancedMesh(seatLeatherGeo, seatLeatherMat, totalSeats);
+  const instFrame = new THREE.InstancedMesh(seatFrameGeo, seatFrameMat, totalSeats);
+  const instHead = new THREE.InstancedMesh(seatHeadGeo, headEmeraldMat, totalSeats);
+  const instGold = new THREE.InstancedMesh(seatGoldGeo, seatGoldMat, totalSeats);
   const dummy = new THREE.Object3D();
   let sIdx = 0;
   for (let r = 0; r < rows; r++) {
-    const sz = 3.55 + r * 0.92;
+    const sz = 3.75 + r * 0.98;
     for (let c = 0; c < seatXs.length; c++) {
-      const sx = seatXs[c];
-      dummy.position.set(sx, -0.05, sz);
-      dummy.rotation.set(-0.12, 0, 0);
-      dummy.updateMatrix();
-      instBack.setMatrixAt(sIdx, dummy.matrix);
-
-      dummy.position.set(sx, -0.38, sz - 0.18);
+      dummy.position.set(seatXs[c], -0.02, sz);
       dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
-      instBase.setMatrixAt(sIdx, dummy.matrix);
-
-      dummy.position.set(sx, 0.26, sz - 0.03);
-      dummy.rotation.set(-0.12, 0, 0);
-      dummy.updateMatrix();
+      instLeather.setMatrixAt(sIdx, dummy.matrix);
+      instFrame.setMatrixAt(sIdx, dummy.matrix);
       instHead.setMatrixAt(sIdx, dummy.matrix);
+      instGold.setMatrixAt(sIdx, dummy.matrix);
       sIdx++;
     }
   }
-  aftCabinGroup.add(instBack, instBase, instHead);
+  instLeather.instanceMatrix.needsUpdate = true;
+  instFrame.instanceMatrix.needsUpdate = true;
+  instHead.instanceMatrix.needsUpdate = true;
+  instGold.instanceMatrix.needsUpdate = true;
+  aftCabinGroup.add(instLeather, instFrame, instHead, instGold);
 
-  // Oversized Illuminated A220 Cabin Window Reveals along Port & Starboard Sidewalls (1 instanced draw call!)
-  const winGeo = new THREE.PlaneGeometry(0.30, 0.42);
-  const instWin = new THREE.InstancedMesh(winGeo, winGlowMat, rows * 2);
-  let wIdx = 0;
-  for (let r = 0; r < rows; r++) {
-    const wz = 3.50 + r * 0.92;
-    [-1, 1].forEach((side) => {
-      dummy.position.set(0.016 + side * 1.44, 0.26, wz);
-      dummy.rotation.set(0, side > 0 ? -Math.PI / 2 : Math.PI / 2, 0);
-      dummy.updateMatrix();
-      instWin.setMatrixAt(wIdx++, dummy.matrix);
-    });
-  }
-  aftCabinGroup.add(instWin);
-
-  // Aft Cabin illumination is handled smoothly by the unified always-in-scene cockpitLight
-  // (avoids runtime PointLight count changes that trigger scene-wide WebGL shader recompilation!)
+  // Aft Cabin illumination is handled smoothly by the unified always-in-scene cockpitLight + subtle self-lit cabin cove bounce!
   const cabinLight = { intensity: 0 };
 
   // Collapse static untextured aft-bulkhead details (bulkhead, floor, rails, jambs, extinguisher, jumpseat) into 1 draw call!
@@ -661,24 +1200,26 @@ export function buildVirtualCockpit3D() {
   const extCockpitGroup = new THREE.Group();
   extCockpitGroup.position.set(0, 1.24, -14.95);
 
-  const extDashMat = new THREE.MeshStandardMaterial({ color: 0x131822, roughness: 0.90, metalness: 0.10 });
+  const extDashMat = new THREE.MeshStandardMaterial({ color: 0x111620, roughness: 0.90, metalness: 0.10 });
   const extSeatMat = new THREE.MeshStandardMaterial({ color: 0x262f3d, roughness: 0.92 });
-  const extFloor = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.08, 2.1), extDashMat);
-  extFloor.position.set(0, -0.78, -0.10);
-  const extBulk = new THREE.Mesh(new THREE.BoxGeometry(1.96, 1.24, 0.12), extDashMat);
-  extBulk.position.set(0, -0.24, 0.88);
-  const extGlare = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.08, 0.46), extDashMat);
-  extGlare.position.set(0, -0.20, -0.68);
-  const extDash = new THREE.Mesh(new THREE.BoxGeometry(1.70, 0.40, 0.08), extDashMat);
-  extDash.position.set(0, -0.46, -0.78);
+  // Strictly compact interior flight-deck furniture kept 100% inside the drooping A220 nose cone
+  // (outer hull opacity is sealed seamlessly by the exact contoured BackSide `noseCabinLiner` + `extSealDisk` in builder.js!)
+  const extFloor = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.08, 1.48), extDashMat);
+  extFloor.position.set(0, -0.74, 0.08);
+  const extGlare = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 0.42), extDashMat);
+  extGlare.position.set(0, -0.18, -0.56);
+  const extDash = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.48, 0.09), extDashMat);
+  extDash.position.set(0, -0.44, -0.64);
   extDash.rotation.x = -0.20;
-  extCockpitGroup.add(extFloor, extBulk, extGlare, extDash);
+  const extPedestal = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 0.96), extDashMat);
+  extPedestal.position.set(0, -0.46, -0.14);
+  extCockpitGroup.add(extFloor, extGlare, extDash, extPedestal);
 
   // Subtle interior screen glow visible from outside at twilight/night only (zero wasted daytime draw calls!)
   const extScreenMeshes = [];
-  [-0.52, 0, 0.52].forEach((sx, idx) => {
-    const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28), idx === 1 ? du2Mat : du1Mat);
-    sc.position.set(sx, -0.45, -0.735);
+  [-0.44, 0, 0.44].forEach((sx, idx) => {
+    const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.24), idx === 1 ? du2Mat : du1Mat);
+    sc.position.set(sx, -0.43, -0.595);
     sc.rotation.x = -0.20;
     sc.visible = false;
     extCockpitGroup.add(sc);
@@ -1059,6 +1600,7 @@ export function buildVirtualCockpit3D() {
       return doorTargetOpen;
     },
     isDoorOpen: () => doorTargetOpen,
+    isCabinVisible: () => aftBulkhead.aftCabinGroup.visible,
     updateControls(state, autopilot = null, skyState = null) {
       const isInt = Boolean(state.isInterior);
       extCockpitGroup.visible = !isInt;

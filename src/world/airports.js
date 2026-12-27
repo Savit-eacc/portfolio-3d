@@ -172,29 +172,30 @@ function drawRunwayEndToAtlas(ctx, rwyNum, qx, qy, qw, qh) {
   const w = 512;
   const h = 1024;
 
-  // 1. Realistic Layered Dark Rubber Touchdown Skid Marks tapering smoothly from the aiming points!
-  const skidGrad = ctx.createLinearGradient(0, 48, 0, 740);
-  skidGrad.addColorStop(0.00, 'rgba(10, 12, 15, 0.00)');
-  skidGrad.addColorStop(0.22, 'rgba(10, 12, 15, 0.28)');
-  skidGrad.addColorStop(0.50, 'rgba(8, 10, 13, 0.62)');
-  skidGrad.addColorStop(0.76, 'rgba(10, 12, 15, 0.26)');
-  skidGrad.addColorStop(1.00, 'rgba(10, 12, 15, 0.00)');
+  // 1. Realistic Layered Dark Rubber Touchdown Skid Marks (twin main-bogie lanes tapering from aiming points!)
+  const skidGrad = ctx.createLinearGradient(0, 36, 0, 770);
+  skidGrad.addColorStop(0.00, 'rgba(9, 11, 14, 0.00)');
+  skidGrad.addColorStop(0.18, 'rgba(9, 11, 14, 0.34)');
+  skidGrad.addColorStop(0.46, 'rgba(7, 9, 12, 0.72)');
+  skidGrad.addColorStop(0.76, 'rgba(9, 11, 14, 0.30)');
+  skidGrad.addColorStop(1.00, 'rgba(9, 11, 14, 0.00)');
   ctx.fillStyle = skidGrad;
-  ctx.fillRect(w * 0.27, 48, w * 0.46, 692);
+  ctx.fillRect(w * 0.26, 36, w * 0.48, 734);
 
-  for (let s = 0; s < 68; s++) {
+  for (let s = 0; s < 86; s++) {
     const side = (s % 2 === 0 ? 1 : -1);
-    const trackSpread = side * (36 + Math.abs(Math.sin(s * 11.7)) * 68) + Math.sin(s * 23.1) * 26;
+    // Concentrated around typical narrow-body/wide-body main gear track widths (3.5 m – 6.2 m off centerline)
+    const trackSpread = side * (30 + Math.abs(Math.sin(s * 11.7)) * 64) + Math.sin(s * 23.1) * 22;
     const rx = w * 0.5 + trackSpread;
-    const ry = 180 + Math.abs(Math.sin(s * 7.3)) * 410;
-    const rw = 3 + (s % 5) * 1.4;
-    const rh = 95 + (s % 6) * 42;
+    const ry = 155 + Math.abs(Math.sin(s * 7.3)) * 455;
+    const rw = 3.2 + (s % 5) * 1.5;
+    const rh = 105 + (s % 6) * 46;
     const g = ctx.createLinearGradient(0, ry - rh * 0.5, 0, ry + rh * 0.5);
-    const peakA = 0.22 + (s % 4) * 0.08;
-    g.addColorStop(0.0, 'rgba(8, 10, 13, 0.0)');
-    g.addColorStop(0.35, `rgba(8, 10, 13, ${peakA})`);
-    g.addColorStop(0.68, `rgba(8, 10, 13, ${peakA * 0.85})`);
-    g.addColorStop(1.0, 'rgba(8, 10, 13, 0.0)');
+    const peakA = 0.26 + (s % 4) * 0.09;
+    g.addColorStop(0.0, 'rgba(7, 9, 12, 0.0)');
+    g.addColorStop(0.32, `rgba(7, 9, 12, ${peakA})`);
+    g.addColorStop(0.68, `rgba(7, 9, 12, ${peakA * 0.88})`);
+    g.addColorStop(1.0, 'rgba(7, 9, 12, 0.0)');
     ctx.fillStyle = g;
     ctx.fillRect(rx - rw * 0.5, ry - rh * 0.5, rw, rh);
   }
@@ -1951,29 +1952,67 @@ function addRunwayStrip(group, offsetX, endIdxA, endIdxB, decalAtlasMat, decalRo
     runwayWhiteSpecs.push({ x: offsetX, z: cz, sx: 0.95, sz: 30 });
   }
 
-  const pushPointHalo = (x, y, z, colorHex) => {
-    const idx = haloPts.pos.length / 3;
-    haloPts.pos.push(x, y, z);
-    const c = sharedMats.tmpColor.setHex(colorHex);
-    haloPts.col.push(c.r, c.g, c.b);
-    return idx;
-  };
-
-  // 3-4. Collect all grounded runway/threshold/end edge-light fixtures into airport-wide batched arrays!
-  const numEdgePairs = Math.max(26, Math.round(RUNWAY_LENGTH / 72));
+  // 3. ICAO Annex 14 / Transport Canada TP 312 Bidirectional Precision Runway Lighting:
+  //    - Runway Edge Lights (60 m spacing): WHITE, turning CAUTION YELLOW in the final 600 m from either end!
+  //    - Threshold / End Lights: GREEN facing approach, RED facing rollout/departure on BOTH ends (+ green wing-bars!)
+  //    - CAT II/III Runway Centerline Lights: WHITE -> ALTERNATING RED/WHITE (900-300 m rem) -> SOLID RED (final 300 m)
+  //    - Precision Touchdown Zone (TDZ) Paired White Barrettes for first 900 m from each threshold!
+  const pushHalo = (x, y, z, hexFront, hexBack, dirMode, size) =>
+    haloPts.push(x, y, z, hexFront, hexBack, dirMode, size);
+  const numEdgePairs = Math.max(42, Math.round(RUNWAY_LENGTH / 60));
   for (let i = 0; i < numEdgePairs; i++) {
-    const lz = -RUNWAY_HALF_LEN + 36 + (i / (numEdgePairs - 1)) * (RUNWAY_LENGTH - 72);
+    const lz = -RUNWAY_HALF_LEN + 30 + (i / (numEdgePairs - 1)) * (RUNWAY_LENGTH - 60);
     const lxL = offsetX - RUNWAY_HALF_WID - 2.0;
     const lxR = offsetX + RUNWAY_HALF_WID + 2.0;
-    lightBatch.push([lxL, 0.02, lz, 0xfff3d4, 1.0], [lxR, 0.02, lz, 0xfff3d4, 1.0]);
-    pushPointHalo(lxL, 0.34, lz, 0xffe9b8);
-    pushPointHalo(lxR, 0.34, lz, 0xffe9b8);
+    // Southbound-to-North (36R, sideZ > 0): final 600 m is near North end (lz < -RUNWAY_HALF_LEN + 600)
+    const colNorthbound = (lz < -RUNWAY_HALF_LEN + 600) ? 0xf59e0b : 0xfff0cc;
+    // Northbound-to-South (18L, sideZ < 0): final 600 m is near South end (lz > RUNWAY_HALF_LEN - 600)
+    const colSouthbound = (lz > RUNWAY_HALF_LEN - 600) ? 0xf59e0b : 0xfff0cc;
+    const stalkTint = (lz < -RUNWAY_HALF_LEN + 600 || lz > RUNWAY_HALF_LEN - 600) ? 0xfbbf24 : 0xfff3d4;
+    lightBatch.push([lxL, 0.02, lz, stalkTint, 1.0], [lxR, 0.02, lz, stalkTint, 1.0]);
+    pushHalo(lxL, 0.34, lz, colNorthbound, colSouthbound, 1.0, 2.2);
+    pushHalo(lxR, 0.34, lz, colNorthbound, colSouthbound, 1.0, 2.2);
   }
-  for (let k = -3; k <= 3; k++) {
-    const lx = offsetX + k * 7.2;
-    lightBatch.push([lx, 0.02, RUNWAY_HALF_LEN + 2, 0x22c55e, 1.0], [lx, 0.02, -RUNWAY_HALF_LEN - 2, 0xef4444, 1.0]);
-    pushPointHalo(lx, 0.34, RUNWAY_HALF_LEN + 2, 0x22c55e);
-    pushPointHalo(lx, 0.34, -RUNWAY_HALF_LEN - 2, 0xef4444);
+
+  // Bidirectional Runway Threshold (GREEN) / Runway End (RED) bars on BOTH ends + outer green threshold wing-bars!
+  for (let k = -5; k <= 5; k++) {
+    const lx = offsetX + k * 4.6;
+    // South end (+Z): GREEN facing South approach (sideZ > 0), RED facing North departure/rollout (sideZ < 0)
+    lightBatch.push([lx, 0.02, RUNWAY_HALF_LEN + 1.8, 0x22c55e, 1.0]);
+    pushHalo(lx, 0.34, RUNWAY_HALF_LEN + 1.8, 0x22c55e, 0xef4444, 1.0, 2.6);
+    // North end (-Z): RED facing South departure/rollout (sideZ > 0), GREEN facing North approach (sideZ < 0)
+    lightBatch.push([lx, 0.02, -RUNWAY_HALF_LEN - 1.8, 0xef4444, 1.0]);
+    pushHalo(lx, 0.34, -RUNWAY_HALF_LEN - 1.8, 0xef4444, 0x22c55e, 1.0, 2.6);
+  }
+  // Precision Threshold Green Wing-Bars outboard of runway edges (ICAO 5.3.10.5)
+  [-1, 1].forEach((side) => {
+    for (let w = 0; w < 4; w++) {
+      const wx = offsetX + side * (RUNWAY_HALF_WID + 4.0 + w * 2.6);
+      pushHalo(wx, 0.34, RUNWAY_HALF_LEN + 1.8, 0x22c55e, 0x22c55e, 2.0, 2.3);
+      pushHalo(wx, 0.34, -RUNWAY_HALF_LEN - 1.8, 0x22c55e, 0x22c55e, -2.0, 2.3);
+    }
+  });
+
+  // CAT II/III Recessed Bidirectional Runway Centerline Lights (30 m ICAO spacing along full length!)
+  const clStep = 30;
+  for (let cz = -RUNWAY_HALF_LEN + 30, ci = 0; cz <= RUNWAY_HALF_LEN - 30; cz += clStep, ci++) {
+    const remNorth = cz - (-RUNWAY_HALF_LEN); // distance remaining when heading North (36R, toward -Z)
+    const remSouth = RUNWAY_HALF_LEN - cz;    // distance remaining when heading South (18L, toward +Z)
+    const col36 = remNorth <= 300 ? 0xef4444 : (remNorth <= 900 && (ci & 1) === 1 ? 0xef4444 : 0xfff4d8);
+    const col18 = remSouth <= 300 ? 0xef4444 : (remSouth <= 900 && (ci & 1) === 1 ? 0xef4444 : 0xfff4d8);
+    pushHalo(offsetX, 0.14, cz, col36, col18, 1.0, 1.45);
+  }
+
+  // Precision Touchdown Zone (TDZ) Paired 3-Lamp White Barrettes for first 900 m (60 m intervals, unidirectional!)
+  for (let d = 60; d <= 900; d += 60) {
+    const z36 = RUNWAY_HALF_LEN - d;
+    const z18 = -RUNWAY_HALF_LEN + d;
+    [-1, 1].forEach((side) => {
+      [9.0, 10.6, 12.2].forEach((ox) => {
+        pushHalo(offsetX + side * ox, 0.14, z36, 0xfff5dc, 0xfff5dc, 2.0, 1.35);
+        pushHalo(offsetX + side * ox, 0.14, z18, 0xfff5dc, 0xfff5dc, -2.0, 1.35);
+      });
+    });
   }
 
   // 5. Illuminated ICAO Runway Distance-Remaining Signs ('3', '2', '1') using shared 1-call sign atlas!
@@ -1987,7 +2026,9 @@ function addRunwayStrip(group, offsetX, endIdxA, endIdxB, decalAtlasMat, decalRo
     });
   }
 
-  // 6. True Real-World Scale 4-Box PAPI Glideslope Units (housings merge into staticVcMat; lenses & halos batch into airport-wide clouds!)
+  // 6. True Real-World Scale Bidirectional 4-Box ICAO PAPI Glideslope Units (WW RR on 3.0° glidepath!)
+  //    - South end (36R): LEFT of runway (West side, -X), facing South (+Z)
+  //    - North end (18L): LEFT of reciprocal approach (East side, +X), facing North (-Z)
   const papiLights = [];
   const papiZ = RUNWAY_HALF_LEN - 280;
   for (let p = 0; p < 4; p++) {
@@ -1997,12 +2038,27 @@ function addRunwayStrip(group, offsetX, endIdxA, endIdxB, decalAtlasMat, decalRo
     group.add(boxMesh);
 
     const dynIdx = dynLightsBatch.length;
-    dynLightsBatch.push({ x: px, y: 0.38, z: papiZ + 0.27, radius: 0.11, hex: 0xffffff });
-    const haloIdx = pushPointHalo(px, 0.38, papiZ + 0.34, 0xffffff);
+    dynLightsBatch.push({ x: px, y: 0.38, z: papiZ + 0.27, radius: 0.12, hex: 0xffffff });
+    const haloIdx = pushHalo(px, 0.38, papiZ + 0.34, 0xffffff, 0xffffff, 2.0, 2.9);
     papiLights.push({ color: new THREE.Color(0xffffff), dynIdx, haloIdx });
   }
 
-  return { papiLights };
+  const papiLightsNorth = [];
+  const papiZN = -RUNWAY_HALF_LEN + 310; // Cleanly south of Connector A3 (-1050 m) & west of Taxiway A (+82 m)!
+  for (let p = 0; p < 4; p++) {
+    const px = offsetX + RUNWAY_HALF_WID + 13.5 + p * 4.8;
+    const boxMesh = new THREE.Mesh(sharedMats.papiBoxGeo, sharedMats.papiHousingMat);
+    boxMesh.position.set(px, 0.0, papiZN);
+    boxMesh.rotation.y = Math.PI;
+    group.add(boxMesh);
+
+    const dynIdx = dynLightsBatch.length;
+    dynLightsBatch.push({ x: px, y: 0.38, z: papiZN - 0.27, radius: 0.12, hex: 0xffffff });
+    const haloIdx = pushHalo(px, 0.38, papiZN - 0.34, 0xffffff, 0xffffff, -2.0, 2.9);
+    papiLightsNorth.push({ color: new THREE.Color(0xffffff), dynIdx, haloIdx });
+  }
+
+  return { papiLights, papiLightsNorth };
 }
 
 /**
@@ -2369,7 +2425,24 @@ export function buildAirports(worldRoot) {
     group.position.set(ap.x, ap.elevation, ap.z);
     group.rotation.y = ap.angle;
 
-    const haloPts = { pos: [], col: [] };
+    const haloPts = {
+      pos: [],
+      col: [],
+      colBack: [],
+      dirMode: [],
+      size: [],
+      push(x, y, z, hexFront, hexBack = hexFront, dirMode = 0.0, size = 1.9) {
+        const idx = this.pos.length / 3;
+        this.pos.push(x, y, z);
+        const cF = sharedMats.tmpColor.setHex(hexFront);
+        this.col.push(cF.r, cF.g, cF.b);
+        const cB = sharedMats.tmpColor.setHex(hexBack);
+        this.colBack.push(cB.r, cB.g, cB.b);
+        this.dirMode.push(dirMode);
+        this.size.push(size);
+        return idx;
+      }
+    };
     const lightBatch = []; // [x, y, z, colorHex, yScale] -> ALL runway/thresh/end/taxi edge & green centerline lights in 1 InstancedMesh!
     const dynLightsBatch = []; // { x, y, z, radius, hex } -> PAPI lenses + ALSF-2 strobes + Wig-Wags in 1 InstancedMesh!
     const yellowLineSpecs = []; // { x, z, sx, sz, rotY? }
@@ -2423,12 +2496,14 @@ export function buildAirports(worldRoot) {
         })
       : null;
 
-    const { papiLights } = addRunwayStrip(group, 0, 0, 1, decalAtlasMat, decalRows, sharedMats, haloPts, runwayWhiteSpecs, lightBatch, dynLightsBatch, true);
+    const { papiLights, papiLightsNorth } = addRunwayStrip(group, 0, 0, 1, decalAtlasMat, decalRows, sharedMats, haloPts, runwayWhiteSpecs, lightBatch, dynLightsBatch, true);
     let dualPapiLights = [];
+    let dualPapiLightsNorth = [];
 
     if (ap.hasDualRunway) {
       const dualRes = addRunwayStrip(group, -190, 2, 3, decalAtlasMat, decalRows, sharedMats, haloPts, runwayWhiteSpecs, lightBatch, dynLightsBatch, false);
       dualPapiLights = dualRes.papiLights;
+      dualPapiLightsNorth = dualRes.papiLightsNorth;
 
       // Single Balanced Warm Apron & Runway Threshold Floodlight at CYMX
       const floodA = new THREE.PointLight(0xffeacc, 24, 290, 1.35);
@@ -2557,8 +2632,15 @@ export function buildAirports(worldRoot) {
         group.add(gateDirSign);
       }
 
-      for (let tx = RUNWAY_HALF_WID + 12; tx <= 82; tx += 18) {
-        lightBatch.push([tx, 0.02, cz - 14.5, 0x2ca8e8, 1.0], [tx, 0.02, cz + 14.5, 0x2ca8e8, 1.0], [tx, 0.04, cz, 0x22c55e, 0.25]);
+      for (let tx = RUNWAY_HALF_WID + 10, ti = 0; tx <= 82; tx += 12, ti++) {
+        if (ti % 2 === 0) {
+          lightBatch.push([tx, 0.02, cz - 14.5, 0x2ca8e8, 1.0], [tx, 0.02, cz + 14.5, 0x2ca8e8, 1.0]);
+        }
+        // ICAO Annex 14 Section 5.3.17.7: Alternating GREEN / YELLOW lead-off centerline lights inside the ILS critical area
+        // (from runway edge out to the Pattern-A holding position + 12 m), then solid GREEN toward Taxiway Alpha!
+        const inIlsCritical = tx <= RUNWAY_HALF_WID + 26;
+        const clHex = (inIlsCritical && (ti & 1) === 1) ? 0xf59e0b : 0x22c55e;
+        lightBatch.push([tx, 0.04, cz, clHex, 0.25]);
       }
     });
 
@@ -2624,7 +2706,7 @@ export function buildAirports(worldRoot) {
       group.add(allMarkings);
     }
 
-    // Batched ONE-DRAW-CALL Instanced Grounded Edge & Centerline Light Fixtures (Runway White, Thresh Green, End Red, Taxi Blue/Green!)
+    // Batched ONE-DRAW-CALL Instanced Grounded Edge & Centerline Light Fixtures (Runway White/Yellow, Thresh Green, End Red, Taxi Blue/Green/Amber!)
     if (lightBatch.length > 0) {
       const allLightsMesh = new THREE.InstancedMesh(sharedMats.bulbGeo, sharedMats.instancedLightMat, lightBatch.length);
       dummy.rotation.set(0, 0, 0);
@@ -2636,13 +2718,9 @@ export function buildAirports(worldRoot) {
         allLightsMesh.setMatrixAt(i, dummy.matrix);
         allLightsMesh.setColorAt(i, sharedMats.tmpColor.setHex(hex));
         if (hex === 0x2ca8e8) {
-          haloPts.pos.push(lx, ly + 0.28, lz);
-          const c = sharedMats.tmpColor.setHex(0x38bdf8);
-          haloPts.col.push(c.r, c.g, c.b);
-        } else if (hex === 0x22c55e && ySc < 0.5 && i % 2 === 0) {
-          haloPts.pos.push(lx, ly + 0.16, lz);
-          const c = sharedMats.tmpColor.setHex(0x22c55e);
-          haloPts.col.push(c.r, c.g, c.b);
+          haloPts.push(lx, ly + 0.28, lz, 0x38bdf8, 0x38bdf8, 0.0, 1.65);
+        } else if ((hex === 0x22c55e || hex === 0xf59e0b) && ySc < 0.5) {
+          haloPts.push(lx, ly + 0.16, lz, hex, hex, 0.0, 1.35);
         }
       }
       allLightsMesh.instanceMatrix.needsUpdate = true;
@@ -2650,41 +2728,142 @@ export function buildAirports(worldRoot) {
       group.add(allLightsMesh);
     }
 
-    // Batched Single-Draw-Call GPU Points Cloud for Crisp Scaled Runway, Taxiway & Live PAPI Optical Halos!
+    // 3. Full ICAO Annex 14 Bidirectional ALSF-2 Precision Approach Lighting System on BOTH Primary Runway Ends!
+    //    - 12 stations every 60 m (60 m .. 720 m past threshold) with 5-lamp WHITE centerline barrettes
+    //    - 300 m (1,000 ft) Wide White Crossbar Decision Bar (s = 4, ±16 m)
+    //    - Inner 300 m RED Side-Row Barrettes (s = 0..3, ±14 m) — signature CAT II/III ALSF-2 code!
+    //    - Sequenced 2 Hz Running-Rabbit White Flasher Strobes on outer 300..720 m stations!
+    const alsStrobeIndices = [];
+    const alsStrobeZs = [];
+    const alsStrobeIndicesNorth = [];
+    const alsStrobeZsNorth = [];
+    [1, -1].forEach((endSign) => {
+      const dirMode = endSign > 0 ? 2.0 : -2.0; // Unidirectional facing approaching aircraft!
+      for (let s = 0; s < 12; s++) {
+        const distFromThresh = 60 + s * 60;
+        const lz = endSign * (RUNWAY_HALF_LEN + distFromThresh);
+        const isDecisionBar = s === 4; // 300 m (1,000 ft) wide white decision crossbar
+        const pole = new THREE.Mesh(sharedMats.alsPoleGeo, sharedMats.poleMat);
+        pole.position.set(0, 1.9, lz);
+        const bar = new THREE.Mesh(sharedMats.alsBarGeo, sharedMats.poleMat);
+        bar.position.set(0, 3.85, lz);
+        bar.scale.set(isDecisionBar ? 32 : 9.5, 1, 1);
+        group.add(pole, bar);
+
+        // 5-lamp white centerline barrette (wider crossbar at 300 m decision bar!)
+        if (isDecisionBar) {
+          for (let x = -15; x <= 15; x += 3) {
+            haloPts.push(x, 4.10, lz, 0xfff8e8, 0xfff8e8, dirMode, 2.35);
+          }
+        } else {
+          [-3.6, -1.8, 0, 1.8, 3.6].forEach((bx) => {
+            haloPts.push(bx, 4.10, lz, 0xfff8e8, 0xfff8e8, dirMode, 2.15);
+          });
+        }
+
+        // Inner 300 m (60..240 m) CAT II/III ALSF-2 RED Side-Row Barrettes flanking runway edge extensions!
+        if (s < 4) {
+          [-1, 1].forEach((side) => {
+            const sx = side * 14.5;
+            const sPole = new THREE.Mesh(sharedMats.alsPoleGeo, sharedMats.poleMat);
+            sPole.position.set(sx, 1.6, lz);
+            sPole.scale.set(0.8, 0.85, 0.8);
+            const sBar = new THREE.Mesh(sharedMats.alsBarGeo, sharedMats.poleMat);
+            sBar.position.set(sx, 3.25, lz);
+            sBar.scale.set(4.2, 0.85, 0.85);
+            group.add(sPole, sBar);
+            [-1.3, 0, 1.3].forEach((ox) => {
+              haloPts.push(sx + ox, 3.50, lz, 0xef4444, 0xef4444, dirMode, 2.25);
+            });
+          });
+        }
+
+        // Outer 300 m .. 720 m Sequenced Flasher Strobes ("Running Rabbit")
+        if (s >= 4) {
+          const dIdx = dynLightsBatch.length;
+          dynLightsBatch.push({ x: 0, y: 4.25, z: lz, radius: 0.14, hex: 0x64748b });
+          if (endSign > 0) {
+            alsStrobeIndices.push(dIdx);
+            alsStrobeZs.push(lz);
+          } else {
+            alsStrobeIndicesNorth.push(dIdx);
+            alsStrobeZsNorth.push(lz);
+          }
+        }
+      }
+    });
+
+    // Batched Single-Draw-Call Bidirectional ICAO Optical Halo Cloud (White/Yellow Edge, Green/Red Thresh, CAT III Centerline, TDZ, ALSF-2, PAPI!)
     let haloPtsMesh = null;
     if (haloTex && haloPts.pos.length > 0) {
       const ptsGeo = new THREE.BufferGeometry();
       ptsGeo.setAttribute('position', new THREE.Float32BufferAttribute(haloPts.pos, 3));
       ptsGeo.setAttribute('color', new THREE.Float32BufferAttribute(haloPts.col, 3));
-      const ptsMat = new THREE.PointsMaterial({
-        size: 1.85,
-        sizeAttenuation: true,
-        map: haloTex,
-        vertexColors: true,
+      ptsGeo.setAttribute('aColorBack', new THREE.Float32BufferAttribute(haloPts.colBack, 3));
+      ptsGeo.setAttribute('aDirMode', new THREE.Float32BufferAttribute(haloPts.dirMode, 1));
+      ptsGeo.setAttribute('aSize', new THREE.Float32BufferAttribute(haloPts.size, 1));
+      const ptsMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uMap: { value: haloTex },
+          uOpacity: { value: 0.72 },
+          uPixelRatio: { value: Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 1.75) }
+        },
+        vertexShader: `
+          attribute vec3 color;
+          attribute vec3 aColorBack;
+          attribute float aDirMode;
+          attribute float aSize;
+          uniform float uPixelRatio;
+          varying vec3 vColor;
+          varying float vVis;
+          void main() {
+            vec4 worldPos = modelMatrix * vec4(position, 1.0);
+            vec3 toCam = normalize(cameraPosition - worldPos.xyz);
+            vec3 axisZ = normalize((modelMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
+            float sideZ = dot(toCam, axisZ);
+            vVis = 1.0;
+            if (aDirMode > 1.5) {
+              // Unidirectional South-facing (+Z approach, e.g. RWY 36R PAPI/ALSF-2/TDZ)
+              vColor = color;
+              vVis = smoothstep(-0.04, 0.08, sideZ);
+            } else if (aDirMode < -1.5) {
+              // Unidirectional North-facing (-Z approach, e.g. RWY 18L PAPI/ALSF-2/TDZ)
+              vColor = aColorBack;
+              vVis = smoothstep(0.04, -0.08, sideZ);
+            } else if (aDirMode > 0.5) {
+              // True ICAO Bidirectional Split Lens (e.g. White/Yellow edge, Green/Red threshold, CAT III centerline!)
+              vColor = sideZ >= 0.0 ? color : aColorBack;
+            } else {
+              // Omnidirectional (e.g. Blue taxiway edge, Green/Yellow taxiway centerline)
+              vColor = color;
+            }
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            float dist = max(8.0, -mvPosition.z);
+            // Smooth aerial attenuation at extreme distance while preserving crisp approach visibility up to 5.5 km!
+            vVis *= (1.0 - smoothstep(4200.0, 6200.0, dist));
+            gl_PointSize = clamp(aSize * uPixelRatio * 340.0 / dist, 3.2, 28.0) * step(0.01, vVis);
+            gl_Position = projectionMatrix * mvPosition;
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D uMap;
+          uniform float uOpacity;
+          varying vec3 vColor;
+          varying float vVis;
+          void main() {
+            if (vVis < 0.01) discard;
+            vec4 tex = texture2D(uMap, gl_PointCoord);
+            float a = tex.a * uOpacity * vVis;
+            if (a < 0.015) discard;
+            gl_FragColor = vec4(vColor * tex.rgb, a);
+          }
+        `,
         transparent: true,
-        opacity: 0.50,
         blending: THREE.AdditiveBlending,
         depthWrite: false
       });
       haloPtsMesh = new THREE.Points(ptsGeo, ptsMat);
       group.add(haloPtsMesh);
-    }
-
-    // 3. ALSF-2 Sequenced Running-Rabbit Approach Light System (poles/bars merge into staticVcMat; strobes share dynamicLightsInst!)
-    const alsStrobeIndices = [];
-    const alsStrobeZs = [];
-    for (let s = 0; s < 10; s++) {
-      const lz = RUNWAY_HALF_LEN + 65 + s * 65;
-      alsStrobeZs.push(lz);
-      const pole = new THREE.Mesh(sharedMats.alsPoleGeo, sharedMats.poleMat);
-      pole.position.set(0, 1.9, lz);
-      const bar = new THREE.Mesh(sharedMats.alsBarGeo, sharedMats.poleMat);
-      bar.position.set(0, 3.85, lz);
-      bar.scale.set(s === 4 ? 24 : 11, 1, 1);
-      group.add(pole, bar);
-
-      alsStrobeIndices.push(dynLightsBatch.length);
-      dynLightsBatch.push({ x: 0, y: 4.15, z: lz, radius: 0.14, hex: 0x64748b });
     }
 
     // Unified ONE-DRAW-CALL InstancedMesh for ALL live dynamic airport lights (PAPI + ALSF-2 Strobes + Hold Wig-Wags!)
@@ -2881,12 +3060,16 @@ export function buildAirports(worldRoot) {
       haloPtsMesh,
       alsStrobeIndices,
       alsStrobeZs,
+      alsStrobeIndicesNorth,
+      alsStrobeZsNorth,
       wigWagIdxA,
       wigWagIdxB,
       lastRabbitIdx: -1,
       lastWigWagPhase: -1,
       papiLights,
+      papiLightsNorth,
       dualPapiLights,
+      dualPapiLightsNorth,
       gateAccentMat
     });
   });
@@ -2947,9 +3130,14 @@ export function buildAirports(worldRoot) {
   taxiRibbonMesh.frustumCulled = false;
   worldRoot.add(taxiRibbonMesh);
 
-  const updatePapiBank = (lights, dynInst, haloPtsObj, glideDeg) => {
-    const thresholds = [2.5, 2.83, 3.17, 3.5];
-    const colAttr = haloPtsObj?.geometry?.attributes?.color;
+  // ICAO Annex 14 Section 5.3.5.24 / Transport Canada TP 312 Exact 3.0° PAPI Glideslope Transition Angles:
+  // p=0 is INNERMOST (nearest runway edge = 3°30' = 3.50°), p=3 is OUTERMOST (furthest left = 2°30' = 2.50°).
+  // Viewed left-to-right from approach on a 3.0° glideslope: [W W R R] (two white outer, two red inner)!
+  const updatePapiBank = (lights, dynInst, haloPtsObj, glideDeg, isNorthEnd = false) => {
+    const thresholds = [3.50, 3.17, 2.83, 2.50];
+    const colAttr = isNorthEnd
+      ? haloPtsObj?.geometry?.attributes?.aColorBack
+      : haloPtsObj?.geometry?.attributes?.color;
     for (let p = 0; p < 4; p++) {
       const hex = glideDeg >= thresholds[p] ? 0xffffff : 0xff2233;
       lights[p].color.setHex(hex);
@@ -2975,7 +3163,8 @@ export function buildAirports(worldRoot) {
     beaconMaterials,
     apronFloodLights,
     update(time, playerWorldPos, activeDestination, windWorld = null, approachSign = 1, taxiRibbonPts = null) {
-      const rabbitIdx = 9 - (Math.floor(time * 12) % 10);
+      // ICAO Annex 14 ALSF-2 Sequenced Flashers: 2 Hz sweep inward toward runway threshold (8 outer stations: 720m -> 300m)!
+      const rabbitIdx = 7 - (Math.floor(time * 16) % 8);
       const wwPhase = Math.floor(time * 3.2) & 1;
 
       const wSpeed = windWorld ? Math.hypot(windWorld.x, windWorld.z) : 3.0;
@@ -3014,38 +3203,56 @@ export function buildAirports(worldRoot) {
           if (obj.dynLightsInst.instanceColor) obj.dynLightsInst.instanceColor.needsUpdate = true;
         }
 
-        // Batched Running-Rabbit ALSF-2 Strobes inside unified dynLightsInst (updates @ 12 Hz!)
+        // Batched Running-Rabbit ALSF-2 Strobes on BOTH ends inside unified dynLightsInst (2 Hz inward sweep!)
         if (obj.lastRabbitIdx !== rabbitIdx && obj.dynLightsInst) {
           const prev = obj.lastRabbitIdx;
           dummy.rotation.set(0, 0, 0);
-          if (prev >= 0) {
-            dummy.position.set(0, 4.15, obj.alsStrobeZs[prev]);
-            dummy.scale.setScalar(0.14);
-            dummy.updateMatrix();
-            obj.dynLightsInst.setMatrixAt(obj.alsStrobeIndices[prev], dummy.matrix);
-            obj.dynLightsInst.setColorAt(obj.alsStrobeIndices[prev], strobeDimCol);
-          }
-          dummy.position.set(0, 4.15, obj.alsStrobeZs[rabbitIdx]);
-          dummy.scale.setScalar(0.56);
-          dummy.updateMatrix();
-          obj.dynLightsInst.setMatrixAt(obj.alsStrobeIndices[rabbitIdx], dummy.matrix);
-          obj.dynLightsInst.setColorAt(obj.alsStrobeIndices[rabbitIdx], strobeLitCol);
+          const stepStrobeBank = (indices, zs) => {
+            if (!indices || indices.length === 0) return;
+            if (prev >= 0 && prev < indices.length) {
+              dummy.position.set(0, 4.25, zs[prev]);
+              dummy.scale.setScalar(0.14);
+              dummy.updateMatrix();
+              obj.dynLightsInst.setMatrixAt(indices[prev], dummy.matrix);
+              obj.dynLightsInst.setColorAt(indices[prev], strobeDimCol);
+            }
+            if (rabbitIdx < indices.length) {
+              dummy.position.set(0, 4.25, zs[rabbitIdx]);
+              dummy.scale.setScalar(0.62);
+              dummy.updateMatrix();
+              obj.dynLightsInst.setMatrixAt(indices[rabbitIdx], dummy.matrix);
+              obj.dynLightsInst.setColorAt(indices[rabbitIdx], strobeLitCol);
+            }
+          };
+          stepStrobeBank(obj.alsStrobeIndices, obj.alsStrobeZs);
+          stepStrobeBank(obj.alsStrobeIndicesNorth, obj.alsStrobeZsNorth);
           obj.dynLightsInst.instanceMatrix.needsUpdate = true;
           if (obj.dynLightsInst.instanceColor) obj.dynLightsInst.instanceColor.needsUpdate = true;
           obj.lastRabbitIdx = rabbitIdx;
         }
 
-        // Exact 3.0° PAPI Glideslope Calculation relative to player aircraft!
+        // Exact 3.0° Bidirectional PAPI Glideslope Calculation relative to player aircraft!
         const vx = -Math.sin(ap.angle);
         const vz = -Math.cos(ap.angle);
         const along = dx * vx + dz * vz;
-        const distToPapi = Math.max(40, -(along - (-RUNWAY_HALF_LEN + 280)));
         const altAbove = Math.max(0, playerWorldPos.y - ap.elevation);
-        const glideDeg = THREE.MathUtils.radToDeg(Math.atan2(altAbove, distToPapi));
 
-        updatePapiBank(obj.papiLights, obj.dynLightsInst, obj.haloPtsMesh, glideDeg);
+        // South end (e.g. RWY 36R) PAPI
+        const distToPapiS = Math.max(40, -(along - (-RUNWAY_HALF_LEN + 280)));
+        const glideDegS = THREE.MathUtils.radToDeg(Math.atan2(altAbove, distToPapiS));
+        updatePapiBank(obj.papiLights, obj.dynLightsInst, obj.haloPtsMesh, glideDegS, false);
         if (obj.dualPapiLights.length === 4) {
-          updatePapiBank(obj.dualPapiLights, obj.dynLightsInst, obj.haloPtsMesh, glideDeg);
+          updatePapiBank(obj.dualPapiLights, obj.dynLightsInst, obj.haloPtsMesh, glideDegS, false);
+        }
+
+        // Reciprocal North end (e.g. RWY 18L) PAPI
+        const distToPapiN = Math.max(40, along - (RUNWAY_HALF_LEN - 310));
+        const glideDegN = THREE.MathUtils.radToDeg(Math.atan2(altAbove, distToPapiN));
+        if (obj.papiLightsNorth && obj.papiLightsNorth.length === 4) {
+          updatePapiBank(obj.papiLightsNorth, obj.dynLightsInst, obj.haloPtsMesh, glideDegN, true);
+        }
+        if (obj.dualPapiLightsNorth && obj.dualPapiLightsNorth.length === 4) {
+          updatePapiBank(obj.dualPapiLightsNorth, obj.dynLightsInst, obj.haloPtsMesh, glideDegN, true);
         }
       }
 

@@ -73,6 +73,7 @@ button:focus-visible {
   width: 100%;
   height: 100%;
   cursor: grab;
+  touch-action: none;
 }
 
 #gameCanvas:active {
@@ -4197,6 +4198,134 @@ kbd {
   font-weight: 700;
 }
 
+/* Strictly hidden on desktop — phone-only top-bar pills & grouped quick drawer */
+.phone-only-btn {
+  display: none;
+}
+
+#mobile-tools-drawer {
+  position: absolute;
+  top: calc(max(8px, env(safe-area-inset-top)) + 68px);
+  right: max(8px, env(safe-area-inset-right));
+  width: min(300px, calc(100vw - 16px));
+  background: linear-gradient(180deg, rgba(15, 22, 34, 0.95) 0%, rgba(8, 12, 20, 0.97) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-top-color: rgba(186, 230, 253, 0.34);
+  border-radius: 14px;
+  padding: 13px 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  pointer-events: auto;
+  z-index: 66;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.mt-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mt-group-lbl {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #7d92ae;
+}
+
+.mt-grid {
+  display: grid;
+  gap: 6px;
+}
+.mt-grid-5 { grid-template-columns: repeat(5, 1fr); }
+.mt-grid-3 { grid-template-columns: repeat(3, 1fr); }
+.mt-grid-2 { grid-template-columns: repeat(2, 1fr); }
+
+.mt-btn {
+  background: linear-gradient(180deg, #253042 0%, #171f2d 52%, #0f1520 100%);
+  border: 1px solid #38465e;
+  border-bottom-color: #070a10;
+  border-radius: 7px;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 0.60rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 8px 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mt-btn.active {
+  background: linear-gradient(180deg, #1b3853 0%, #112437 52%, #0b1826 100%);
+  border-color: rgba(56, 189, 248, 0.78);
+  color: #ffffff;
+}
+
+.mt-btn.mt-btn-hi {
+  background: linear-gradient(180deg, #213c58 0%, #14273b 50%, #0c1928 100%);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+}
+
+/* Grouped 3-Tab Mobile Flight Deck (FLIGHT / RADIO / VIEW) */
+.m-tab-bar {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  background: #060a10;
+  border: 1px solid #212d40;
+  border-radius: 7px;
+  padding: 2.5px;
+}
+
+.m-tab-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: #7d92ae;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.10em;
+  padding: 4px 2px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.m-tab-btn.active {
+  background: linear-gradient(180deg, #1c344d 0%, #112235 100%);
+  border-color: rgba(56, 189, 248, 0.52);
+  color: #f0f9ff;
+}
+
+.m-tab-pane {
+  width: 100%;
+  display: none;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+
+.m-tab-pane.active {
+  display: grid;
+}
+
+.m-act-btn.m-act-wx {
+  background: linear-gradient(180deg, #3c2b14 0%, #261b0c 52%, #191108 100%);
+  border-color: rgba(245, 158, 11, 0.58);
+  color: #fef3c7;
+}
+
+.m-act-btn.m-act-wx::before {
+  background: #f59e0b;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.85);
+}
+
 .m-action-grid {
   width: 100%;
   display: grid;
@@ -5065,34 +5194,52 @@ kbd {
     padding: 0 9px;
   }
   .command-strip {
-    height: 30px;
-    overflow-x: auto;
-    justify-content: flex-start;
+    height: 32px;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    padding: 3px;
     max-width: 100%;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
   }
-  .command-strip::-webkit-scrollbar {
-    display: none;
-  }
+  /* Unclutter Phone Top Bar: hide desktop utility buttons (accessible neatly inside grouped MENU drawer!) */
+  .command-strip .cmd-badge,
+  .command-strip .cmd-sep,
+  #btn-cam-cycle,
+  #btn-atc-toggle,
+  #btn-weather-toggle,
   #btn-yoke-toggle,
   #btn-minhud-toggle,
-  #btn-help-toggle {
-    display: none;
+  #fast-forward-btn,
+  #btn-audio-toggle,
+  #radar-nav-btn,
+  #btn-reset-rwy,
+  #btn-help-toggle,
+  #btn-open-static {
+    display: none !important;
   }
-  .cmd-btn,
-  .cmd-badge {
-    padding: 0 7px;
-    font-size: 0.62rem;
-    flex-shrink: 0;
+  .phone-only-btn {
+    display: inline-flex !important;
+    justify-content: center;
+    align-items: center;
+  }
+  .command-strip .cmd-btn {
+    justify-content: center;
+    padding: 0 6px;
+    font-size: 0.64rem;
+    height: 24px;
+    border-radius: 6px;
   }
   #nav-lock-indicator {
-    top: calc(max(8px, env(safe-area-inset-top)) + 68px);
+    top: calc(max(8px, env(safe-area-inset-top)) + 70px);
     font-size: 0.60rem;
     padding: 4px 9px;
     gap: 5px;
     max-width: calc(100vw - 16px);
     white-space: nowrap;
+  }
+  #nav-lock-indicator.phone-below-cpbar {
+    top: calc(max(8px, env(safe-area-inset-top)) + 104px);
   }
   .nav-lock-kicker,
   .nav-lock-sep,
@@ -5108,14 +5255,14 @@ kbd {
   }
   #taxi-guidance-bar,
   #taxi-guidance-bar.below-nav-lock {
-    top: calc(max(8px, env(safe-area-inset-top)) + 98px);
+    top: calc(max(8px, env(safe-area-inset-top)) + 102px);
     font-size: 0.61rem;
     padding: 4px 10px;
     max-width: 94vw;
   }
   #toast-banner,
   #toast-banner.below-nav-lock {
-    top: calc(max(8px, env(safe-area-inset-top)) + 128px);
+    top: calc(max(8px, env(safe-area-inset-top)) + 132px);
     font-size: 0.62rem;
     max-width: 92vw;
     text-align: center;
@@ -5204,19 +5351,24 @@ kbd {
     height: 126px;
   }
   .m-center-deck {
-    padding: 5px 5px 7px;
+    padding: 6px 6px 7px;
     gap: 5px;
   }
   .m-tele-strip {
-    font-size: 0.52rem;
+    font-size: 0.54rem;
     padding: 3px 5px;
   }
-  .m-action-grid {
-    gap: 4px;
+  .m-tab-btn {
+    font-size: 0.54rem;
+    padding: 4px 2px;
+  }
+  .m-tab-pane {
+    gap: 5px;
   }
   .m-act-btn {
-    font-size: 0.51rem;
-    padding: 8px 2px 5px;
+    font-size: 0.58rem;
+    padding: 9px 4px 6px;
+    min-height: 31px;
     white-space: nowrap;
   }
 }
@@ -5359,17 +5511,25 @@ kbd {
 @media (max-width: 760px) {
   #cockpit-view-bar {
     bottom: auto;
-    top: 56px;
-    max-width: calc(100vw - 16px);
+    top: calc(max(8px, env(safe-area-inset-top)) + 68px);
+    max-width: calc(100vw - 12px);
+    gap: 3px;
     overflow-x: auto;
-    padding: 4px 6px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 4px 5px;
   }
-  .cpv-tag, #btn-cp-panel-toggle {
+  #cockpit-view-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .cpv-tag, .cpv-sep, #btn-cp-panel-toggle, #btn-cp-ext {
     display: none;
   }
   .cpv-btn {
-    font-size: 0.58rem;
-    padding: 5px 8px;
+    font-size: 0.53rem;
+    letter-spacing: 0.04em;
+    padding: 5px 5.5px;
+    flex-shrink: 0;
   }
 }
 

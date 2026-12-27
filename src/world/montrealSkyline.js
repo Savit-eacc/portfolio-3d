@@ -18,7 +18,7 @@ function hash2(ix, iz) {
  */
 export function createMontrealFacadeAtlas() {
   if (typeof document === 'undefined') {
-    return { map: null, roughnessMap: null, metalnessMap: null, emissiveMap: null };
+    return { map: null, roughnessMap: null, metalnessMap: null, emissiveMap: null, bumpMap: null };
   }
   const S = 1024;
   const Q = 512;
@@ -32,13 +32,15 @@ export function createMontrealFacadeAtlas() {
   const cRgh = mk(), rCtx = cRgh.getContext('2d');
   const cMet = mk(), mCtx = cMet.getContext('2d');
   const cEmi = mk(), eCtx = cEmi.getContext('2d');
+  const cBmp = mk(), bCtx = cBmp.getContext('2d');
 
   ctx.fillStyle = '#242c36'; ctx.fillRect(0, 0, S, S);
-  rCtx.fillStyle = '#808080'; rCtx.fillRect(0, 0, S, S);
-  mCtx.fillStyle = '#404040'; mCtx.fillRect(0, 0, S, S);
+  rCtx.fillStyle = '#888888'; rCtx.fillRect(0, 0, S, S);
+  mCtx.fillStyle = '#383838'; mCtx.fillRect(0, 0, S, S);
   eCtx.fillStyle = '#000000'; eCtx.fillRect(0, 0, S, S);
+  bCtx.fillStyle = '#9c9c9c'; bCtx.fillRect(0, 0, S, S);
 
-  const litPalette = ['#f2d2a0', '#e5c188', '#d4e2f4', '#efe0c2', '#c8dcf2'];
+  const litPalette = ['#ebd0a4', '#dfbf8e', '#cbd9ea', '#e6dac0', '#bfd2e6'];
 
   // Helper to paint subtle stone/glass micro-variation
   const fillNoiseRect = (targetCtx, ox, oy, w, h, baseR, baseG, baseB, amp, seedOffset) => {
@@ -91,11 +93,13 @@ export function createMontrealFacadeAtlas() {
         ctx.fillStyle = g;
         ctx.fillRect(x + 2, paneY, cW - 4, paneH);
 
-        // Smooth glass roughness (0.10-0.16) & reflective metalness (0.58)
+        // Smooth glass roughness (0.10-0.16) & reflective metalness (0.58) + recessed bump reveal
         rCtx.fillStyle = isMech ? '#707070' : '#222222';
         rCtx.fillRect(x + 2, paneY, cW - 4, paneH);
         mCtx.fillStyle = isMech ? '#555555' : '#9c9c9c';
         mCtx.fillRect(x + 2, paneY, cW - 4, paneH);
+        bCtx.fillStyle = '#484848';
+        bCtx.fillRect(x + 2, paneY, cW - 4, paneH);
 
         // Realistic sparse irregular dusk/night office bay illumination (~24% lit, muted warm/cool tones!)
         const bayRun = hash2(Math.floor(c / 2) * 5.3 + f * 2.1, f * 9.7);
@@ -117,10 +121,21 @@ export function createMontrealFacadeAtlas() {
         }
       }
     }
-    // Thin dark vertical mullions
+    // Thin dark vertical mullions + subtle architectural rain-streak weathering
     ctx.fillStyle = '#151b23';
+    bCtx.fillStyle = '#d4d4d4';
     for (let c = 0; c <= cols; c++) {
       ctx.fillRect(ox + Math.round(c * cW) - 1, oy, 2, Q);
+      bCtx.fillRect(ox + Math.round(c * cW) - 1, oy, 2, Q);
+    }
+    for (let s = 0; s < 18; s++) {
+      const sx = ox + hash2(s * 5.7, 1.3) * Q;
+      const wg = ctx.createLinearGradient(0, oy, 0, oy + Q);
+      wg.addColorStop(0.0, 'rgba(10, 14, 18, 0.14)');
+      wg.addColorStop(0.45, 'rgba(10, 14, 18, 0.04)');
+      wg.addColorStop(1.0, 'rgba(10, 14, 18, 0.16)');
+      ctx.fillStyle = wg;
+      ctx.fillRect(sx, oy, 6 + (s % 4) * 3, Q);
     }
   }
 
@@ -129,9 +144,10 @@ export function createMontrealFacadeAtlas() {
   // =========================================================================
   {
     const ox = Q, oy = 0;
-    fillNoiseRect(ctx, ox, oy, Q, Q, 168, 162, 152, 18, 11.4);
-    rCtx.fillStyle = '#c8c8c8'; rCtx.fillRect(ox, oy, Q, Q); // Matte stone ~0.78 roughness
-    mCtx.fillStyle = '#141414'; mCtx.fillRect(ox, oy, Q, Q); // Non-metallic limestone
+    fillNoiseRect(ctx, ox, oy, Q, Q, 152, 148, 142, 20, 11.4);
+    rCtx.fillStyle = '#d2d2d2'; rCtx.fillRect(ox, oy, Q, Q); // Weathered matte concrete/stone ~0.82
+    mCtx.fillStyle = '#121212'; mCtx.fillRect(ox, oy, Q, Q); // Non-metallic limestone
+    bCtx.fillStyle = '#b4b4b4'; bCtx.fillRect(ox, oy, Q, Q);
 
     const floors = 20, cols = 10;
     const fH = Q / floors, cW = Q / cols;
@@ -161,6 +177,8 @@ export function createMontrealFacadeAtlas() {
         rCtx.fillRect(winX, winY, winW, winH);
         mCtx.fillStyle = '#787878';
         mCtx.fillRect(winX, winY, winW, winH);
+        bCtx.fillStyle = '#383838';
+        bCtx.fillRect(winX, winY, winW, winH);
 
         const rnd = hash2(c * 8.3 + 5.1, f * 13.1 + 1.7);
         if (floorActive > 0.34 && rnd > 0.74) {
@@ -173,10 +191,21 @@ export function createMontrealFacadeAtlas() {
         }
       }
     }
-    // Vertical stone pilasters
-    ctx.fillStyle = 'rgba(210, 204, 194, 0.35)';
+    // Vertical stone pilasters + concrete weathering stains
+    ctx.fillStyle = 'rgba(196, 192, 184, 0.34)';
+    bCtx.fillStyle = '#dcdcdc';
     for (let c = 0; c <= cols; c += 2) {
       ctx.fillRect(ox + Math.round(c * cW) - 2, oy, 4, Q);
+      bCtx.fillRect(ox + Math.round(c * cW) - 2, oy, 4, Q);
+    }
+    for (let s = 0; s < 24; s++) {
+      const sx = ox + hash2(s * 9.1, 3.7) * Q;
+      const sy = oy + hash2(2.3, s * 4.9) * Q * 0.6;
+      const sg = ctx.createLinearGradient(0, sy, 0, sy + 90);
+      sg.addColorStop(0.0, 'rgba(42, 40, 36, 0.14)');
+      sg.addColorStop(1.0, 'rgba(42, 40, 36, 0.0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(sx, sy, 8 + (s % 5) * 3, 90);
     }
   }
 
@@ -212,6 +241,8 @@ export function createMontrealFacadeAtlas() {
         rCtx.fillRect(x + 3, paneY, cW - 6, paneH);
         mCtx.fillStyle = isMech ? '#787878' : '#b0b0b0';
         mCtx.fillRect(x + 3, paneY, cW - 6, paneH);
+        bCtx.fillStyle = '#404040';
+        bCtx.fillRect(x + 3, paneY, cW - 6, paneH);
 
         if (!isMech && floorActive > 0.30 && rnd > 0.72) {
           const colIdx = Math.floor(hash2(c * 5.9, f * 2.7) * litPalette.length);
@@ -225,8 +256,10 @@ export function createMontrealFacadeAtlas() {
     }
     // Bold bronze vertical exterior I-beam mullions
     ctx.fillStyle = '#3f362f';
+    bCtx.fillStyle = '#e0e0e0';
     for (let c = 0; c <= cols; c++) {
       ctx.fillRect(ox + Math.round(c * cW) - 2, oy, 4, Q);
+      bCtx.fillRect(ox + Math.round(c * cW) - 2, oy, 4, Q);
     }
   }
 
@@ -235,9 +268,10 @@ export function createMontrealFacadeAtlas() {
   // =========================================================================
   {
     const ox = Q, oy = Q;
-    fillNoiseRect(ctx, ox, oy, Q, Q, 122, 92, 82, 22, 27.9);
-    rCtx.fillStyle = '#d8d8d8'; rCtx.fillRect(ox, oy, Q, Q); // Matte brick ~0.85
-    mCtx.fillStyle = '#0d0d0d'; mCtx.fillRect(ox, oy, Q, Q);
+    fillNoiseRect(ctx, ox, oy, Q, Q, 114, 92, 84, 22, 27.9);
+    rCtx.fillStyle = '#dcdcdc'; rCtx.fillRect(ox, oy, Q, Q); // Matte weathered masonry ~0.86
+    mCtx.fillStyle = '#0c0c0c'; mCtx.fillRect(ox, oy, Q, Q);
+    bCtx.fillStyle = '#b0b0b0'; bCtx.fillRect(ox, oy, Q, Q);
 
     const floors = 12, cols = 8;
     const fH = Q / floors, cW = Q / cols;
@@ -269,6 +303,8 @@ export function createMontrealFacadeAtlas() {
         rCtx.fillRect(winX, winY, winW, winH);
         mCtx.fillStyle = '#606060';
         mCtx.fillRect(winX, winY, winW, winH);
+        bCtx.fillStyle = '#363636';
+        bCtx.fillRect(winX, winY, winW, winH);
 
         const rnd = hash2(c * 9.3 + 2.7, f * 14.7 + 6.1);
         if (rnd > 0.77) {
@@ -296,7 +332,8 @@ export function createMontrealFacadeAtlas() {
     map: setupTex(cAlb, true),
     roughnessMap: setupTex(cRgh, false),
     metalnessMap: setupTex(cMet, false),
-    emissiveMap: setupTex(cEmi, true)
+    emissiveMap: setupTex(cEmi, true),
+    bumpMap: setupTex(cBmp, false)
   };
 }
 

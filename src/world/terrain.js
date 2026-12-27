@@ -10,6 +10,7 @@ import {
   buildMontrealSkylineAndInfra,
   createMontrealFacadeAtlas
 } from './montrealSkyline.js';
+import { buildAirportLogistics } from './airportLogistics.js';
 
 function smoothstep(edge0, edge1, x) {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -780,6 +781,8 @@ function* buildTerrainWorldGen(worldRoot) {
   const facadeAtlas = createMontrealFacadeAtlas();
   const montrealTowerMat = new THREE.MeshStandardMaterial({
     map: facadeAtlas.map,
+    bumpMap: facadeAtlas.bumpMap,
+    bumpScale: 0.018,
     roughnessMap: facadeAtlas.roughnessMap,
     metalnessMap: facadeAtlas.metalnessMap,
     emissive: 0xffffff,
@@ -802,6 +805,9 @@ function* buildTerrainWorldGen(worldRoot) {
         vec2 atlUv = vec2(fCol * 0.5 + 0.008 + uv.x * 0.484, (1.0 - fRow * 0.5 - 0.008) - (1.0 - scaledV) * 0.484);
         #ifdef USE_MAP
           vMapUv = atlUv;
+        #endif
+        #ifdef USE_BUMPMAP
+          vBumpMapUv = atlUv;
         #endif
         #ifdef USE_EMISSIVEMAP
           vEmissiveMapUv = atlUv;
@@ -841,6 +847,8 @@ function* buildTerrainWorldGen(worldRoot) {
 
   const heroFacadeMat = new THREE.MeshStandardMaterial({
     map: facadeAtlas.map,
+    bumpMap: facadeAtlas.bumpMap,
+    bumpScale: 0.018,
     roughnessMap: facadeAtlas.roughnessMap,
     metalnessMap: facadeAtlas.metalnessMap,
     emissive: 0xffffff,
@@ -853,8 +861,9 @@ function* buildTerrainWorldGen(worldRoot) {
   });
 
   const numTowers = 175;
+  const numSetbacks = 72; // Architectural stepped upper tiers & podiums on tall Montreal towers!
   const numMidrise = 840;
-  const totalCityBldgs = numTowers + numMidrise;
+  const totalCityBldgs = numTowers + numSetbacks + numMidrise;
   const boxUnit = new THREE.BoxGeometry(1, 1, 1);
   boxUnit.translate(0, 0.5, 0);
   const cityBoxGeo = boxUnit.clone();
@@ -1163,6 +1172,13 @@ function* buildTerrainWorldGen(worldRoot) {
 
     // Clean Direct Airport Access Spurs (ZERO aimless rural loops, ZERO runway crossings!)
     { width: 22, isAutoroute: true, allowNearApron: true, pts: smoothHighwayPts([cymxGate, cymxOut, [860, 3400], [860, 5060]]) },
+    // Grade-Separated Autoroute 50 / CYMX Mirabel Airport Trumpet Interchange Slip & Loop Ramps (with moving traffic!)
+    { width: 13.5, isAutoroute: true, pts: smoothHighwayPts([[860, 4680], [895, 4850], [990, 4985], [1160, 5060]]) },
+    { width: 13.5, isAutoroute: true, pts: smoothHighwayPts([[860, 4680], [825, 4855], [715, 4990], [540, 5060]]) },
+    { width: 13.5, isAutoroute: true, pts: smoothHighwayPts([[1160, 5060], [1030, 5135], [965, 5205], [880, 5165], [860, 5040], [860, 4820]]) },
+    // Grade-Separated Autoroute 15 / Autoroute 50 West Interchange Curved Connecting Ramps
+    { width: 14.5, isAutoroute: true, pts: smoothHighwayPts([[-1480, 4700], [-1340, 4880], [-1120, 5040], [-920, 5060]]) },
+    { width: 14.5, isAutoroute: true, pts: smoothHighwayPts([[-1840, 4880], [-1640, 5020], [-1460, 5060]]) },
     { width: 20, allowNearApron: true, pts: smoothHighwayPts([cyabGate, cyabOut, [1024, -4600], [1024, -3720]]) },
     { width: 20, allowNearApron: true, pts: smoothHighwayPts([cyedGate, cyedOut, [-4250, -5250], [-2850, -5100], [-1580, -4780]]) },
     { width: 20, allowNearApron: true, pts: smoothHighwayPts([cyprGate, cyprOut, [6180, -3520], [5420, -2580], [4380, -2780], [3420, -2950]]) }
@@ -1177,6 +1193,32 @@ function* buildTerrainWorldGen(worldRoot) {
     yEndOverride: hw.yEndOverride ?? null,
     deckLift: hw.allowNearApron ? 1.24 : 1.32
   }));
+
+  // Elevated Concrete Overpass Bridges & Piers spanning A-50 at CYMX Airport Interchange (860, 5060) & A-15 Interchange (-1420, 5060)!
+  [
+    { x: 860, z: 5060, rotY: 0, span: 56, deckW: 20 },
+    { x: -1420, z: 5060, rotY: 0.14, span: 58, deckW: 22 }
+  ].forEach((ic) => {
+    const gy = sampleRoadGroundY(ic.x, ic.z);
+    const deckY = gy + 8.4;
+    // Reinforced concrete box-girder overpass span + parapet barriers + twin concrete pier bents
+    worldPropGeos.push(
+      bakeColoredWorldGeo(boxUnit, 0x9aa2ab, ic.x, deckY, ic.z, ic.deckW, 1.8, ic.span, 0, ic.rotY, 0),
+      bakeColoredWorldGeo(boxUnit, 0x3b4048, ic.x, deckY + 1.8, ic.z, ic.deckW - 1.4, 0.25, ic.span, 0, ic.rotY, 0),
+      bakeColoredWorldGeo(boxUnit, 0xb2bac2, ic.x - ic.deckW * 0.47, deckY + 1.8, ic.z, 0.9, 1.15, ic.span, 0, ic.rotY, 0),
+      bakeColoredWorldGeo(boxUnit, 0xb2bac2, ic.x + ic.deckW * 0.47, deckY + 1.8, ic.z, 0.9, 1.15, ic.span, 0, ic.rotY, 0)
+    );
+    [-19, 19].forEach((pz) => {
+      [-6.2, 6.2].forEach((px) => {
+        worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x878f98, ic.x + px, gy - 1.0, ic.z + pz, 1.8, 9.6, 1.8, 0, ic.rotY, 0));
+      });
+      worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x929aa4, ic.x, deckY - 1.2, ic.z + pz, ic.deckW - 1.5, 1.4, 2.2, 0, ic.rotY, 0));
+    });
+    // High-mast interchange luminaire tower + warm sodium halo
+    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x76808c, ic.x + 28, gy, ic.z - 26, 0.75, 28, 0.75, 0, 0, 0));
+    lampPos.push(ic.x + 28, gy + 28.6, ic.z - 26, ic.x - 28, gy + 28.6, ic.z + 26);
+    lampCol.push(1.0, 0.88, 0.64, 1.0, 0.88, 0.64);
+  });
 
   if (roadPos.length > 0) {
     const roadGeo = new THREE.BufferGeometry();
@@ -1272,9 +1314,9 @@ function* buildTerrainWorldGen(worldRoot) {
     return false;
   };
 
-  // Natural muted architectural tint palettes (ZERO bright cyan, ZERO neon yellow!)
-  const towerTints = [0xd6dee6, 0xcad3dc, 0xdfe4e8, 0xd4cfc7, 0xc7c2ba, 0xd0d8e0];
-  const midriseTints = [0xdad4cb, 0xcbc2b5, 0xc4b8a8, 0xc9ced4, 0xbca698, 0xd4cfc7];
+  // Natural muted architectural tint palettes (true-to-life urban slate, weathered limestone & muted blue-grey — ZERO neon!)
+  const towerTints = [0xc8d1da, 0xbec7d0, 0xd0d5da, 0xcac4bc, 0xbfb9b0, 0xc2cbd4];
+  const midriseTints = [0xcfc8be, 0xc2b8ab, 0xb9ad9e, 0xbec4cb, 0xb39e90, 0xc9c3ba];
 
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
@@ -1288,9 +1330,9 @@ function* buildTerrainWorldGen(worldRoot) {
   };
 
   let bIdx = 0;
-  let tCount = 0, att = 0;
+  let tCount = 0, setbackCount = 0, att = 0;
   const downtown = cityDistricts[0];
-  // 1. Cohesive Downtown Montreal High-Rises (strictly inside Downtown Montreal core around the 4 hero towers!)
+  // 1. Cohesive Downtown Montreal High-Rises with Varied Proportions & Stepped Architectural Setbacks!
   while (tCount < numTowers && att < numTowers * 28) {
     att++;
     const dist = downtown;
@@ -1300,8 +1342,10 @@ function* buildTerrainWorldGen(worldRoot) {
     const normR = Math.hypot(rxOff / dist.rx, rzOff / dist.rz);
     if (normR > 0.94) continue;
 
-    const w = 22 + hash2(att * 7.1, 1.3) * 24;
-    const d = 22 + hash2(att * 2.9, 4.7) * 24;
+    // Varied architectural aspect ratios (slender residential point towers + wide slab office towers!)
+    const isSlab = hash2(att * 5.9, tCount * 2.3) > 0.58;
+    const w = isSlab ? (28 + hash2(att * 7.1, 1.3) * 24) : (18 + hash2(att * 7.1, 1.3) * 16);
+    const d = isSlab ? (18 + hash2(att * 2.9, 4.7) * 14) : (18 + hash2(att * 2.9, 4.7) * 16);
     const [bx, bz] = snapToCityBlock(dist, dist.cx + rxOff, dist.cz + rzOff, Math.max(w, d) * 0.52);
 
     if (!isClearOfAirports(bx, bz, 220, true) || !isClearOfHeroLandmarks(bx, bz, Math.max(w, d) * 0.5)) continue;
@@ -1313,20 +1357,47 @@ function* buildTerrainWorldGen(worldRoot) {
     const h = Math.min(156, 30 + Math.pow(hash2(att * 6.3, tCount * 3.1), 1.3) * dist.maxH * (0.28 + 0.85 * core));
     const rotY = Math.floor(hash2(att, 9.1) * 4) * (Math.PI / 2);
 
+    const hasSetback = h > 64 && setbackCount < numSetbacks && hash2(att * 8.3, tCount * 4.7) > 0.42;
+    const baseH = hasSetback ? h * 0.68 : h;
+    const topW = hasSetback ? w * 0.68 : w;
+    const topD = hasSetback ? d * 0.68 : d;
+
+    const stRoll = hash2(att * 4.1, tCount * 5.3);
+    const fStyle = stRoll < 0.52 ? 0.0 : stRoll < 0.78 ? 1.0 : 2.0;
+    const bTint = towerTints[tCount % towerTints.length];
+
     dummy.position.set(bx, gh - 2.0, bz);
-    dummy.scale.set(w, h, d);
+    dummy.scale.set(w, baseH, d);
     dummy.rotation.set(0, rotY, 0);
     dummy.updateMatrix();
     cityBuildingsMesh.setMatrixAt(bIdx, dummy.matrix);
-    const stRoll = hash2(att * 4.1, tCount * 5.3);
-    facadeStyles[bIdx] = stRoll < 0.52 ? 0.0 : stRoll < 0.78 ? 1.0 : 2.0;
-    floorScales[bIdx] = Math.min(1.0, Math.max(0.28, h / 96.0));
-    col.setHex(towerTints[tCount % towerTints.length]);
+    facadeStyles[bIdx] = fStyle;
+    floorScales[bIdx] = Math.min(1.0, Math.max(0.28, baseH / 96.0));
+    col.setHex(bTint);
     cityBuildingsMesh.setColorAt(bIdx, col);
+    bIdx++;
+
+    if (hasSetback) {
+      // Upper stepped architectural crown setback tier (gives true multi-massing Manhattan/Montreal silhouettes!)
+      const stepH = h - baseH;
+      dummy.position.set(bx, gh - 2.0 + baseH - 0.6, bz);
+      dummy.scale.set(topW, stepH + 0.6, topD);
+      dummy.rotation.set(0, rotY, 0);
+      dummy.updateMatrix();
+      cityBuildingsMesh.setMatrixAt(bIdx, dummy.matrix);
+      facadeStyles[bIdx] = fStyle;
+      floorScales[bIdx] = Math.min(1.0, Math.max(0.22, stepH / 96.0));
+      col.setHex(bTint);
+      cityBuildingsMesh.setColorAt(bIdx, col);
+      // Lower setback terrace parapet lip
+      worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3b424c, bx, gh - 2.0 + baseH, bz, w * 1.01, 1.1, d * 1.01, 0, rotY, 0));
+      setbackCount++;
+      bIdx++;
+    }
 
     const phH = 4.5 + hash2(att, 3.3) * 7.5;
-    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3b424c, bx, gh - 2.0 + h, bz, w * 1.02, 1.4, d * 1.02, 0, rotY, 0));
-    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x2f353e, bx, gh - 2.0 + h + 1.2, bz, w * 0.58, phH, d * 0.58, 0, rotY, 0));
+    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3b424c, bx, gh - 2.0 + h, bz, topW * 1.02, 1.4, topD * 1.02, 0, rotY, 0));
+    worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x2f353e, bx, gh - 2.0 + h + 1.2, bz, topW * 0.58, phH, topD * 0.58, 0, rotY, 0));
 
     if (h > 92) {
       worldPropGeos.push(bakeColoredWorldGeo(spireGeo, 0x626c78, bx, gh - 2.0 + h + phH + 1.0, bz, 1, 1, 1));
@@ -1335,7 +1406,6 @@ function* buildTerrainWorldGen(worldRoot) {
 
     buildingColliders.push({ x: bx, z: bz, r: Math.max(w, d) * 0.65, topY: gh + h });
     tCount++;
-    bIdx++;
   }
   spireGeo.dispose();
 
@@ -1393,6 +1463,21 @@ function* buildTerrainWorldGen(worldRoot) {
   cityBuildingsMesh.updateMatrix();
   worldRoot.add(cityBuildingsMesh);
 
+  // Airport-Adjacent Industrial/Logistics Parks: Corrugated Distribution Warehouses + Loading Docks,
+  // Docked 53-ft Semi-Trailers, Intermodal ISO Container Yards + RTG Gantry Cranes, and Cylindrical Jet-A1 Fuel Depots!
+  buildAirportLogistics({
+    worldRoot,
+    worldPropGeos,
+    lampPos,
+    lampCol,
+    extraRedBeacons,
+    bakeColoredWorldGeo,
+    getTerrainHeight,
+    isClearOfAirports,
+    isNearRoadSegment,
+    buildingColliders
+  });
+
   // Commit ALL streetlamp halos (1 call), GPU blinking red obstruction lights + Mont-Royal Cross (1 call), & flowing traffic (1 call)!
   if (lampPos.length > 0) {
     const lampGeo = new THREE.BufferGeometry();
@@ -1418,17 +1503,33 @@ function* buildTerrainWorldGen(worldRoot) {
   const trafficLayer = montreal.createTrafficLayer(arterialHighways);
   yield;
 
-  // Commit ALL Bridges, Hero Landmark Trims, Concrete Overpasses, Jersey Barriers, Guardrails & Penthouses in ONE draw call!
+  // Commit ALL Bridges, Hero Landmark Trims, Concrete Overpasses, Fuel Bunds, Cranes, Jersey Barriers & Penthouses in ONE draw call!
+  // Enhanced with subtle world-space weathered concrete/steel micro-patina so zero props look flat-shaded!
   if (worldPropGeos.length > 0) {
     const mergedProps = mergeGeometries(worldPropGeos, false);
     worldPropGeos.forEach((g) => g.dispose());
     if (mergedProps) {
       const worldPropsMat = new THREE.MeshStandardMaterial({
         vertexColors: true,
-        roughness: 0.72,
-        metalness: 0.16,
+        roughness: 0.76,
+        metalness: 0.18,
         side: THREE.DoubleSide
       });
+      worldPropsMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uPropNoiseTex = { value: terrainNoiseTex };
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vPropPos;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPropPos = position;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vPropPos;\nuniform sampler2D uPropNoiseTex;')
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            float pWeath = texture2D(uPropNoiseTex, vPropPos.xz * 0.012 + vec2(vPropPos.y * 0.018, 0.0)).g;
+            float pGrain = texture2D(uPropNoiseTex, vPropPos.xz * 0.065 + vec2(0.0, vPropPos.y * 0.055)).a;
+            diffuseColor.rgb *= (0.88 + 0.16 * pWeath + 0.06 * (pGrain - 0.5));`
+          );
+      };
       const worldPropsMesh = new THREE.Mesh(mergedProps, worldPropsMat);
       worldPropsMesh.matrixAutoUpdate = false;
       worldPropsMesh.updateMatrix();

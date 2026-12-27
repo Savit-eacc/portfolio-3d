@@ -676,6 +676,12 @@
             <button id="btn-cockpit-view" class="cmd-btn cmd-cockpit-btn" title="Jump into Exact Airbus A220 3D Cockpit [Z]">
               <span class="cmd-val">COCKPIT</span>
             </button>
+            <button id="btn-m-top-airfields" class="cmd-btn phone-only-btn" title="Select Airfield Destination">
+              <span class="cmd-val">AIRFIELDS</span>
+            </button>
+            <button id="btn-m-top-menu" class="cmd-btn phone-only-btn" title="Flight Tools &amp; Settings">
+              <span class="cmd-val">MENU</span>
+            </button>
             <span class="cmd-sep"></span>
             <button id="btn-atc-toggle" class="cmd-btn" title="Open VHF ATC Radio &amp; Clearances [X]">
               <span class="cmd-val">ATC</span>
@@ -720,6 +726,43 @@
             </button>
           </div>
         </header>
+
+        <!-- PHONE-ONLY GROUPED FLIGHT TOOLS DRAWER (KEEPS TOP BAR UNCLUTTERED ON PHONE!) -->
+        <aside id="mobile-tools-drawer" class="hidden" aria-label="Phone Flight Tools Menu">
+          <div class="popover-head">
+            <span>FLIGHT DECK MENU</span>
+            <button id="btn-close-mtools" class="icon-close">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+          </div>
+          <div class="mt-group">
+            <span class="mt-group-lbl">CAMERA VIEW</span>
+            <div class="mt-grid mt-grid-5">
+              <button class="mt-btn active" data-m-cam="CHASE">CHASE</button>
+              <button class="mt-btn" data-m-cam="COCKPIT">DECK</button>
+              <button class="mt-btn" data-m-cam="WING">WING</button>
+              <button class="mt-btn" data-m-cam="TOWER">TOWER</button>
+              <button class="mt-btn" data-m-cam="DRONE">DRONE</button>
+            </div>
+          </div>
+          <div class="mt-group">
+            <span class="mt-group-lbl">RADIO, WEATHER &amp; MAP</span>
+            <div class="mt-grid mt-grid-2">
+              <button id="btn-mt-atc" class="mt-btn">VHF ATC LOG</button>
+              <button id="btn-mt-wx" class="mt-btn">WEATHER &amp; TIME</button>
+              <button id="btn-mt-map" class="mt-btn">TACTICAL MAP</button>
+              <button id="btn-mt-audio" class="mt-btn active">AUDIO ON</button>
+            </div>
+          </div>
+          <div class="mt-group">
+            <span class="mt-group-lbl">SIMULATION &amp; PORTFOLIO</span>
+            <div class="mt-grid mt-grid-3">
+              <button id="btn-mt-speed" class="mt-btn">RATE 1×</button>
+              <button id="btn-mt-reset" class="mt-btn">RESET 36R</button>
+              <button id="btn-mt-portfolio" class="mt-btn mt-btn-hi">PORTFOLIO</button>
+            </div>
+          </div>
+        </aside>
 
         <!-- LIVE WEATHER, VOLUMETRIC CLOUDS & TIME-OF-DAY DRAWER -->
         <aside id="weather-drawer" class="hidden">
@@ -1060,7 +1103,7 @@
             </div>
           </div>
 
-          <!-- Center Bottom: Compact Mobile Telemetry & One-Tap Avionics/ATC Strip -->
+          <!-- Center Bottom: Grouped 3-Tab Mobile Flight Deck (FLT / ATC / DECK) -->
           <div class="m-center-deck">
             <div class="m-tele-strip">
               <span>IAS <strong id="m-ias">0</strong></span>
@@ -1069,13 +1112,28 @@
               <span class="m-req-cell">REQ <strong id="m-req">---</strong></span>
               <span>N1 <strong id="m-n1">22%</strong></span>
             </div>
-            <div class="m-action-grid">
+            <div class="m-tab-bar" role="tablist" aria-label="Phone Flight Deck Groups">
+              <button class="m-tab-btn active" data-m-tab="flt" role="tab" aria-selected="true">FLIGHT</button>
+              <button class="m-tab-btn" data-m-tab="atc" role="tab" aria-selected="false">RADIO</button>
+              <button class="m-tab-btn" data-m-tab="deck" role="tab" aria-selected="false">VIEW</button>
+            </div>
+            <div class="m-tab-pane active" data-m-pane="flt">
               <button id="btn-m-ap" class="m-act-btn">AP OFF</button>
-              <button id="btn-m-dest" class="m-act-btn">AIRFIELDS</button>
-              <button id="btn-m-taxi" class="m-act-btn">TAXI</button>
-              <button id="btn-m-takeoff" class="m-act-btn m-act-go">CLR T/O</button>
               <button id="btn-m-gear" class="m-act-btn">GEAR DN</button>
-              <button id="btn-m-flaps" class="m-act-btn">FLAP 0°</button>
+              <button id="btn-m-flaps" class="m-act-btn">FLAP 0</button>
+              <button id="btn-m-brk" class="m-act-btn">BRK OFF</button>
+            </div>
+            <div class="m-tab-pane" data-m-pane="atc">
+              <button id="btn-m-atis" class="m-act-btn m-act-wx">ATIS WX</button>
+              <button id="btn-m-taxi" class="m-act-btn">AUTO TAXI</button>
+              <button id="btn-m-takeoff" class="m-act-btn m-act-go">CLR T/O</button>
+              <button id="btn-m-land" class="m-act-btn">VECT/LND</button>
+            </div>
+            <div class="m-tab-pane" data-m-pane="deck">
+              <button id="btn-m-cockpit" class="m-act-btn">COCKPIT</button>
+              <button id="btn-m-cam" class="m-act-btn">CAM</button>
+              <button id="btn-m-door" class="m-act-btn">DOOR</button>
+              <button id="btn-m-center" class="m-act-btn">RECENTER</button>
             </div>
           </div>
 

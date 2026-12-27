@@ -205,6 +205,12 @@ export class FlightDynamicsModel {
     this.gpwsActive = false;
     this.justTouchedDown = false;
     this.touchdownSinkMps = 0;
+    this.touchdownGLoad = 1.0;
+    this.touchdownSpeedMps = 0;
+    this.justNoseTouchedDown = false;
+    this.gearJustLocked = null; // 'DOWN' | 'UP' | null
+    this._prevNoseOnGround = true;
+    this._prevGearDeploy = 1;
     this.crashReason = null;
     this.offRoadTimer = 0;
 
@@ -350,6 +356,13 @@ export class FlightDynamicsModel {
     this.isOverspeed = false;
     this.gpwsActive = false;
     this.justTouchedDown = false;
+    this.touchdownSinkMps = 0;
+    this.touchdownGLoad = 1.0;
+    this.touchdownSpeedMps = 0;
+    this.justNoseTouchedDown = false;
+    this.gearJustLocked = null;
+    this._prevNoseOnGround = true;
+    this._prevGearDeploy = 1;
     this.crashReason = null;
     this.offRoadTimer = 0;
     this.pendingCallout = null;
@@ -469,6 +482,8 @@ export class FlightDynamicsModel {
    */
   stepFixed(dt, inputs) {
     this.justTouchedDown = false;
+    this.justNoseTouchedDown = false;
+    this.gearJustLocked = null;
     this.crashReason = null;
     this.pendingCallout = null;
     this.atmosphere.simTime += dt;
@@ -499,7 +514,14 @@ export class FlightDynamicsModel {
     this.flapsPos += (targetFlaps - this.flapsPos) * Math.min(1, dt * 1.45);
 
     const targetGear = this.gearDown ? 1 : 0;
+    const prevGD = this._prevGearDeploy;
     this.gearDeploy += (targetGear - this.gearDeploy) * Math.min(1, dt * 1.25);
+    if (prevGD < 0.96 && this.gearDeploy >= 0.96 && this.gearDown) {
+      this.gearJustLocked = 'DOWN';
+    } else if (prevGD > 0.04 && this.gearDeploy <= 0.04 && !this.gearDown) {
+      this.gearJustLocked = 'UP';
+    }
+    this._prevGearDeploy = this.gearDeploy;
 
     // Release parking brake automatically if pilot pushes throttle > 25%
     if (this.parkingBrake && this.throttle > 0.25) this.parkingBrake = false;
@@ -808,8 +830,17 @@ export class FlightDynamicsModel {
       } else {
         this.justTouchedDown = true;
         this.touchdownSinkMps = sinkMps;
+        this.touchdownSpeedMps = Math.hypot(v0.x, v0.z);
+        this.touchdownGLoad = THREE.MathUtils.clamp(Math.max(1.0 + sinkMps * 0.44, k1.normalG), 1.05, 3.2);
       }
     }
+
+    // Secondary Nosewheel Bogie Touchdown Detection (fires crisper forward thump/chirp after main-gear flare!)
+    const noseOnGroundNow = this.gearDeploy > 0.65 && (this.gear.compressions[0] || 0) > 0.015;
+    if (!this._prevNoseOnGround && noseOnGroundNow && !this.justTouchedDown && this.onGround && this.speedMps > 12) {
+      this.justNoseTouchedDown = true;
+    }
+    this._prevNoseOnGround = noseOnGroundNow;
 
     // Hard fuselage belly floor clamp prevents sinking beneath terrain/tarmac even on hard impact
     if (this.position.y < minBellyY) {

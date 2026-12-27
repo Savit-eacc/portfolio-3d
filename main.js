@@ -793,11 +793,22 @@ function syncCameraModeUI() {
   // Avoid duplicate `COCKPIT | COCKPIT` labels in the top command strip when interior cockpit is active!
   if (lbl) lbl.textContent = isCp ? 'CAM' : mode;
   document.getElementById('btn-cockpit-view')?.classList.toggle('active', isCp);
+  const cpTopVal = document.querySelector('#btn-cockpit-view .cmd-val');
+  if (cpTopVal) {
+    cpTopVal.textContent = isPhoneLayout() && isCp ? 'EXT VIEW' : 'COCKPIT';
+  }
+  document.getElementById('btn-m-cockpit')?.classList.toggle('active', isCp);
+  const mCamBtn = document.getElementById('btn-m-cam');
+  if (mCamBtn) mCamBtn.textContent = `CAM: ${mode}`;
+  document.querySelectorAll('#mobile-tools-drawer [data-m-cam]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mCam === mode);
+  });
   if (gameStarted) {
     const phone = isPhoneLayout();
     const show2dPanel = !minimalHudMode && !phone && (!isCp || cockpit2dPanelOverride);
     els.cockpitPanel.classList.toggle('hidden', !show2dPanel);
     els.cockpitViewBar?.classList.toggle('hidden', !isCp || minimalHudMode);
+    els.navLockIndicator?.classList.toggle('phone-below-cpbar', phone && isCp);
     document.getElementById('btn-cp-panel-toggle')?.classList.toggle('active', cockpit2dPanelOverride);
   }
 }
@@ -843,7 +854,9 @@ function toggleCockpitView() {
   syncCameraModeUI();
   showToast(
     nextMode === 'COCKPIT'
-      ? 'A220 PRO LINE FUSION COCKPIT · 1-6 VIEWS · DRAG LOOK · DOUBLE-CLICK RESET'
+      ? (isPhoneLayout()
+          ? 'A220 COCKPIT · DRAG TO LOOK AROUND · PINCH TO ZOOM · 2× TAP RESET'
+          : 'A220 PRO LINE FUSION COCKPIT · 1-6 VIEWS · DRAG LOOK · DOUBLE-CLICK RESET')
       : 'CAMERA: CHASE'
   );
 }
@@ -1139,7 +1152,101 @@ document.querySelectorAll('.quick-read-btn').forEach((btn) => {
   });
 });
 
-// Phone Glass Flight Deck Controls (Gyro Tilt-to-Fly Sidestick, Quick Avionics & ATC!)
+// Phone Glass Flight Deck Controls (Grouped Tabs: FLIGHT / RADIO / VIEW + Uncluttered Phone Quick Menu!)
+const mobileToolsDrawer = document.getElementById('mobile-tools-drawer');
+const closePhonePopovers = (keep = null) => {
+  if (keep !== 'tools') mobileToolsDrawer?.classList.add('hidden');
+  if (keep !== 'airfields' && isPhoneLayout()) els.cornerNav?.classList.add('mobile-collapsed');
+  if (keep !== 'wx') els.weatherDrawer?.classList.add('hidden');
+  if (keep !== 'atc') toggleAtcPanel(false);
+};
+
+document.getElementById('btn-m-top-airfields')?.addEventListener('click', () => {
+  const willOpen = els.cornerNav.classList.contains('mobile-collapsed');
+  closePhonePopovers('airfields');
+  els.cornerNav.classList.toggle('mobile-collapsed', !willOpen);
+});
+document.getElementById('btn-m-top-menu')?.addEventListener('click', () => {
+  const willOpen = mobileToolsDrawer?.classList.contains('hidden');
+  closePhonePopovers('tools');
+  mobileToolsDrawer?.classList.toggle('hidden', !willOpen);
+});
+document.getElementById('btn-close-mtools')?.addEventListener('click', () => {
+  mobileToolsDrawer?.classList.add('hidden');
+});
+
+document.querySelectorAll('#mobile-tools-drawer [data-m-cam]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const mode = btn.dataset.mCam;
+    cameraRig.setMode(mode);
+    if (mode === 'COCKPIT') {
+      cockpit2dPanelOverride = false;
+      cameraRig.setCockpitPreset('CAPT');
+      document.querySelectorAll('.cpv-btn[data-cp-preset]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.cpPreset === 'CAPT');
+      });
+    }
+    syncCameraModeUI();
+    mobileToolsDrawer?.classList.add('hidden');
+    showToast(mode === 'COCKPIT' ? 'A220 COCKPIT · DRAG TO LOOK AROUND · PINCH TO ZOOM' : `CAMERA: ${mode}`);
+  });
+});
+document.getElementById('btn-mt-atc')?.addEventListener('click', () => {
+  closePhonePopovers('atc');
+  toggleAtcPanel(true);
+});
+document.getElementById('btn-mt-wx')?.addEventListener('click', () => {
+  closePhonePopovers('wx');
+  els.weatherDrawer?.classList.remove('hidden');
+});
+document.getElementById('btn-mt-map')?.addEventListener('click', () => {
+  closePhonePopovers();
+  toggleRadar(true);
+});
+document.getElementById('btn-mt-audio')?.addEventListener('click', () => {
+  spatialAudio.init();
+  const on = spatialAudio.toggleMute();
+  const v = document.querySelector('#btn-audio-toggle .cmd-val');
+  if (v) v.textContent = on ? 'ON' : 'MUTE';
+  const mtA = document.getElementById('btn-mt-audio');
+  if (mtA) {
+    mtA.textContent = on ? 'AUDIO ON' : 'AUDIO OFF';
+    mtA.classList.toggle('active', on);
+  }
+});
+document.getElementById('btn-mt-speed')?.addEventListener('click', () => {
+  simSpeedMult = simSpeedMult === 1 ? 2 : simSpeedMult === 2 ? 4 : 1;
+  const v = document.querySelector('#fast-forward-btn .cmd-val');
+  if (v) v.textContent = `${simSpeedMult}×`;
+  const mtS = document.getElementById('btn-mt-speed');
+  if (mtS) mtS.textContent = `RATE ${simSpeedMult}×`;
+  showToast(`SIMULATION RATE: ${simSpeedMult}×`);
+});
+document.getElementById('btn-mt-reset')?.addEventListener('click', () => {
+  mobileToolsDrawer?.classList.add('hidden');
+  applySpawnPosition('runway');
+  showToast('RESET TO MIRABEL CYMX RUNWAY 36R');
+});
+document.getElementById('btn-mt-portfolio')?.addEventListener('click', () => {
+  mobileToolsDrawer?.classList.add('hidden');
+  openStandardPortfolio();
+});
+
+// Grouped Phone Deck Tab Switcher (FLIGHT / RADIO / VIEW)
+document.querySelectorAll('.m-tab-btn[data-m-tab]').forEach((tabBtn) => {
+  tabBtn.addEventListener('click', () => {
+    const target = tabBtn.dataset.mTab;
+    document.querySelectorAll('.m-tab-btn[data-m-tab]').forEach((b) => {
+      const act = b.dataset.mTab === target;
+      b.classList.toggle('active', act);
+      b.setAttribute('aria-selected', act ? 'true' : 'false');
+    });
+    document.querySelectorAll('.m-tab-pane[data-m-pane]').forEach((pane) => {
+      pane.classList.toggle('active', pane.dataset.mPane === target);
+    });
+  });
+});
+
 document.getElementById('btn-mobile-gyro')?.addEventListener('click', async () => {
   const res = await inputManager.toggleGyroYoke();
   const btn = document.getElementById('btn-mobile-gyro');
@@ -1159,9 +1266,22 @@ document.getElementById('btn-mobile-gyro-zero')?.addEventListener('click', () =>
   showToast('GYRO LEVEL CALIBRATED TO CURRENT HOLD ANGLE');
 });
 document.getElementById('btn-m-ap')?.addEventListener('click', toggleAutopilot);
-document.getElementById('btn-m-dest')?.addEventListener('click', () => {
-  els.cornerNav.classList.toggle('mobile-collapsed');
+document.getElementById('btn-m-gear')?.addEventListener('click', () => {
+  const down = fdm.toggleGear();
+  showToast(`LANDING GEAR ${down ? 'DOWN' : 'UP'}`);
+  syncFcuButtons();
 });
+document.getElementById('btn-m-flaps')?.addEventListener('click', () => {
+  const idx = fdm.cycleFlaps();
+  showToast(`FLAPS POS ${idx}`);
+  syncFcuButtons();
+});
+document.getElementById('btn-m-brk')?.addEventListener('click', () => {
+  const p = fdm.toggleParkingBrake();
+  showToast(`PARKING BRAKE ${p ? 'SET' : 'RELEASED'}`);
+  syncFcuButtons();
+});
+document.getElementById('btn-m-atis')?.addEventListener('click', handleRequestAtis);
 document.getElementById('btn-m-taxi')?.addEventListener('click', () => {
   spatialAudio.init();
   atc.requestTaxiToRunway(fdm);
@@ -1174,15 +1294,28 @@ document.getElementById('btn-m-takeoff')?.addEventListener('click', () => {
   atc.requestTakeoffClearance(fdm, autopilot);
   showToast(`TOUR: PISTE ${atc.activeRunwayLabel}, AUTORISÉ DÉCOLLAGE · ${atc.assignedAltitudeFt} FT`);
 });
-document.getElementById('btn-m-gear')?.addEventListener('click', () => {
-  const down = fdm.toggleGear();
-  showToast(`LANDING GEAR ${down ? 'DOWN' : 'UP'}`);
-  syncFcuButtons();
+document.getElementById('btn-m-land')?.addEventListener('click', () => {
+  spatialAudio.init();
+  if (fdm.onGround) {
+    atc.requestVectors(fdm, autopilot, 'REQUEST');
+  } else {
+    atc.requestApproachOrLanding(fdm, autopilot);
+  }
+  showToast(fdm.onGround ? `APPROCHE: CAP ${formatHdg3(atc.assignedHeadingDeg)}° · ${atc.assignedAltitudeFt} FT` : 'ATC: APPROCHE / ATTERRISSAGE');
 });
-document.getElementById('btn-m-flaps')?.addEventListener('click', () => {
-  const idx = fdm.cycleFlaps();
-  showToast(`FLAPS POS ${idx}`);
-  syncFcuButtons();
+document.getElementById('btn-m-cockpit')?.addEventListener('click', toggleCockpitView);
+document.getElementById('btn-m-cam')?.addEventListener('click', cycleCamera);
+document.getElementById('btn-m-door')?.addEventListener('click', () => {
+  if (!activeAircraft?.cockpit?.toggleDoor) return;
+  const open = activeAircraft.cockpit.toggleDoor();
+  document.getElementById('btn-cp-door')?.classList.toggle('active', open);
+  document.getElementById('btn-m-door')?.classList.toggle('active', open);
+  spatialAudio.playChime(open ? 660 : 480, 0.14);
+  showToast(open ? 'COCKPIT DOOR OPEN · CABIN VISIBLE' : 'COCKPIT DOOR LOCKED');
+});
+document.getElementById('btn-m-center')?.addEventListener('click', () => {
+  cameraRig.recenterLook();
+  showToast('VIEW RECENTERED');
 });
 
 // Interactive Tactical Map Click-to-Select Airport
@@ -1398,9 +1531,20 @@ function syncFcuButtons(force = false) {
     mAp.textContent = flightApOn ? 'AP ON' : apInhibited ? 'AP INHIB' : 'AP OFF';
   }
   const mGear = document.getElementById('btn-m-gear');
-  if (mGear) mGear.textContent = fdm.gearDown ? 'GEAR DN' : 'GEAR UP';
+  if (mGear) {
+    mGear.textContent = fdm.gearDown ? 'GEAR DN' : 'GEAR UP';
+    mGear.classList.toggle('active', fdm.gearDown);
+  }
   const mFlaps = document.getElementById('btn-m-flaps');
-  if (mFlaps) mFlaps.textContent = `FLAP ${fdm.flapsIndex}`;
+  if (mFlaps) {
+    mFlaps.textContent = `FLAP ${fdm.flapsIndex}`;
+    mFlaps.classList.toggle('active', fdm.flapsIndex > 0);
+  }
+  const mBrk = document.getElementById('btn-m-brk');
+  if (mBrk) {
+    mBrk.textContent = fdm.parkingBrake ? 'BRK SET' : 'BRK OFF';
+    mBrk.classList.toggle('active', fdm.parkingBrake);
+  }
 }
 
 function checkMobileLayout() {
@@ -1470,9 +1614,17 @@ function stepPhysics(dt) {
   const res = fdm.stepFixed(dt, activeInputs);
 
   if (fdm.justTouchedDown) {
+    const isWet = fdm.atmosphere.runwayCondition === 'wet' || fdm.atmosphere.rainIntensity > 0.15;
     cameraRig.triggerTouchdownImpact(fdm.touchdownSinkMps);
-    spatialAudio.playTouchdown(fdm.touchdownSinkMps);
+    spatialAudio.playTouchdown(fdm.touchdownSinkMps, fdm.touchdownGLoad, fdm.touchdownSpeedMps, isWet);
     spawnTouchdownSmoke(fdm.position, 7, fdm.onRunway ? 0xe2e8f0 : 0xb49a74);
+  }
+  if (fdm.justNoseTouchedDown) {
+    const isWet = fdm.atmosphere.runwayCondition === 'wet' || fdm.atmosphere.rainIntensity > 0.15;
+    spatialAudio.playNoseTouchdown(fdm.speedMps, isWet);
+  }
+  if (fdm.gearJustLocked) {
+    spatialAudio.playGearLock(fdm.gearJustLocked);
   }
 
   if (fdm.pendingCallout) {
@@ -1951,7 +2103,9 @@ async function bootSimulatorSmooth() {
       textures: renderer?.info?.memory?.textures ?? 0,
       dpr: renderer?.getPixelRatio?.() ?? 1,
       timeOfDayHours: skySystem?.timeOfDayHours ?? 0,
-      camMode: cameraRig?.mode ?? ''
+      camMode: cameraRig?.mode ?? '',
+      cockpitLookYaw: cameraRig?.cockpitLookYaw ?? 0,
+      cockpitLookPitch: cameraRig?.cockpitLookPitch ?? 0
     }),
     setTimeOfDay: (h) => {
       if (skySystem) {
@@ -1959,6 +2113,17 @@ async function bootSimulatorSmooth() {
         if (renderer?.shadowMap?.enabled) renderer.shadowMap.needsUpdate = true;
         syncWeatherUI();
       }
+    },
+    setDronePose: (wx, wy, wz, yaw, pitch) => {
+      cameraRig.setMode('DRONE');
+      floatingOrigin.worldToLocal(wx, wy, wz, cameraRig.dronePos);
+      cameraRig.droneYaw = yaw;
+      cameraRig.dronePitch = pitch;
+      syncCameraModeUI();
+    },
+    setSpoilersTest: (v) => {
+      fdm.spoilersDeploy = v;
+      fdm.airbrake = v;
     }
   };
 

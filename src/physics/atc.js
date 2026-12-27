@@ -458,18 +458,34 @@ export class AtcController {
         : 'temp_sct';
     const tempText = `${atmo.getSurfaceTempC ? atmo.getSurfaceTempC() : 15}°C / ROSÉE ${atmo.getDewpointC ? atmo.getDewpointC() : 10}°C`;
 
-    const cues = [
-      { key: `intro_${codeLetter}`, gapMs: 90 },
-      ...wind.cues,
-      { key: visKey, gapMs: 85 },
-      { key: skyKey, gapMs: 85 },
-      { key: tempKey, gapMs: 85 },
-      { key: qnh.key, gapMs: 90 },
-      { key: 'active_rwy', gapMs: 20 },
-      { key: rwyKey, gapMs: 65 },
-      { key: surf.key, gapMs: 90 },
-      { key: `outro_${codeLetter}`, gapMs: 40 }
-    ];
+    // Prefer seamless single-breath full human ATIS broadcast for standard Mirabel weather presets (ZERO stitch seams!)
+    const presetDefaults = {
+      cavok: { spd: 5, cond: 'dry', key: 'full_cavok_36r' },
+      scattered: { spd: 11, cond: 'dry', key: 'full_sct_36r' },
+      ifr: { spd: 16, cond: 'wet', key: 'full_ifr_36r' },
+      storm: { spd: 24, cond: 'wet', key: 'full_storm_36r' }
+    };
+    const pDef = presetDefaults[atmo.weatherId];
+    const useSingleBreath =
+      pDef &&
+      rwyKey === 'rwy_36r' &&
+      Math.abs((atmo.surfaceWindSpeedKts ?? 11) - pDef.spd) <= 2 &&
+      (atmo.runwayCondition || 'dry') === pDef.cond;
+
+    const cues = useSingleBreath
+      ? [{ key: pDef.key, gapMs: 30 }]
+      : [
+          { key: `intro_${codeLetter}`, gapMs: 55 },
+          ...wind.cues,
+          { key: visKey, gapMs: 42 },
+          { key: skyKey, gapMs: 50 },
+          { key: tempKey, gapMs: 45 },
+          { key: qnh.key, gapMs: 55 },
+          { key: 'active_rwy', gapMs: 14 },
+          { key: rwyKey, gapMs: 35 },
+          { key: surf.key, gapMs: 55 },
+          { key: `outro_${codeLetter}`, gapMs: 30 }
+        ];
 
     const msg = `INFO ${code} · ${wind.text} · ${visText} · ${skyText} · ${tempText} · CALAGE ${qnh.inHg} · PISTE ${dep.rwyNum} ${surf.text}.`;
     this._emit('125.70 ATIS', this._facilityName(ap, 'ATIS'), msg, { bank: 'atis', cues });
@@ -542,16 +558,34 @@ export class AtcController {
     const viaKey = dep.connectorName === 'A3' ? 'via_a3' : 'via_a1';
     this.refreshMetar(fdm);
 
-    const cues = [
-      { key: 'cs', gapMs: 30 },
-      { key: 'taxi_to', gapMs: 16 },
-      { key: rwyKey, gapMs: 18 },
-      { key: viaKey, gapMs: 90 },
-      ...wind.cues,
-      { key: qnh.key, gapMs: 80 },
-      { key: `init_${initAlt.ft}`, gapMs: surf.cond !== 'dry' ? 75 : 40 }
-    ];
-    if (surf.cond !== 'dry') cues.push({ key: surf.key, gapMs: 40 });
+    const wxId = fdm.atmosphere?.weatherId || 'scattered';
+    const taxiPresetDefaults = {
+      cavok: { spd: 5, cond: 'dry', key: 'taxi_36r_cavok' },
+      scattered: { spd: 11, cond: 'dry', key: 'taxi_36r_sct' },
+      ifr: { spd: 16, cond: 'wet', key: 'taxi_36r_ifr' },
+      storm: { spd: 24, cond: 'wet', key: 'taxi_36r_storm' }
+    };
+    const tDef = taxiPresetDefaults[wxId];
+    const useFullTaxi =
+      tDef &&
+      rwyKey === 'rwy_36r' &&
+      viaKey === 'via_a1' &&
+      initAlt.ft === 3000 &&
+      Math.abs((fdm.atmosphere?.surfaceWindSpeedKts ?? 11) - tDef.spd) <= 2 &&
+      surf.cond === tDef.cond;
+
+    const cues = useFullTaxi
+      ? [{ key: tDef.key, gapMs: 30 }]
+      : [
+          { key: 'cs', gapMs: 18 },
+          { key: 'taxi_to', gapMs: 12 },
+          { key: rwyKey, gapMs: 14 },
+          { key: viaKey, gapMs: 55 },
+          ...wind.cues,
+          { key: qnh.key, gapMs: 48 },
+          { key: `init_${initAlt.ft}`, gapMs: surf.cond !== 'dry' ? 45 : 30 }
+        ];
+    if (!useFullTaxi && surf.cond !== 'dry') cues.push({ key: surf.key, gapMs: 30 });
 
     const surfTxt = surf.cond !== 'dry' ? ` ${surf.text}.` : '';
     const msg = `${this.callsign}, ROULEZ PISTE ${dep.rwyNum} VIA ALPHA, ${dep.connectorName}. ATTENDEZ À L'ÉCART. ${wind.text}, CALAGE ${qnh.inHg}, MONTÉE INITIALE ${initAlt.display} FT, XPDR ${this.squawkCode}.${surfTxt}`;
@@ -621,17 +655,34 @@ export class AtcController {
       this.taxiGuidanceText = `AUTORISÉ DÉCOLLAGE PISTE ${dep.rwyNum} · CAP ${rwyHdg.str}° · MONTEZ ${initAlt.display} FT · QNH ${qnh.inHg}`;
     }
 
-    const cues = [
-      { key: 'cs', gapMs: 30 },
-      ...wind.cues,
-      { key: qnh.key, gapMs: 75 },
-      { key: rwyKey, gapMs: 22 },
-      { key: 'clr_to', gapMs: 85 },
-      { key: 'rwy_hdg', gapMs: 22 },
-      { key: 'climb_to', gapMs: 20 },
-      { key: initAlt.key, gapMs: surf.cond !== 'dry' ? 75 : 40 }
-    ];
-    if (surf.cond !== 'dry') cues.push({ key: surf.key, gapMs: 40 });
+    const wxIdTo = fdm.atmosphere?.weatherId || 'scattered';
+    const toPresetDefaults = {
+      cavok: { spd: 5, cond: 'dry', key: 'to_36r_cavok' },
+      scattered: { spd: 11, cond: 'dry', key: 'to_36r_sct' },
+      ifr: { spd: 16, cond: 'wet', key: 'to_36r_ifr' },
+      storm: { spd: 24, cond: 'wet', key: 'to_36r_storm' }
+    };
+    const toDef = toPresetDefaults[wxIdTo];
+    const useFullTo =
+      toDef &&
+      rwyKey === 'rwy_36r' &&
+      initAlt.ft === 3000 &&
+      Math.abs((fdm.atmosphere?.surfaceWindSpeedKts ?? 11) - toDef.spd) <= 2 &&
+      surf.cond === toDef.cond;
+
+    const cues = useFullTo
+      ? [{ key: toDef.key, gapMs: 30 }]
+      : [
+          { key: 'cs', gapMs: 18 },
+          ...wind.cues,
+          { key: qnh.key, gapMs: 42 },
+          { key: rwyKey, gapMs: 16 },
+          { key: 'clr_to', gapMs: 45 },
+          { key: 'rwy_hdg', gapMs: 16 },
+          { key: 'climb_to', gapMs: 14 },
+          { key: initAlt.key, gapMs: surf.cond !== 'dry' ? 45 : 30 }
+        ];
+    if (!useFullTo && surf.cond !== 'dry') cues.push({ key: surf.key, gapMs: 30 });
 
     const surfTxt = surf.cond !== 'dry' ? ` ${surf.text}.` : '';
     const msg = `${this.callsign}, ${wind.text}, CALAGE ${qnh.inHg}, PISTE ${dep.rwyNum}, AUTORISÉ DÉCOLLAGE. CAP ${rwyHdg.str}°, MONTEZ ET MAINTENEZ ${initAlt.display} FT.${surfTxt}`;
@@ -688,28 +739,28 @@ export class AtcController {
 
     const includeWx = reason === 'REQUEST' || reason === 'DESCENT' || fdm.atmosphere.weatherId === 'ifr' || fdm.atmosphere.weatherId === 'storm';
     const cues = [
-      { key: 'cs', gapMs: 30 },
-      { key: openerKey, gapMs: 75 },
-      { key: turnKey, gapMs: 18 },
-      { key: vec.hdg.key, gapMs: 75 },
-      { key: altVerbKey, gapMs: 20 },
-      { key: vec.alt.key, gapMs: 75 }
+      { key: 'cs', gapMs: 18 },
+      { key: openerKey, gapMs: 36 },
+      { key: turnKey, gapMs: 12 },
+      { key: vec.hdg.key, gapMs: 36 },
+      { key: altVerbKey, gapMs: 12 },
+      { key: vec.alt.key, gapMs: 36 }
     ];
 
     if (reason === 'DESCENT' || reason === 'REQUEST' || reason === 'NEW_DEST') {
-      cues.push({ key: vec.spd.key, gapMs: 75 });
+      cues.push({ key: vec.spd.key, gapMs: 36 });
     }
     if (reason === 'DESCENT') {
       const wind = this._windInfo(fdm, true);
       cues.push(...wind.cues);
     }
     if (reason !== 'DEVIATION') {
-      cues.push({ key: qnh.key, gapMs: includeWx ? 80 : 40 });
+      cues.push({ key: qnh.key, gapMs: includeWx ? 44 : 28 });
     }
     if (includeWx) {
-      cues.push({ key: wx.key, gapMs: surf.cond !== 'dry' ? 70 : 40 });
-      if (surf.cond === 'wet') cues.push({ key: 'wx_wet', gapMs: 40 });
-      else if (surf.cond === 'icy') cues.push({ key: 'wx_icy', gapMs: 40 });
+      cues.push({ key: wx.key, gapMs: surf.cond !== 'dry' ? 40 : 28 });
+      if (surf.cond === 'wet') cues.push({ key: 'wx_wet', gapMs: 28 });
+      else if (surf.cond === 'icy') cues.push({ key: 'wx_icy', gapMs: 28 });
     }
 
     this.taxiGuidanceText = `ATC RADAR · ${turnTxt} · ${altTxt} · ${vec.spd.kts} KT · QNH ${qnh.inHg}`;
@@ -742,15 +793,31 @@ export class AtcController {
       this.clearanceState = 'CLEARED_LAND';
       this.taxiGuidanceText = `AUTORISÉ ATTERRISSAGE ${dest.icao} PISTE ${rwyNum} · ${wind.text} · QNH ${qnh.inHg} · ${surf.text}`;
 
-      const cues = [
-        { key: 'cs', gapMs: 30 },
-        ...wind.cues,
-        { key: qnh.key, gapMs: 75 },
-        { key: surf.key, gapMs: 70 },
-        { key: rwyKey, gapMs: 22 },
-        { key: 'clr_land', gapMs: isStorm ? 80 : 40 }
-      ];
-      if (isStorm) cues.push({ key: 'windshear', gapMs: 40 });
+      const wxIdLnd = fdm.atmosphere?.weatherId || 'scattered';
+      const lndPresetDefaults = {
+        cavok: { spd: 5, cond: 'dry', key: 'land_36r_cavok' },
+        scattered: { spd: 11, cond: 'dry', key: 'land_36r_sct' },
+        ifr: { spd: 16, cond: 'wet', key: 'land_36r_ifr' },
+        storm: { spd: 24, cond: 'wet', key: 'land_36r_storm' }
+      };
+      const lDef = lndPresetDefaults[wxIdLnd];
+      const useFullLand =
+        lDef &&
+        rwyKey === 'rwy_36r' &&
+        Math.abs((fdm.atmosphere?.surfaceWindSpeedKts ?? 11) - lDef.spd) <= 2 &&
+        surf.cond === lDef.cond;
+
+      const cues = useFullLand
+        ? [{ key: lDef.key, gapMs: 30 }]
+        : [
+            { key: 'cs', gapMs: 18 },
+            ...wind.cues,
+            { key: qnh.key, gapMs: 42 },
+            { key: surf.key, gapMs: 38 },
+            { key: rwyKey, gapMs: 16 },
+            { key: 'clr_land', gapMs: isStorm ? 48 : 30 }
+          ];
+      if (!useFullLand && isStorm) cues.push({ key: 'windshear', gapMs: 30 });
 
       const wsTxt = isStorm ? ' AVERTISSEMENT CISAILLEMENT DE VENT EN FINALE.' : '';
       const msg = `${this.callsign}, ${wind.text}, CALAGE ${qnh.inHg}, ${dest.icao} PISTE ${rwyNum}, ${surf.text}, AUTORISÉ ATTERRISSAGE.${wsTxt}`;
@@ -768,16 +835,16 @@ export class AtcController {
 
       this.taxiGuidanceText = `ILS ${dest.icao} PISTE ${rwyNum} · ${turnTxt} · ${appAlt.display} FT · 160 KT · QNH ${qnh.inHg}`;
       const cues = [
-        { key: 'cs', gapMs: 30 },
-        { key: turnKey, gapMs: 18 },
-        { key: vec.hdg.key, gapMs: 24 },
-        { key: 'intercept_ils', gapMs: 22 },
-        { key: rwyKey, gapMs: 75 },
-        { key: 'maint_alt', gapMs: 20 },
-        { key: appAlt.key, gapMs: 75 },
-        { key: 'spd_160', gapMs: 75 },
-        { key: qnh.key, gapMs: 75 },
-        { key: 'report_est', gapMs: 40 }
+        { key: 'cs', gapMs: 18 },
+        { key: turnKey, gapMs: 12 },
+        { key: vec.hdg.key, gapMs: 16 },
+        { key: 'intercept_ils', gapMs: 14 },
+        { key: rwyKey, gapMs: 38 },
+        { key: 'maint_alt', gapMs: 12 },
+        { key: appAlt.key, gapMs: 38 },
+        { key: 'spd_160', gapMs: 38 },
+        { key: qnh.key, gapMs: 42 },
+        { key: 'report_est', gapMs: 28 }
       ];
       const msg = `${this.callsign}, ${turnTxt} POUR INTERCEPTER L'ILS ${dest.icao} PISTE ${rwyNum}. MAINTENEZ ${appAlt.display} FT, VITESSE 160 KT, CALAGE ${qnh.inHg}. RAPPORTEZ ÉTABLI.`;
       this._emit('124.65 APP', this._facilityName(dest, 'APP'), msg, { bank: 'app', cues });
@@ -1035,18 +1102,18 @@ export class AtcController {
             if (this._lastSpokenStep !== 99) {
               this._lastSpokenStep = 99;
               const rwyKey = this._rwyCueKey(this.activeRunwayLabel);
+              const holdCues = rwyKey === 'rwy_36r'
+                ? [{ key: 'hold_36r', gapMs: 30 }]
+                : [
+                    { key: 'cs', gapMs: 18 },
+                    { key: 'hold_ready', gapMs: 16 },
+                    { key: rwyKey, gapMs: 30 }
+                  ];
               this._emit(
                 '118.40 TOUR',
                 this._facilityName(this.activeAirport, 'TWR'),
                 `${this.callsign}, CONTACTEZ LA TOUR — PRÊT AU DÉCOLLAGE PISTE ${this.activeRunwayLabel}.`,
-                {
-                  bank: 'tour',
-                  cues: [
-                    { key: 'cs', gapMs: 30 },
-                    { key: 'hold_ready', gapMs: 22 },
-                    { key: rwyKey, gapMs: 40 }
-                  ]
-                }
+                { bank: 'tour', cues: holdCues }
               );
             }
           } else if (wp.isGate) {

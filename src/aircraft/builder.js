@@ -1606,9 +1606,12 @@ function createCadA220Model() {
   fuselage.receiveShadow = true;
   body.add(fuselage);
 
-  // Full matching-UV dark interior structural cabin liner (-48 mm recessed, exact same 4-pane opening!)
-  const cabinLiner = new THREE.Mesh(buildLoftedFuselage(fuselageStations, 72, null, false, -0.048), cabinLinerMat);
-  body.add(cabinLiner);
+  // Airtight Forward Nose & Flight-Deck Interior Liner (-42 mm recessed, BackSide, exact same 4-pane window opening!)
+  // Seals the entire interior roof, side cheeks & nose cavity from outside so looking into the cockpit from ANY
+  // 360° exterior angle NEVER sees through the aircraft hull!
+  const noseLinerMask = (zMid) => zMid <= -12.20;
+  const noseCabinLiner = new THREE.Mesh(buildLoftedFuselage(fuselageStations, 72, noseLinerMask, true, -0.042), cabinLinerMat);
+  body.add(noseCabinLiner);
 
   // Aft Exterior Fuselage & Liner (z >= -13.96 m -> Tail) shown in COCKPIT view so the ENTIRE plane stays attached behind the flight deck!
   const aftMask = (zMid) => zMid >= -13.96;
@@ -1694,6 +1697,15 @@ function createCadA220Model() {
     blade.rotation.x = -0.35;
     trimGroup.add(blade);
   });
+
+  // Full-cross-section opaque aft cockpit pressure bulkhead seal (z = -13.55 m) inside exterior hull
+  // Guarantees zero light-leak or see-through past the cockpit seats from any low/oblique front exterior angle!
+  const extSealBulkMat = new THREE.MeshStandardMaterial({ color: 0x0f141d, roughness: 0.92, metalness: 0.06 });
+  const extSealDisk = new THREE.Mesh(new THREE.CylinderGeometry(1.68, 1.68, 0.14, 24), extSealBulkMat);
+  extSealDisk.rotation.x = Math.PI / 2;
+  extSealDisk.scale.set(1.00, 1.08, 1.0);
+  extSealDisk.position.set(0, 0.24, -13.55);
+  trimGroup.add(extSealDisk);
 
   const cockpit = buildVirtualCockpit3D('a220');
   body.add(cockpit.group);
@@ -2476,10 +2488,11 @@ function createCadA220Model() {
       const gd = state.gearDeploy !== undefined ? state.gearDeploy : 1;
 
       // Seamless Exterior Fuselage <-> Real 1:1 Sculpted Airbus A220 GLB Flight Deck Swap!
-      // Keeps aftFuselage (z >= -13.96 m -> tail) 100% visible inside cockpit while culling exterior-only parts unseen from inside!
+      // Keeps aftFuselage (z >= -13.96 m -> tail) 100% visible inside cockpit while hiding dark aftCabinLiner
+      // whenever the armored cockpit door opens so the sculpted A220 passenger cabin ceiling is never occluded!
       const isInt = Boolean(state.isInterior);
       fuselage.visible = !isInt;
-      cabinLiner.visible = false; // Dark interior cockpit box (`bodyTrimGroup`) seals cleanly behind 4-pane glass (-1 call!)
+      noseCabinLiner.visible = !isInt; // Airtight BackSide nose/cockpit liner prevents exterior see-through at all 360° angles!
       cockpitGlass.visible = !isInt;
       bodyTrimGroup.visible = !isInt;
       thsPivot.visible = !isInt;
@@ -2488,10 +2501,10 @@ function createCadA220Model() {
       gearDoorsInst.visible = !isInt;
       navBulbInst.visible = !isInt;
       aftFuselage.visible = isInt;
-      aftCabinLiner.visible = isInt;
       if (cockpit.updateControls) {
         cockpit.updateControls(state, state.autopilot || null, skyState);
       }
+      aftCabinLiner.visible = isInt && !(cockpit.isCabinVisible && cockpit.isCabinVisible());
 
       // Dynamic Aeroelastic Wing Flex (smooth G-load upward bend + damped touchdown flex, exact 0.000° at static 1G!)
       const gLoad = state.gLoad !== undefined ? state.gLoad : 1.0;
@@ -2553,19 +2566,20 @@ function createCadA220Model() {
       flapOutL.pivot.rotation.x = fDrop;
       flapOutR.pivot.rotation.x = fDrop;
 
-      // Exact Airbus A220 Spoiler Logic:
-      //   - 2 Inboard Ground Spoilers per wing: deploy ONLY on ground (touchdown / RTO lift dump!)
-      //   - 3 Outboard Multifunction Spoilers (MFS) per wing: asymmetric roll assist + speedbrakes + ground lift dump!
-      //   - Stowed panels (deploy < 0.004) hide flush beneath the wing skin seam map (saves 10 draw calls in cruise/idle!)
+      // Exact Airbus A220-300 (BD-500-1A11) Spoiler Logic — 10 Panels Total (5 per wing):
+      //   - 2 Inboard Ground Spoilers (GS) per wing: ground lift dump / RTO only (50° max = 0.87 rad)
+      //   - 3 Outboard Multifunction Spoilers (MFS) per wing: roll assist + in-flight speedbrake (31° = 0.54 rad) + ground lift dump (50° = 0.87 rad)
+      //   - Stowed panels (deploy < 0.004) hide flush beneath wing skin seam map (saves 10 draw calls in cruise/idle!)
+      const maxSpoilerRad = state.onGround ? 0.87 : 0.54;
       spoilers.forEach((s, idx) => {
         let deploy = 0;
         if (s.role === 'ground') {
           deploy = state.onGround ? sp : 0;
         } else {
-          const rollAssist = !state.onGround && s.side * r > 0.08 ? Math.min(0.62, (s.side * r - 0.08) * 0.72) : 0;
+          const rollAssist = !state.onGround && s.side * r > 0.08 ? Math.min(0.68, (s.side * r - 0.08) * 0.78) : 0;
           deploy = Math.max(sp, rollAssist);
         }
-        s.pivot.rotation.x = -deploy * 0.82;
+        s.pivot.rotation.x = -deploy * maxSpoilerRad;
         s.holder.visible = deploy > 0.004;
         if (spoilerBays[idx]) spoilerBays[idx].visible = deploy > 0.025;
       });

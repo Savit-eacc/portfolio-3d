@@ -81,6 +81,11 @@ export class CameraRig {
     this.isDragging = false;
     this._lastMouseX = 0;
     this._lastMouseY = 0;
+    this._touchId = null;
+    this._lastTouchX = 0;
+    this._lastTouchY = 0;
+    this._pinchDist = 0;
+    this._lastTapMs = 0;
 
     this._bindMouse();
   }
@@ -154,6 +159,20 @@ export class CameraRig {
     this.camera.position.z -= shiftZ;
   }
 
+  _applyLookDelta(dx, dy, sensScale = 1.0) {
+    if (this.mode === 'COCKPIT') {
+      // Full panoramic 360° cockpit & aft-cabin inspection range!
+      this.cockpitLookYaw = THREE.MathUtils.clamp(this.cockpitLookYaw - dx * 0.0048 * sensScale, -3.10, 3.10);
+      this.cockpitLookPitch = THREE.MathUtils.clamp(this.cockpitLookPitch - dy * 0.0042 * sensScale, -1.12, 1.12);
+    } else if (this.mode === 'DRONE') {
+      this.droneYaw -= dx * 0.0048 * sensScale;
+      this.dronePitch = THREE.MathUtils.clamp(this.dronePitch - dy * 0.0048 * sensScale, -1.35, 1.35);
+    } else {
+      this.orbitYaw -= dx * 0.0058 * sensScale;
+      this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + dy * 0.0046 * sensScale, -0.18, 1.15);
+    }
+  }
+
   _bindMouse() {
     if (!this.domElement || typeof window === 'undefined') return;
     this.domElement.addEventListener('mousedown', (e) => {
@@ -169,18 +188,88 @@ export class CameraRig {
       const dy = e.clientY - this._lastMouseY;
       this._lastMouseX = e.clientX;
       this._lastMouseY = e.clientY;
-
-      if (this.mode === 'COCKPIT') {
-        this.cockpitLookYaw = THREE.MathUtils.clamp(this.cockpitLookYaw - dx * 0.0045, -1.65, 1.65);
-        this.cockpitLookPitch = THREE.MathUtils.clamp(this.cockpitLookPitch - dy * 0.004, -0.95, 0.95);
-      } else if (this.mode === 'DRONE') {
-        this.droneYaw -= dx * 0.0045;
-        this.dronePitch = THREE.MathUtils.clamp(this.dronePitch - dy * 0.0045, -1.35, 1.35);
-      } else {
-        this.orbitYaw -= dx * 0.0055;
-        this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + dy * 0.0045, -0.18, 1.15);
-      }
+      this._applyLookDelta(dx, dy, 1.0);
     });
+
+    // Multi-Touch Mobile Free-Look (1-finger drag to browse around A220 cockpit / orbit external) + 2-finger pinch zoom!
+    // Tracks exact touch.identifier on the 3D canvas so left-thumb stick & throttle NEVER conflict with cockpit browsing!
+    const findTouchById = (touchList, id) => {
+      for (let i = 0; i < touchList.length; i++) {
+        if (touchList[i].identifier === id) return touchList[i];
+      }
+      return null;
+    };
+    const canvasTouches = (e) => {
+      const list = [];
+      for (let i = 0; i < e.touches.length; i++) {
+        if (e.touches[i].target === this.domElement) list.push(e.touches[i]);
+      }
+      return list;
+    };
+
+    this.domElement.addEventListener('touchstart', (e) => {
+      const ct = canvasTouches(e);
+      if (ct.length === 2) {
+        this._touchId = null;
+        this._pinchDist = Math.hypot(ct[0].clientX - ct[1].clientX, ct[0].clientY - ct[1].clientY);
+        e.preventDefault();
+        return;
+      }
+      if (ct.length === 1 && this._touchId === null) {
+        const t = ct[0];
+        const now = performance.now();
+        if (now - this._lastTapMs < 280 && Math.hypot(t.clientX - this._lastTouchX, t.clientY - this._lastTouchY) < 34) {
+          this.recenterLook();
+          this._lastTapMs = 0;
+        } else {
+          this._lastTapMs = now;
+        }
+        this._touchId = t.identifier;
+        this._lastTouchX = t.clientX;
+        this._lastTouchY = t.clientY;
+        this._pinchDist = 0;
+      }
+    }, { passive: false });
+
+    this.domElement.addEventListener('touchmove', (e) => {
+      const ct = canvasTouches(e);
+      if (ct.length === 2) {
+        const d = Math.hypot(ct[0].clientX - ct[1].clientX, ct[0].clientY - ct[1].clientY);
+        if (this._pinchDist > 4) {
+          const delta = this._pinchDist - d;
+          if (this.mode === 'COCKPIT') {
+            this.cockpitZoomDelta = THREE.MathUtils.clamp(this.cockpitZoomDelta + delta * 0.12, -24, 14);
+          } else {
+            this.orbitDist = THREE.MathUtils.clamp(this.orbitDist + delta * 0.22, 16, 145);
+          }
+        }
+        this._pinchDist = d;
+        e.preventDefault();
+        return;
+      }
+      if (this._touchId !== null) {
+        const t = findTouchById(e.touches, this._touchId);
+        if (t) {
+          const dx = t.clientX - this._lastTouchX;
+          const dy = t.clientY - this._lastTouchY;
+          this._lastTouchX = t.clientX;
+          this._lastTouchY = t.clientY;
+          // Crisp 1.35x mobile drag sensitivity so browsing the A220 cockpit feels natural with one thumb!
+          this._applyLookDelta(dx, dy, 1.35);
+          e.preventDefault();
+        }
+      }
+    }, { passive: false });
+
+    const endCanvasTouch = (e) => {
+      if (this._touchId !== null && !findTouchById(e.touches, this._touchId)) {
+        this._touchId = null;
+      }
+      if (canvasTouches(e).length < 2) this._pinchDist = 0;
+    };
+    this.domElement.addEventListener('touchend', endCanvasTouch, { passive: true });
+    this.domElement.addEventListener('touchcancel', endCanvasTouch, { passive: true });
+
     this.domElement.addEventListener('wheel', (e) => {
       if (this.mode === 'COCKPIT') {
         this.cockpitZoomDelta = THREE.MathUtils.clamp(this.cockpitZoomDelta + e.deltaY * 0.03, -24, 14);

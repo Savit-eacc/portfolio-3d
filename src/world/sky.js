@@ -66,21 +66,21 @@ export class SkyAtmosphereSystem {
     );
     scene.add(this.moonMesh);
 
-    // 4. Primary Directional Sun / Moon Shadow Light (tight 46m aircraft frustum @ 1024px PCFSoft = crisp self & ground shadows!)
+    // 4. Primary Directional Sun / Moon Shadow Light (tight 50m aircraft frustum @ 2048px PCFSoft = ultra-clean soft shadows!)
     this.sunLight = new THREE.DirectionalLight(0xff9c4a, 3.2);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.width = 1024;
-    this.sunLight.shadow.mapSize.height = 1024;
+    this.sunLight.shadow.mapSize.width = 2048;
+    this.sunLight.shadow.mapSize.height = 2048;
     this.sunLight.shadow.camera.near = 60;
     this.sunLight.shadow.camera.far = 1600;
-    const d = 46;
+    const d = 50;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.00035;
-    this.sunLight.shadow.normalBias = 0.032;
-    this.sunLight.shadow.radius = 2.2;
+    this.sunLight.shadow.bias = -0.00028;
+    this.sunLight.shadow.normalBias = 0.028;
+    this.sunLight.shadow.radius = 2.8;
     scene.add(this.sunLight);
     scene.add(this.sunLight.target);
 
@@ -306,8 +306,9 @@ export class SkyAtmosphereSystem {
     if (u['uHorizonBlend']) {
       u['uHorizonBlend'].value.copy(this.state.horizonColor);
     }
-    // Visibility (m) -> FogExp2 density: smooth aerial perspective haze so mountains melt into sky
-    this.fog.density = THREE.MathUtils.clamp(1.95 / Math.max(1200, this.visibilityM), 0.000052, 0.0014);
+    // Visibility (m) -> FogExp2 density: rich realistic aerial perspective haze so distant skyline & ridges melt into horizon!
+    const goldenHazeBoost = 1.0 + goldenFactor * 0.24;
+    this.fog.density = THREE.MathUtils.clamp((2.25 * goldenHazeBoost) / Math.max(1200, this.visibilityM), 0.000068, 0.00145);
 
     // Starfield & Moon visibility (cull invisible starfield in daytime/sunset to save 1 draw call!)
     const starOp = THREE.MathUtils.clamp(nightFactor * 0.95 * (1 - storm * 0.85), 0, 1);
@@ -345,6 +346,14 @@ export class SkyAtmosphereSystem {
       const floodInt = (0.05 + night * 0.85 + this.state.goldenFactor * 0.25) * 24;
       this.airportRefs.apronFloodLights.forEach((l) => {
         l.intensity = floodInt;
+      });
+    }
+    if (this.airportRefs && this.airportRefs.airportObjects) {
+      const haloOp = 0.62 + dusk * 0.36;
+      this.airportRefs.airportObjects.forEach((obj) => {
+        if (obj.haloPtsMesh?.material?.uniforms?.uOpacity) {
+          obj.haloPtsMesh.material.uniforms.uOpacity.value = haloOp;
+        }
       });
     }
   }
