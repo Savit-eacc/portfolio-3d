@@ -13,6 +13,72 @@ function getHasbullaRealFaceTexture(isHeadless = false) {
 }
 
 /**
+ * Build an anatomically front-flattened 3D human head geometry with EXACT 1:1 undistorted planar frontal UVs!
+ * - Flattens the front face (-Z) like a real face instead of a bulging bowling ball (zero 3/4 eye-skew!)
+ * - Maps front-hemisphere triangles linearly 1:1 onto u=[0.01..0.69], v=[0.01..0.99] (zero banana-curve stretch!)
+ * - Maps back-hemisphere triangles cleanly onto the cropped-hair/skin strip u=[0.76..0.96] (zero seam streaking!)
+ */
+function createSculptedHasbullaHeadGeo(radius = 0.112, segW = 36, segH = 28) {
+  const base = new THREE.SphereGeometry(radius, segW, segH);
+  const posB = base.attributes.position;
+  for (let i = 0; i < posB.count; i++) {
+    let x = posB.getX(i);
+    let y = posB.getY(i);
+    let z = posB.getZ(i);
+    const nx = x / radius;
+    const ny = y / radius;
+    const nz = z / radius;
+    // Gently flatten front facial plane (-Z) so eyes, nose & mouth stay dead-straight even from 3/4 angles!
+    if (z < 0) {
+      const frontFlat = 0.76 + 0.16 * (nx * nx) + 0.08 * (ny * ny);
+      z *= frontFlat;
+      // Subtle natural chin rounding at bottom edge
+      if (ny < -0.45) {
+        const chinT = Math.min(1, (-0.45 - ny) / 0.55);
+        x *= (1.0 - chinT * 0.08);
+      }
+    } else {
+      // Natural full back cranium
+      z *= 0.96;
+    }
+    x *= 0.98;
+    y *= 1.03;
+    posB.setXYZ(i, x, y, z);
+  }
+  base.computeVertexNormals();
+  const geo = base.toNonIndexed();
+  base.dispose();
+
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  const rx = radius * 0.98;
+  const ry = radius * 1.03;
+  const clamp = (val, lo, hi) => Math.max(lo, Math.min(hi, val));
+
+  for (let i = 0; i < pos.count; i += 3) {
+    const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3.0;
+    const isFront = cz <= 0.002;
+    for (let k = 0; k < 3; k++) {
+      const idx = i + k;
+      const vx = pos.getX(idx);
+      const vy = pos.getY(idx);
+      const vCoord = clamp(0.50 + (vy / ry) * 0.49, 0.01, 0.99);
+      if (isFront) {
+        // Exact 1:1 straight frontal projection (-X = viewer right -> u > 0.35, +X = viewer left -> u < 0.35)
+        const uCoord = clamp(0.35 + (-vx / rx) * 0.34, 0.01, 0.69);
+        uv.setXY(idx, uCoord, vCoord);
+      } else {
+        // Clean cropped sandy-brown hair & skin neck strip on back of head
+        const uCoord = clamp(0.86 + (vx / rx) * 0.09, 0.76, 0.96);
+        uv.setXY(idx, uCoord, vCoord);
+      }
+    }
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+/**
  * Procedural Light-Blue Patterned Button-Down Shirt Fabric Texture (matching Hasbulla's iconic shirt!)
  */
 function createLightBlueShirtTexture(isHeadless = false) {
@@ -313,78 +379,71 @@ export function buildCaptainHasbulla(isHeadless = false) {
   neck.position.set(0, 0.016, 0.0);
   headGroup.add(neck);
 
-  // Iconic slightly broad youthful head proportions matching Hasbulla's photo!
-  // Exact inverse-spherical face photo maps cleanly onto front (-Z) hemisphere with ZERO stretching!
-  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.114, 32, 24), faceMat);
-  headMesh.scale.set(0.98, 1.04, 0.96);
-  headMesh.rotation.y = Math.PI / 2;
+  // Sculpted anatomically front-flattened head with EXACT 1:1 straight planar frontal UVs!
+  const headMesh = new THREE.Mesh(createSculptedHasbullaHeadGeo(0.112, 36, 28), faceMat);
   headMesh.position.set(0, 0.112, 0.0);
   headGroup.add(headMesh);
 
   // Sculpted ears matching real skin tone cleanly
   [-1, 1].forEach((side) => {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), skinMat);
-    ear.scale.set(0.50, 1.14, 0.84);
-    ear.position.set(side * 0.109, 0.106, 0.006);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.023, 10, 8), skinMat);
+    ear.scale.set(0.48, 1.12, 0.82);
+    ear.position.set(side * 0.108, 0.106, 0.004);
     headGroup.add(ear);
   });
 
-  // ICONIC DEEP BURGUNDY VELVET DAGESTANI SKULLCAP (TUBETEIKA / KUFI) FROM THE PHOTO!
-  // Perched naturally on top/back crown so his real short cropped sandy forehead hair peeks out below!
+  // ICONIC DEEP BURGUNDY VELVET DAGESTANI SKULLCAP (TUBETEIKA / KUFI) — LEVEL, STRAIGHT & SEAMLESS!
+  // Fits snugly around the crown with zero forehead gaps or crooked tilt!
   const kufiGroup = new THREE.Group();
-  kufiGroup.position.set(0, 0.128, 0.014);
-  kufiGroup.rotation.x = 0.26; // Tilted slightly back like a real worn tubeteika!
+  kufiGroup.position.set(0, 0.120, 0.004);
+  kufiGroup.rotation.x = 0.07; // Subtle straight-worn velvet skullcap posture!
   headGroup.add(kufiGroup);
 
   const kufiDome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.116, 26, 14, 0, Math.PI * 2, 0, Math.PI * 0.36),
+    new THREE.SphereGeometry(0.117, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.42),
     kufiVelvetMat
   );
-  kufiDome.scale.set(0.99, 0.94, 0.99);
-  const kufiRim = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.104, 0.108, 0.028, 26, 1, true),
-    kufiTrimMat
-  );
-  kufiRim.position.set(0, 0.042, 0);
+  kufiDome.scale.set(0.99, 0.96, 0.89);
   const kufiBand = new THREE.Mesh(
-    new THREE.TorusGeometry(0.105, 0.009, 8, 26),
+    new THREE.TorusGeometry(0.110, 0.011, 10, 28),
     kufiTrimMat
   );
   kufiBand.rotation.x = Math.PI / 2;
+  kufiBand.scale.set(1.00, 0.89, 1.0);
   kufiBand.position.set(0, 0.032, 0);
-  kufiGroup.add(kufiDome, kufiRim, kufiBand);
+  kufiGroup.add(kufiDome, kufiBand);
 
   // Pro Bose A20 / Airline Flight-Deck Aviation Headset (thin headband arches cleanly over the kufi!)
   const headsetGroup = new THREE.Group();
-  headsetGroup.position.set(0, 0.112, 0.004);
+  headsetGroup.position.set(0, 0.112, 0.002);
   headGroup.add(headsetGroup);
 
-  const headband = new THREE.Mesh(new THREE.TorusGeometry(0.130, 0.008, 8, 24, Math.PI), headsetMat);
+  const headband = new THREE.Mesh(new THREE.TorusGeometry(0.128, 0.008, 8, 24, Math.PI), headsetMat);
   headband.position.set(0, 0.016, 0);
-  const topPad = new THREE.Mesh(new THREE.TorusGeometry(0.126, 0.010, 8, 14, Math.PI * 0.36), padMat);
+  const topPad = new THREE.Mesh(new THREE.TorusGeometry(0.124, 0.010, 8, 14, Math.PI * 0.36), padMat);
   topPad.rotation.z = Math.PI * 0.32;
   topPad.position.set(0, 0.016, 0);
   headsetGroup.add(headband, topPad);
 
   [-1, 1].forEach((side) => {
-    const cushionRing = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.016, 16), padMat);
+    const cushionRing = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.041, 0.016, 16), padMat);
     cushionRing.rotation.z = Math.PI / 2;
-    cushionRing.scale.set(1.18, 1.0, 0.88);
-    cushionRing.position.set(side * 0.118, -0.004, 0);
-    const cup = new THREE.Mesh(new THREE.SphereGeometry(0.040, 14, 10), headsetMat);
-    cup.scale.set(0.60, 1.15, 0.88);
-    cup.position.set(side * 0.132, -0.004, 0);
+    cushionRing.scale.set(1.16, 1.0, 0.86);
+    cushionRing.position.set(side * 0.116, -0.004, 0);
+    const cup = new THREE.Mesh(new THREE.SphereGeometry(0.039, 14, 10), headsetMat);
+    cup.scale.set(0.60, 1.14, 0.86);
+    cup.position.set(side * 0.129, -0.004, 0);
     const badge = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.024, 0.011), metalMat);
-    badge.position.set(side * 0.154, -0.004, 0);
+    badge.position.set(side * 0.151, -0.004, 0);
     headsetGroup.add(cushionRing, cup, badge);
   });
 
-  const boomArm = new THREE.Mesh(new THREE.CylinderGeometry(0.0038, 0.0038, 0.145, 6), headsetMat);
-  boomArm.position.set(-0.088, -0.036, -0.066);
+  const boomArm = new THREE.Mesh(new THREE.CylinderGeometry(0.0038, 0.0038, 0.135, 6), headsetMat);
+  boomArm.position.set(-0.084, -0.032, -0.056);
   boomArm.rotation.set(1.26, 0.0, -0.68);
   const micMuff = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), padMat);
   micMuff.scale.set(1.35, 0.92, 0.92);
-  micMuff.position.set(-0.036, -0.048, -0.118);
+  micMuff.position.set(-0.034, -0.044, -0.104);
   headsetGroup.add(boomArm, micMuff);
 
   root.traverse((o) => {
@@ -414,12 +473,13 @@ export function buildCaptainHasbulla(isHeadless = false) {
     }
     headGroup.visible = !hideHead;
 
-    torsoGroup.position.y = 0.075 + Math.sin(t * 1.9) * 0.003;
+    torsoGroup.position.y = 0.075 + Math.sin(t * 1.9) * 0.0025;
 
+    // Keep head straight, level & upright (gentle calm horizontal scan only — zero awkward tilt!)
     if (!hideHead) {
-      const scanYaw = Math.sin(t * 0.52) * 0.14 + Math.sin(t * 0.21) * 0.08 - roll * 0.14;
-      const scanPitch = -0.03 + Math.sin(t * 0.78) * 0.04 + pitch * 0.08;
-      headGroup.rotation.set(scanPitch, scanYaw, -roll * 0.08);
+      const scanYaw = Math.sin(t * 0.45) * 0.07 - roll * 0.08;
+      const scanPitch = Math.sin(t * 0.65) * 0.015 + pitch * 0.04;
+      headGroup.rotation.set(scanPitch, scanYaw, 0);
     }
 
     leftArmPivot.rotation.set(pitch * 0.18, 0, -roll * 0.18);
@@ -454,13 +514,13 @@ export function buildExteriorHasbulla(isHeadless = false) {
   const shirtStrip = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.19, 0.014), lightShirtMat);
   shirtStrip.position.set(0, 0.245, -0.090);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.110, 20, 14), faceMat);
-  head.rotation.y = Math.PI / 2;
-  head.position.set(0, 0.458, -0.008);
+  const head = new THREE.Mesh(createSculptedHasbullaHeadGeo(0.108, 24, 18), faceMat);
+  head.position.set(0, 0.458, -0.004);
 
-  const kufi = new THREE.Mesh(new THREE.SphereGeometry(0.112, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.36), kufiMat);
-  kufi.position.set(0, 0.474, 0.006);
-  kufi.rotation.x = 0.24;
+  const kufi = new THREE.Mesh(new THREE.SphereGeometry(0.113, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), kufiMat);
+  kufi.scale.set(0.99, 0.96, 0.89);
+  kufi.position.set(0, 0.466, 0.0);
+  kufi.rotation.x = 0.07;
 
   const band = new THREE.Mesh(new THREE.TorusGeometry(0.124, 0.009, 6, 16, Math.PI), headsetMat);
   band.position.set(0, 0.470, -0.004);
