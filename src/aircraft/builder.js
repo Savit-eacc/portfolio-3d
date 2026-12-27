@@ -1714,8 +1714,10 @@ function createCadA220Model() {
   const bodyTrimGroup = new THREE.Group();
   bodyTrimGroup.add(frameGroup, trimGroup);
   body.add(bodyTrimGroup);
-  cockpit.extCockpitGroup.updateMatrixWorld(true);
-  // Move static untextured exterior cockpit boxes into bodyTrimGroup while leaving emissive night screens on extCockpitGroup
+  body.updateMatrixWorld(true);
+  const invBodyMat = new THREE.Matrix4().copy(body.matrixWorld).invert();
+  const relExtMat = new THREE.Matrix4();
+  // Move static untextured exterior cockpit meshes (including nested Exterior_Captain_Hasbulla) into bodyTrimGroup preserving exact transforms!
   const extStaticToMove = [];
   cockpit.extCockpitGroup.traverse((o) => {
     if (o.isMesh && o.material && o.material.isMeshStandardMaterial && !o.material.map) {
@@ -1723,8 +1725,9 @@ function createCadA220Model() {
     }
   });
   extStaticToMove.forEach((o) => {
-    o.position.add(cockpit.extCockpitGroup.position);
-    cockpit.extCockpitGroup.remove(o);
+    relExtMat.multiplyMatrices(invBodyMat, o.matrixWorld);
+    if (o.parent) o.parent.remove(o);
+    relExtMat.decompose(o.position, o.quaternion, o.scale);
     bodyTrimGroup.add(o);
   });
   mergeStaticAircraftSubgroup(bodyTrimGroup, new Set(), 0.38, 0.42);

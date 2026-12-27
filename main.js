@@ -1908,6 +1908,9 @@ function animate(nowMs) {
     }
     const rigState = fdm.getRigState();
     rigState.isInterior = cameraRig.isInterior;
+    rigState.cockpitPreset = cameraRig.cockpitPreset;
+    rigState.cockpitEye = cameraRig._smoothCockpitEye;
+    rigState.simTime = simClock;
     rigState.autopilot = autopilot;
     activeAircraft.updateVisuals(rigState, simClock, skySystem.state);
   }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { buildCaptainHasbulla, buildExteriorHasbulla } from './hasbullaCaptain.js';
 
 /**
  * High-DPI Procedural Texture for the Reinforced Airbus A220 Armored Cockpit Security Door
@@ -1237,6 +1238,8 @@ export function buildVirtualCockpit3D() {
     head.position.set(sx, 0.16, 0.27);
     extCockpitGroup.add(back, head);
   });
+  const extHasbulla = buildExteriorHasbulla(isHeadless);
+  extCockpitGroup.add(extHasbulla);
   group.add(extCockpitGroup);
 
   // =========================================================================
@@ -1262,6 +1265,10 @@ export function buildVirtualCockpit3D() {
   // Mount Airtight 360° Aft Bulkhead, Hinged Armored Security Door, CB Panels, Jumpseat & 2+3 Cabin!
   const aftBulkhead = buildA220AftBulkheadAndCabin(isHeadless);
   realDeckRoot.add(aftBulkhead.aftRoot);
+
+  // Mount Captain Hasbulla seated proudly on the left Captain seat (with smart CAPT/HUD head-clip guard!)
+  const captainHasbulla = buildCaptainHasbulla(isHeadless);
+  realDeckRoot.add(captainHasbulla.root);
 
   let doorTargetOpen = false;
   let doorOpenFrac = 0.0;
@@ -1632,6 +1639,9 @@ export function buildVirtualCockpit3D() {
       domeLight.intensity = (1.08 - night * 0.24) + doorOpenFrac * 0.65;
       domeLight.distance = 5.4 + doorOpenFrac * 5.2;
       domeLight.position.set(0, 1.56 + doorOpenFrac * 0.22, -14.88 + doorOpenFrac * 1.35);
+
+      // Animate Captain Hasbulla in the left seat & guard first-person CAPT/HUD camera against head clipping
+      captainHasbulla.update(state);
 
       const thr = state.throttle || 0;
       const rev = Boolean(state.reverseActive);
