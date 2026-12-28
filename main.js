@@ -1610,6 +1610,7 @@ const _windTmp = new THREE.Vector3();
 const _camWorldPos = new THREE.Vector3();
 const _interpWorldPos = new THREE.Vector3();
 const _interpQuat = new THREE.Quaternion();
+const _waterUpdateExtra = { camWorldPos: _camWorldPos, windDirDeg: 290, cloudCoverage: 0.44, envTarget: null };
 let simClock = 0;
 let lastFrameMs = performance.now();
 let _shadowAccum = 0;
@@ -1968,7 +1969,10 @@ function animate(nowMs) {
   if (terrainWorld.update) {
     terrainWorld.update(frameDt, simClock, skySystem.state, skySystem.fog);
   }
-  waterSystem.update(frameDt, skySystem.state, fdm.atmosphere.surfaceWindSpeedKts, skySystem.fog, floatingOrigin);
+  _waterUpdateExtra.windDirDeg = fdm.atmosphere.surfaceWindDirDeg;
+  _waterUpdateExtra.cloudCoverage = cloudWeather.cloudCoverage;
+  _waterUpdateExtra.envTarget = skySystem.envRenderTarget;
+  waterSystem.update(frameDt, skySystem.state, fdm.atmosphere.surfaceWindSpeedKts, skySystem.fog, floatingOrigin, _waterUpdateExtra);
   airportsSystem.update(
     simClock,
     fdm.position,
@@ -2099,7 +2103,7 @@ async function bootSimulatorSmooth() {
   terrainWorld = await buildTerrainWorldAsync(worldRoot, () => yieldFrame(12));
   setSplashProgress(60, 'BUILDING WATER & SHORELINE...');
   await yieldFrame(20);
-  waterSystem = buildWaterSurface(worldRoot);
+  waterSystem = buildWaterSurface(worldRoot, getTerrainHeight);
 
   // Stage 3: Sky, Rayleigh/Mie Atmosphere & Volumetric Clouds
   setSplashProgress(68, 'BUILDING ATMOSPHERE & VOLUMETRIC CLOUDS...');
@@ -2174,7 +2178,8 @@ async function bootSimulatorSmooth() {
       }
       return { x: fdm.position.x, y: fdm.position.y, z: fdm.position.z };
     },
-    getAircraftPos: () => ({ x: fdm.position.x, y: fdm.position.y, z: fdm.position.z })
+    getAircraftPos: () => ({ x: fdm.position.x, y: fdm.position.y, z: fdm.position.z }),
+    setWindSpeed: (kts) => { fdm.atmosphere.surfaceWindSpeedKts = kts; }
   };
 
   setSplashProgress(100, 'JAI HARYANA · READY FOR FLIGHT');

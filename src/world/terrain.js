@@ -12,6 +12,7 @@ import {
 } from './montrealSkyline.js';
 import { buildAirportLogistics } from './airportLogistics.js';
 import { buildUrbanCommercialInfra } from './urbanCommercial.js';
+import { sampleHydrology } from './waterGeography.js';
 
 function smoothstep(edge0, edge1, x) {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -64,25 +65,17 @@ export function getTerrainHeight(x, z) {
 
   let h = 16 + nLarge * 52 + nMed * 18;
 
-  // Central Scenic Lake (Lake St-Laurent — scaled 1.6x for generous inter-airport airspace!)
-  const dLake1 = Math.hypot((x - 1840) * 0.85, (z + 1520) * 1.05);
-  if (dLake1 < 2800) {
-    const f = 1.0 - smoothstep(1040, 2800, dLake1);
-    h = h * (1 - f) + (-10) * f;
+  // Real Geographic Greater Montreal Waterways & Islands:
+  // St. Lawrence River (with Île Sainte-Hélène, Île Notre-Dame & Montreal Port quays),
+  // Lac des Deux Montagnes, Rivière des Prairies, Rivière des Mille Îles & local ponds!
+  const hydro = sampleHydrology(x, z);
+  if (hydro.waterBlend > 0.001) {
+    h = h * (1.0 - hydro.waterBlend) + hydro.targetBed * hydro.waterBlend;
   }
-
-  // West Alpine Lake
-  const dLake2 = Math.hypot((x + 3120) * 1.1, (z + 880) * 0.85);
-  if (dLake2 < 2000) {
-    const f = 1.0 - smoothstep(672, 2000, dLake2);
-    h = h * (1 - f) + (-9) * f;
-  }
-
-  // East Canyon Lake
-  const dLake3 = Math.hypot((x - 3360) * 1.0, (z + 6000) * 1.1);
-  if (dLake3 < 1840) {
-    const f = 1.0 - smoothstep(608, 1840, dLake3);
-    h = h * (1 - f) + (-8) * f;
+  if (hydro.islandBlend > 0.001) {
+    // Organic wooded river islands rising naturally from the St. Lawrence & Lac des Deux Montagnes
+    const islRelief = hydro.islandLift + (nMed - 0.5) * 4.5;
+    h = h * (1.0 - hydro.islandBlend) + islRelief * hydro.islandBlend;
   }
 
   // Dramatic alpine mountain ring rising beyond 8.6 km (clean climbout clearance off all 6 airfields!), then coastal shelf into open sea!
@@ -656,7 +649,9 @@ function* buildTerrainWorldGen(worldRoot) {
   const normAttr = terrainGeo.attributes.normal;
   const colors = new Float32Array(posAttr.count * 3);
   const cTmp = new THREE.Color();
-  const cSand = new THREE.Color(0x9b8f7a);
+  const cWetBank = new THREE.Color(0x3a3932);  // Darkened wet slate-gravel & damp river stone shoreline
+  const cGravelBank = new THREE.Color(0x635f54); // Upper river cobble / dry gravel terrace
+  const cSeawall = new THREE.Color(0x52575e);  // Weathered Montreal concrete port quay / seawall
   const cMeadow = new THREE.Color(0x525b41);   // Natural muted mowed-grass / field olive-earth
   const cDryField = new THREE.Color(0x6c654d); // Dry late-summer soil / harvested pasture
   const cForest = new THREE.Color(0x2d3c2b);   // Muted boreal pine-woodland
@@ -671,8 +666,16 @@ function* buildTerrainWorldGen(worldRoot) {
     const n = noise2D(x * 0.0018, z * 0.0018);
     const nPatch = noise2D(x * 0.00055 + 4.3, z * 0.00055 - 2.9);
 
-    if (h < WATER_LEVEL + 4.5) {
-      cTmp.copy(cSand).lerp(cMeadow, smoothstep(WATER_LEVEL - 1, WATER_LEVEL + 4.5, h));
+    if (h < WATER_LEVEL + 5.2) {
+      // Soft wet-bank transition: darkened wet river stone/mud right at waterline -> gravel -> meadow/woodland!
+      const wetT = smoothstep(WATER_LEVEL - 0.6, WATER_LEVEL + 1.8, h);
+      const bankT = smoothstep(WATER_LEVEL + 1.2, WATER_LEVEL + 5.2, h);
+      cTmp.copy(cWetBank).lerp(cGravelBank, wetT).lerp(cMeadow, bankT);
+      // Weathered concrete harbour seawall tint along Montreal Old Port waterfront
+      if (x > -260 && x < 1260 && z > -3320 && z < -1740) {
+        const wallMix = 1.0 - smoothstep(WATER_LEVEL + 2.8, WATER_LEVEL + 5.2, h);
+        cTmp.lerp(cSeawall, wallMix * 0.68);
+      }
     } else if (h < 95) {
       cTmp.copy(cMeadow).lerp(cDryField, smoothstep(0.35, 0.78, nPatch) * 0.52);
       cTmp.lerp(cForest, smoothstep(26, 95, h) * 0.72 + n * 0.24);
@@ -773,6 +776,15 @@ function* buildTerrainWorldGen(worldRoot) {
         // Preserve ~10% muted urban tree-lined park patches inside city districts
         float parkPatch = smoothstep(0.78, 0.88, macroN);
         vec3 finalLowland = mix(mutedFieldCol, mix(urbanPave, vec3(0.21, 0.26, 0.18), parkPatch * 0.42), urbanZone * 0.96);
+        // Darkened wet shoreline / river cobble / concrete harbour seawall collar right along WATER_LEVEL (6.0 m)!
+        float wetEdge = 1.0 - smoothstep(5.4, 8.6, vTerrWorld.y);
+        float submergedDark = 1.0 - smoothstep(3.0, 6.4, vTerrWorld.y);
+        vec3 wetBankCol = mix(vec3(0.14, 0.16, 0.14), vec3(0.24, 0.23, 0.20), mesoN * 0.6 + detailN * 0.4);
+        // Weathered grey concrete seawall along Montreal Old Port & Champlain/Jacques-Cartier urban banks
+        float portZone = (1.0 - smoothstep(0.65, 1.10, length((pXZ - vec2(620.0, -2500.0)) / vec2(920.0, 1050.0)))) * smoothstep(5.0, 8.8, vTerrWorld.y);
+        wetBankCol = mix(wetBankCol, vec3(0.26, 0.28, 0.30) * (0.85 + 0.25 * detailN), portZone * 0.72);
+        finalLowland = mix(finalLowland, wetBankCol, wetEdge * 0.88);
+        finalLowland *= (1.0 - submergedDark * 0.48);
         diffuseColor.rgb = mix(diffuseColor.rgb, finalLowland, lowlandMask * 0.90);
 
         // 2. Multi-Octave Ridged Mountain Rock Slopes (sunlit grey-brown rock vs cool shadowed valleys!)
@@ -800,8 +812,9 @@ function* buildTerrainWorldGen(worldRoot) {
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         float snowMask = smoothstep(385.0, 485.0, vTerrWorld.y);
-        float shoreMask = 1.0 - smoothstep(2.0, 8.5, vTerrWorld.y);
-        roughnessFactor = mix(roughnessFactor, 0.62, max(snowMask * 0.65, shoreMask * 0.35));`
+        float wetShoreRough = 1.0 - smoothstep(5.5, 8.2, vTerrWorld.y);
+        roughnessFactor = mix(roughnessFactor, 0.30, wetShoreRough * 0.75);
+        roughnessFactor = mix(roughnessFactor, 0.62, snowMask * 0.65);`
       );
   };
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
