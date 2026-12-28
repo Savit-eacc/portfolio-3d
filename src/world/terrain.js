@@ -2141,6 +2141,7 @@ function* buildTerrainWorldGen(worldRoot) {
 
   // Commit ALL Pitched/Gabled-Roof Montreal Residential Houses & Triplexes in ONE SINGLE InstancedMesh draw call!
   let residentialMat = null;
+  let housesMesh = null;
   if (houseInstances.length > 0) {
     const resAtlas = createResidentialHouseAtlas();
     const houseGeo = createGabledHouseGeo();
@@ -2164,7 +2165,7 @@ function* buildTerrainWorldGen(worldRoot) {
           diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 0.38, vHouseH));`
         );
     };
-    const housesMesh = new THREE.InstancedMesh(houseGeo, residentialMat, houseInstances.length);
+    housesMesh = new THREE.InstancedMesh(houseGeo, residentialMat, houseInstances.length);
     housesMesh.frustumCulled = false;
     housesMesh.castShadow = false;
     housesMesh.receiveShadow = false;
@@ -2482,6 +2483,9 @@ function* buildTerrainWorldGen(worldRoot) {
     residentialMat,
     lampsPoints,
     buildingColliders,
+    setIntroMode(active) {
+      if (housesMesh) housesMesh.visible = !active;
+    },
     update(dt, time, skyState, fog) {
       const dusk = Math.max(skyState?.nightFactor || 0, (skyState?.goldenFactor || 0) * 0.78);
       if (residentialMat) residentialMat.emissiveIntensity = 0.04 + dusk * 0.65;

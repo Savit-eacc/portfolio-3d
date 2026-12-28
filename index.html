@@ -596,61 +596,109 @@
           <div class="yoke-pip" id="mouse-yoke-pip"></div>
         </div>
 
-        <!-- CINEMATIC STUDIO HANGAR INTRO -->
+        <!-- EXECUTIVE STUDIO AEROSPACE GATEWAY (INTRO SCREEN) -->
         <div id="intro-screen">
+          <!-- Top Architectural Status Bar -->
+          <div class="intro-topbar">
+            <div class="intro-brand">
+              <span class="intro-monogram">SS</span>
+              <span class="intro-brand-text">
+                <span class="intro-brand-name">Savit Sharma</span>
+                <span class="intro-brand-sub"><span class="intro-live-dot"></span>AEROSPACE ENGINEERING</span>
+              </span>
+            </div>
+
+            <div class="intro-telemetry" aria-hidden="true">
+              <span>CYMX · MIRABEL INTL</span>
+              <span class="intro-tele-sep">·</span>
+              <span>45°40'N 074°02'W</span>
+              <span class="intro-tele-sep">·</span>
+              <span>A220-300 · 6-DOF</span>
+            </div>
+
+            <div class="intro-top-links">
+              <a href="https://x.com/_sav_it_" target="_blank" rel="noopener noreferrer" class="intro-link-pill" title="X / @_sav_it_">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+                <span>@_sav_it_</span>
+              </a>
+              <a href="mailto:savitsharma19@gmail.com" class="intro-link-pill" title="Email Savit Sharma">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                <span>Email</span>
+              </a>
+              <span class="intro-loc-badge">MONTREAL, QC</span>
+            </div>
+          </div>
+
+          <!-- Upper-Left Editorial Hero Block -->
           <div class="intro-masthead">
-            <div class="masthead-eyebrow">6-DOF AEROSPACE FLIGHT SIMULATOR</div>
+            <div class="masthead-eyebrow">BENG AEROSPACE ENGINEERING · CONCORDIA UNIVERSITY · AIRBUS CANADA CO-OP</div>
             <h1>Savit Sharma</h1>
-            <p>Aerospace Engineering · Propulsion, CFD, Capella MBSE &amp; Autonomous UAS</p>
+            <p>Propulsion, CFD, Capella MBSE &amp; Continuing Airworthiness — explore the engineering dossier or fly the 6-DoF Airbus A220-300.</p>
+            <div class="intro-creds" aria-label="Core aerospace highlights">
+              <span>Airbus Canada · A220 RM&amp;S</span>
+              <span>Space Concordia · STARSAILOR</span>
+              <span>Wildfire UAS · ARP4761 MBSE</span>
+            </div>
           </div>
 
-          <div id="mobile-warning" class="mobile-banner hidden">
-            Phone Flight Deck Ready · Analog Virtual Sidestick, Slide Throttle &amp; Tilt-to-Fly Gyro
-          </div>
+          <div class="intro-bottom-wrap">
+            <div id="mobile-warning" class="mobile-banner hidden">
+              Phone Flight Deck Ready · Virtual Sidestick, Slide Throttle &amp; Tilt-to-Fly Gyro
+            </div>
 
-          <div class="hangar-dock">
-            <div class="dock-section dock-aircraft">
-              <div class="dock-label">AIRCRAFT</div>
-              <div class="hangar-tabs hangar-tabs-one" id="intro-hangar-grid">
-                <div class="hangar-card hangar-card-solo active" data-aircraft="a220">
-                  <span class="hc-name">Haryana Airways</span>
-                  <span class="hc-sub">Airbus A220 · VT-HRY</span>
+            <!-- Centered Precision Studio Launch Console -->
+            <div class="hangar-dock">
+              <div class="dock-config">
+                <div class="dock-aircraft-strip" data-aircraft="a220">
+                  <span class="livery-bar" aria-hidden="true"></span>
+                  <span class="ac-strip-name">Haryana Airways · <span class="ac-strip-prefix">Airbus </span>A220-300</span>
+                  <span class="ac-strip-code">VT-HRY<span class="ac-strip-prefix"> · PW1500G</span></span>
+                </div>
+
+                <div class="dock-controls-row">
+                  <div class="dock-section dock-spawn">
+                    <div class="dock-label">DEPARTURE · CYMX</div>
+                    <div class="segmented-control segmented-2">
+                      <button class="spawn-pill active" data-spawn="runway">Runway 36R</button>
+                      <button class="spawn-pill" data-spawn="gate">Gate A1 · Taxi</button>
+                    </div>
+                  </div>
+
+                  <div class="dock-section dock-atmo">
+                    <div class="dock-label">ENVIRONMENT</div>
+                    <div class="segmented-control segmented-4">
+                      <button class="atmo-pill active" data-atmo="sunset">Sunset</button>
+                      <button class="atmo-pill" data-atmo="daylight">Midday</button>
+                      <button class="atmo-pill" data-atmo="night">Night</button>
+                      <button class="atmo-pill" data-atmo="storm">Storm</button>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div class="dock-divider"></div>
+              <div class="dock-divider" aria-hidden="true"></div>
 
-            <div class="dock-section dock-spawn">
-              <div class="dock-label">DEPARTURE POSITION · CYMX</div>
-              <div class="segmented-control segmented-2">
-                <button class="spawn-pill active" data-spawn="runway">Runway 36R</button>
-                <button class="spawn-pill" data-spawn="gate">Gate A1 · Taxi</button>
+              <div class="dock-cta">
+                <button id="btn-fly" class="intro-cta-primary">
+                  <span class="cta-copy">
+                    <span class="cta-title">Enter Flight Deck</span>
+                    <span class="cta-sub">6-DOF A220 SIMULATOR</span>
+                  </span>
+                  <span class="cta-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                  </span>
+                </button>
+
+                <button id="btn-static" class="intro-cta-secondary">
+                  <span class="cta-copy">
+                    <span class="cta-title">Standard Portfolio</span>
+                    <span class="cta-sub">RESUME · PROJECTS · MBSE</span>
+                  </span>
+                  <span class="cta-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/></svg>
+                  </span>
+                </button>
               </div>
-            </div>
-
-            <div class="dock-divider"></div>
-
-            <div class="dock-section dock-atmo">
-              <div class="dock-label">ATMOSPHERE &amp; WEATHER</div>
-              <div class="segmented-control segmented-4">
-                <button class="atmo-pill active" data-atmo="sunset">Sunset</button>
-                <button class="atmo-pill" data-atmo="daylight">Midday</button>
-                <button class="atmo-pill" data-atmo="night">Night</button>
-                <button class="atmo-pill" data-atmo="storm">Storm</button>
-              </div>
-            </div>
-
-            <div class="dock-divider"></div>
-
-            <div class="dock-section dock-cta">
-              <button id="btn-fly" class="btn-solid-light">
-                <span>Enter Flight Deck</span>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-              </button>
-              <button id="btn-static" class="btn-ghost-glass">
-                <span>Standard Portfolio</span>
-              </button>
             </div>
           </div>
         </div>

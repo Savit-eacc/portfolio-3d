@@ -350,19 +350,26 @@ function applySpawnPosition(mode = selectedSpawnMode) {
   _analyticsAirborne = false;
   _analyticsMaxAglM = 0;
   if (aeroVapor) aeroVapor.reset();
+  if (renderer?.shadowMap?.enabled) renderer.shadowMap.needsUpdate = true;
   syncFcuButtons(true);
 }
 
-function applyWeatherPreset(presetId) {
+function applyWeatherPreset(presetId, { skipSkyUpdate = false } = {}) {
   const preset = WEATHER_PRESETS[presetId] || WEATHER_PRESETS.scattered;
   activeWeatherId = preset.id;
   fdm.atmosphere.applyWeather(preset);
   if (cloudWeather) cloudWeather.applyWeather(preset);
   if (skySystem) {
-    skySystem.setWeatherAtmosphere({
-      visibilityM: preset.visibilityM,
-      stormDarkness: preset.lightning ? 0.85 : preset.cloudCoverage > 0.72 ? 0.55 : 0.0
-    });
+    const stormDarkness = preset.lightning ? 0.85 : preset.cloudCoverage > 0.72 ? 0.55 : 0.0;
+    if (skipSkyUpdate) {
+      skySystem.visibilityM = THREE.MathUtils.clamp(preset.visibilityM, 1200, 45000);
+      skySystem.stormDarkness = stormDarkness;
+    } else {
+      skySystem.setWeatherAtmosphere({
+        visibilityM: preset.visibilityM,
+        stormDarkness
+      });
+    }
   }
   atc.onWeatherChanged(fdm, gameStarted);
   syncAtcClearanceDisplay();
@@ -800,6 +807,21 @@ function toggleAutopilot() {
 }
 
 let cockpit2dPanelOverride = false;
+let cockpitPrewarmScheduled = false;
+function scheduleCockpitPrewarm(delayMs = 900) {
+  if (cockpitPrewarmScheduled || !activeAircraft?.cockpit) return;
+  cockpitPrewarmScheduled = true;
+  const run = () => {
+    const cp = activeAircraft?.cockpit;
+    if (!cp) return;
+    cp.startLoad?.();
+    avionics.prewarmCockpit(fdm, autopilot, activeAircraft, atc)
+      .then(() => cp.warmUpGpu?.(renderer, camera, scene))
+      .catch(() => {});
+  };
+  if (delayMs > 0) setTimeout(run, delayMs);
+  else run();
+}
 
 function syncCameraModeUI() {
   const mode = cameraRig.mode;
@@ -860,6 +882,7 @@ function toggleCockpitView() {
   const nextMode = cameraRig.isInterior ? 'CHASE' : 'COCKPIT';
   cameraRig.setMode(nextMode);
   if (nextMode === 'COCKPIT') {
+    scheduleCockpitPrewarm(0);
     cockpit2dPanelOverride = false;
     cameraRig.setCockpitPreset('CAPT');
     document.querySelectorAll('.cpv-btn[data-cp-preset]').forEach((b) => {
@@ -879,6 +902,7 @@ function toggleCockpitView() {
 function selectCockpitPreset(preset) {
   if (!cameraRig.isInterior) {
     cameraRig.setMode('COCKPIT');
+    scheduleCockpitPrewarm(0);
     cockpit2dPanelOverride = false;
   }
   const active = cameraRig.setCockpitPreset(preset);
@@ -986,19 +1010,22 @@ document.querySelectorAll('.atmo-pill').forEach((pill) => {
     pill.classList.add('active');
     if (!skySystem) return;
     const mode = pill.dataset.atmo;
+    // Update weather preset WITHOUT double-triggering skySystem.setTimeOfDay()/PMREM rebake!
     if (mode === 'sunset') {
+      applyWeatherPreset('scattered', { skipSkyUpdate: true });
       skySystem.setTimeOfDay(19.85, true);
-      applyWeatherPreset('scattered');
     } else if (mode === 'daylight') {
+      applyWeatherPreset('cavok', { skipSkyUpdate: true });
       skySystem.setTimeOfDay(13.0, true);
-      applyWeatherPreset('cavok');
     } else if (mode === 'night') {
+      applyWeatherPreset('cavok', { skipSkyUpdate: true });
       skySystem.setTimeOfDay(22.5, true);
-      applyWeatherPreset('cavok');
     } else if (mode === 'storm') {
+      applyWeatherPreset('storm', { skipSkyUpdate: true });
       skySystem.setTimeOfDay(16.2, true);
-      applyWeatherPreset('storm');
     }
+    syncWeatherUI();
+    if (renderer?.shadowMap?.enabled) renderer.shadowMap.needsUpdate = true;
   });
 });
 
@@ -1006,6 +1033,7 @@ function enterFlightDeck() {
   spatialAudio.init();
   closeStandardPortfolio();
   gameStarted = true;
+  if (terrainWorld?.setIntroMode) terrainWorld.setIntroMode(false);
   trackFlightDeckLaunch();
   els.introScreen.classList.add('hidden');
   els.topBar.classList.remove('hidden');
@@ -1016,6 +1044,8 @@ function enterFlightDeck() {
   els.mobileControls.classList.toggle('hidden', !phone);
   syncCameraModeUI();
   inputManager.setEnabled(true);
+  if (renderer?.shadowMap?.enabled) renderer.shadowMap.needsUpdate = true;
+  scheduleCockpitPrewarm(900);
   if (selectedSpawnMode === 'gate') {
     atc.requestTaxiToRunway(fdm);
     showToast('AT GATE A1 · FOLLOW CYAN TAXIWAY ALPHA CHEVRONS OR CLICK AUTO-TAXI', 4.5);
@@ -1614,6 +1644,8 @@ const _waterUpdateExtra = { camWorldPos: _camWorldPos, windDirDeg: 290, cloudCov
 let simClock = 0;
 let lastFrameMs = performance.now();
 let _shadowAccum = 0;
+let _introAirportAccum = 0;
+let _introAirportPrimed = false;
 let _analyticsAirborne = false;
 let _analyticsMaxAglM = 0;
 
@@ -1959,7 +1991,13 @@ function animate(nowMs) {
     camera.position.y + floatingOrigin.originY,
     camera.position.z + floatingOrigin.originZ
   );
-  fdm.atmosphere.sampleWindWorld(fdm.position, fdm.aglM, _windTmp);
+  if (gameStarted) {
+    fdm.atmosphere.sampleWindWorld(fdm.position, fdm.aglM, _windTmp);
+  } else {
+    const wRad = THREE.MathUtils.degToRad(fdm.atmosphere.surfaceWindDirDeg || 290);
+    const wMps = (fdm.atmosphere.surfaceWindSpeedKts || 10) * 0.514444;
+    _windTmp.set(-Math.sin(wRad) * wMps, 0, Math.cos(wRad) * wMps);
+  }
   const flash = cloudWeather.update(frameDt, camera.position, _camWorldPos, fdm.velocity, _windTmp, skySystem.state);
   skySystem.update(camera.position, activeAircraft.root.position, flash);
   if (terrainWorld.terrainUniforms) {
@@ -1973,14 +2011,23 @@ function animate(nowMs) {
   _waterUpdateExtra.cloudCoverage = cloudWeather.cloudCoverage;
   _waterUpdateExtra.envTarget = skySystem.envRenderTarget;
   waterSystem.update(frameDt, skySystem.state, fdm.atmosphere.surfaceWindSpeedKts, skySystem.fog, floatingOrigin, _waterUpdateExtra);
-  airportsSystem.update(
-    simClock,
-    fdm.position,
-    autopilot.destination,
-    _windTmp,
-    autopilot.approachSign,
-    gameStarted ? atc.getActiveRibbonPoints(fdm) : null
-  );
+  if (gameStarted) {
+    airportsSystem.update(
+      simClock,
+      fdm.position,
+      autopilot.destination,
+      _windTmp,
+      autopilot.approachSign,
+      atc.getActiveRibbonPoints(fdm)
+    );
+  } else {
+    _introAirportAccum += frameDt;
+    if (!_introAirportPrimed || _introAirportAccum >= 0.10) {
+      _introAirportAccum = 0;
+      _introAirportPrimed = true;
+      airportsSystem.update(simClock, fdm.position, autopilot.destination, _windTmp, autopilot.approachSign, null);
+    }
+  }
 
   // Photorealistic Continuous Wingtip Vortex Ribbons & Over-Wing Condensation Vapor Sheets!
   if (aeroVapor && gameStarted) {
@@ -2010,11 +2057,11 @@ function animate(nowMs) {
     }
   }
 
-  // Ground-Only 30 Hz Shadow Map Updates on Desktop (skips redundant re-bakes when parked stationary!)
+  // Ground-Only 30 Hz Shadow Map Updates on Desktop (0 shadow passes/sec when parked on intro screen!)
   if (renderer.shadowMap.enabled) {
     _shadowAccum += frameDt;
-    const moving = fdm.speedMps > 0.05 || !gameStarted;
-    if (moving && (fdm.aglM < 180 || !gameStarted) && _shadowAccum >= 0.033) {
+    const moving = gameStarted && fdm.speedMps > 0.05;
+    if (moving && fdm.aglM < 180 && _shadowAccum >= 0.033) {
       _shadowAccum = 0;
       renderer.shadowMap.needsUpdate = true;
     }
@@ -2101,6 +2148,7 @@ async function bootSimulatorSmooth() {
   setSplashProgress(48, 'GENERATING ALPINE TERRAIN & OCEAN...');
   await yieldFrame(20);
   terrainWorld = await buildTerrainWorldAsync(worldRoot, () => yieldFrame(12));
+  if (terrainWorld?.setIntroMode) terrainWorld.setIntroMode(true);
   setSplashProgress(60, 'BUILDING WATER & SHORELINE...');
   await yieldFrame(20);
   waterSystem = buildWaterSurface(worldRoot, getTerrainHeight);
@@ -2188,22 +2236,6 @@ async function bootSimulatorSmooth() {
   if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
   requestAnimationFrame(animate);
-
-  const populateStatic = () => {
-    hydrateStandardPortfolio();
-  };
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(populateStatic);
-  else setTimeout(populateStatic, 1400);
-
-  // Background zero-hitch GPU warm-up of 3D A220 cockpit GLB textures, shaders & 7 live avionics canvases
-  // so clicking COCKPIT switches instantaneously at 60 FPS with zero 1-second freeze!
-  setTimeout(() => {
-    if (activeAircraft?.cockpit) {
-      avionics.prewarmCockpit(fdm, autopilot, activeAircraft, atc)
-        .then(() => activeAircraft.cockpit.warmUpGpu?.(renderer, camera, scene))
-        .catch(() => {});
-    }
-  }, 450);
 
   // Smooth GPU-composited exit after ~3.1s total showcase (instant if user already clicked!)
   const elapsed = performance.now() - splashStartMs;

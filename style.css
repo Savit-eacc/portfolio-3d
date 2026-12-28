@@ -88,7 +88,7 @@ button:focus-visible {
 }
 
 /* =========================================================
-   CINEMATIC STUDIO HANGAR INTRO (MSFS / APPLE / JOBY GRADE)
+   EXECUTIVE STUDIO AEROSPACE GATEWAY (ZERO BLUR, 60 FPS)
    ========================================================= */
 #intro-screen {
   position: absolute;
@@ -96,216 +96,464 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 28px 24px 20px;
+  padding: 20px 32px 24px;
   background:
-    linear-gradient(180deg, rgba(7, 11, 17, 0.52) 0%, rgba(7, 11, 17, 0.0) 34%, rgba(7, 11, 17, 0.08) 60%, rgba(7, 11, 17, 0.84) 100%);
+    linear-gradient(180deg, rgba(6, 10, 16, 0.72) 0%, rgba(6, 10, 16, 0.28) 26%, rgba(6, 10, 16, 0.04) 48%, rgba(6, 10, 16, 0.14) 68%, rgba(6, 10, 16, 0.84) 100%);
   pointer-events: none;
   z-index: 200;
+  contain: layout style;
 }
 
+/* Top Architectural Status Bar */
+.intro-topbar {
+  width: 100%;
+  max-width: 1380px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  pointer-events: auto;
+}
+
+.intro-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.intro-monogram {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  flex-shrink: 0;
+}
+
+.intro-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.intro-brand-name {
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #f8fafc;
+  line-height: 1.1;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+}
+
+.intro-brand-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.60rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: rgba(226, 232, 240, 0.78);
+  line-height: 1;
+}
+
+.intro-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
+  flex-shrink: 0;
+}
+
+.intro-telemetry {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(8, 12, 20, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: rgba(226, 232, 240, 0.88);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.intro-tele-sep {
+  color: rgba(255, 255, 255, 0.28);
+}
+
+.intro-top-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.intro-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: rgba(8, 12, 20, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.intro-link-pill:hover {
+  background: rgba(20, 28, 42, 0.90);
+  border-color: rgba(255, 255, 255, 0.34);
+  color: #ffffff;
+}
+
+.intro-loc-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: rgba(8, 12, 20, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  color: rgba(226, 232, 240, 0.76);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+/* Upper-Left Editorial Hero Block */
 .intro-masthead {
-  max-width: 680px;
+  width: 100%;
+  max-width: 1380px;
+  margin: 18px auto auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   pointer-events: auto;
 }
 
 .masthead-eyebrow {
   font-family: var(--font-mono);
-  font-size: 0.74rem;
+  font-size: 0.68rem;
   font-weight: 600;
-  letter-spacing: 0.22em;
-  color: rgba(248, 250, 252, 0.78);
-  margin-bottom: 8px;
+  letter-spacing: 0.18em;
+  color: rgba(248, 250, 252, 0.88);
+  margin-bottom: 10px;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
 }
 
 .intro-masthead h1 {
   font-family: var(--font-display);
-  font-size: clamp(2.4rem, 4.2vw, 3.6rem);
+  font-size: clamp(2.5rem, 4.4vw, 3.85rem);
   font-weight: 600;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.03em;
   color: #ffffff;
-  line-height: 1.04;
-  text-shadow: 0 4px 28px rgba(0, 0, 0, 0.48);
+  line-height: 1.02;
+  text-shadow: 0 4px 28px rgba(0, 0, 0, 0.55);
 }
 
 .intro-masthead p {
-  margin-top: 9px;
-  font-size: 1.02rem;
-  color: rgba(226, 232, 240, 0.86);
+  margin-top: 11px;
+  max-width: 560px;
+  font-size: 0.98rem;
+  line-height: 1.5;
+  color: rgba(241, 245, 249, 0.90);
   font-weight: 400;
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.65);
+}
+
+.intro-creds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.intro-creds span {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 6px;
+  background: rgba(8, 12, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: rgba(226, 232, 240, 0.92);
+}
+
+.intro-bottom-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
 }
 
 .mobile-banner {
   align-self: center;
-  background: rgba(15, 23, 42, 0.88);
+  background: rgba(12, 18, 30, 0.92);
   border: 1px solid rgba(245, 158, 11, 0.45);
   color: #fde68a;
-  font-size: 0.82rem;
-  padding: 8px 16px;
+  font-size: 0.78rem;
+  padding: 7px 14px;
   border-radius: 8px;
   pointer-events: auto;
 }
 
-/* Full-Page Edge-to-Edge Architectural Launch Dock (Spans Entire Viewport Width!) */
+/* Centered Precision Studio Launch Console (ZERO backdrop-filter over live WebGL!) */
 .hangar-dock {
   width: 100%;
-  max-width: none;
-  align-self: stretch;
-  display: flex;
+  max-width: 1200px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) 1px minmax(0, 1fr);
   align-items: stretch;
-  gap: 22px;
-  background: rgba(9, 13, 20, 0.91);
-  border: 1px solid var(--hairline-strong);
+  gap: 24px;
+  background: linear-gradient(180deg, rgba(11, 16, 25, 0.90) 0%, rgba(7, 10, 17, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-top-color: rgba(255, 255, 255, 0.24);
   border-radius: 18px;
-  padding: 22px 26px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.56), var(--specular);
+  padding: 18px 22px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.60), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   pointer-events: auto;
+}
+
+.dock-config {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Compact Aircraft Spec Strip with Haryana Airways Emerald-Gold Livery Stripe */
+.dock-aircraft-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  min-width: 0;
+}
+
+.livery-bar {
+  width: 4px;
+  height: 20px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #0d5c4e 0%, #f4c856 54%, #ea6d15 100%);
+  flex-shrink: 0;
+}
+
+.ac-strip-name {
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-strip-code {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #f4c856;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dock-controls-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.25fr);
+  gap: 14px;
+  min-width: 0;
 }
 
 .dock-section {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 10px;
-}
-
-.dock-aircraft {
-  flex: 1.65;
+  gap: 7px;
   min-width: 0;
-}
-
-.dock-spawn {
-  flex: 1.12;
-  min-width: 0;
-}
-
-.dock-atmo {
-  flex: 1.28;
-  min-width: 0;
-}
-
-.dock-cta {
-  flex: 0 0 232px;
-  gap: 10px;
 }
 
 .dock-label {
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: 0.63rem;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  color: var(--text-secondary);
+  letter-spacing: 0.15em;
+  color: rgba(203, 213, 225, 0.72);
 }
 
 .dock-divider {
   width: 1px;
-  background: var(--hairline);
+  background: rgba(255, 255, 255, 0.12);
   align-self: stretch;
   margin: 2px 0;
 }
 
-.hangar-tabs {
+/* Dual-Path Studio Action Cards (Side-by-Side) */
+.dock-cta {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr 1fr;
   gap: 12px;
-}
-
-.hangar-tabs-two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.hangar-tabs-one {
-  grid-template-columns: 1fr;
-}
-
-.hangar-card-solo {
-  flex-direction: column;
-  gap: 3px;
-  cursor: default;
-}
-
-.hc-sub {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  color: #f4c856;
-  text-transform: uppercase;
-}
-
-.hangar-card {
+  align-items: stretch;
   min-width: 0;
-  overflow: hidden;
+}
+
+.intro-cta-primary,
+.intro-cta-secondary {
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  padding: 15px 18px;
-  text-align: center;
-  color: var(--text-primary);
+  justify-content: space-between;
+  gap: 10px;
+  padding: 15px 16px;
+  border-radius: 13px;
+  text-align: left;
   cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+  min-width: 0;
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.hangar-card:hover {
-  background: rgba(255, 255, 255, 0.09);
-  border-color: var(--hairline-strong);
+.intro-cta-primary {
+  background: linear-gradient(180deg, #ffffff 0%, #eef2f6 100%);
+  border: 1px solid #ffffff;
+  color: #090d14;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34), inset 0 1px 0 #ffffff;
 }
 
-.hangar-card.active {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(56, 189, 248, 0.65);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+.intro-cta-primary:hover {
+  background: #ffffff;
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(255, 255, 255, 0.65);
 }
 
-.hc-head {
+.intro-cta-primary:active {
+  transform: translateY(0);
+}
+
+.intro-cta-secondary {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.04) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #f8fafc;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.intro-cta-secondary:hover {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.075) 100%);
+  border-color: rgba(255, 255, 255, 0.46);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.intro-cta-secondary:active {
+  transform: translateY(0);
+}
+
+.cta-copy {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
+  gap: 5px;
+  min-width: 0;
 }
 
-.hc-name {
+.cta-title {
   font-family: var(--font-display);
   font-size: 1.02rem;
-  font-weight: 600;
-  color: #ffffff;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
   white-space: nowrap;
 }
 
-.hc-code {
+.cta-sub {
   font-family: var(--font-mono);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-}
-
-.hangar-card.active .hc-code {
-  color: var(--av-cyan);
-}
-
-.hc-meta {
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-  margin-top: 6px;
+  font-size: 0.57rem;
+  font-weight: 600;
+  letter-spacing: 0.10em;
+  opacity: 0.72;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Segmented Control (macOS / Apple Precision — Enlarged Full-Page Proportions) */
+.intro-cta-primary .cta-sub {
+  color: #334155;
+  opacity: 1;
+}
+
+.cta-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+
+.intro-cta-primary .cta-icon {
+  background: rgba(9, 13, 20, 0.08);
+  color: #090d14;
+}
+
+.intro-cta-secondary .cta-icon {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+}
+
+.intro-cta-primary:hover .cta-icon {
+  transform: translateX(2px);
+}
+
+.intro-cta-secondary:hover .cta-icon {
+  transform: translateY(-1px);
+}
+
+/* Segmented Control (macOS / Apple Precision) */
 .segmented-control {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  background: rgba(0, 0, 0, 0.40);
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  padding: 4px;
-  gap: 4px;
-  flex: 1;
+  background: rgba(0, 0, 0, 0.44);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 3px;
   align-items: stretch;
   overflow: hidden;
   min-width: 0;
@@ -333,24 +581,24 @@ button:focus-visible {
   text-overflow: ellipsis;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 9px;
-  padding: 12px 6px;
+  border-radius: 7px;
+  padding: 9px 6px;
   color: var(--text-secondary);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
 .atmo-pill:hover, .spawn-pill:hover {
   color: #ffffff;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .atmo-pill.active, .spawn-pill.active {
   background: rgba(255, 255, 255, 0.15);
-  border-color: rgba(56, 189, 248, 0.42);
+  border-color: rgba(56, 189, 248, 0.48);
   color: #ffffff;
   font-weight: 600;
 }
@@ -4591,21 +4839,24 @@ kbd {
 }
 
 @media (max-width: 1040px) {
+  #intro-screen {
+    padding: 16px 20px 20px;
+  }
+  .intro-telemetry {
+    display: none;
+  }
   .hangar-dock {
-    flex-direction: column;
+    grid-template-columns: 1fr;
     gap: 14px;
     padding: 16px 18px;
-  }
-  .dock-cta {
-    flex: none;
-    flex-direction: row;
-  }
-  .dock-cta > button {
-    flex: 1;
   }
   .dock-divider {
     width: auto;
     height: 1px;
+    margin: 0;
+  }
+  .dock-cta {
+    grid-template-columns: 1fr 1fr;
   }
   #cockpit-panel {
     flex-wrap: nowrap;
@@ -5133,51 +5384,118 @@ kbd {
     display: none !important;
   }
   #intro-screen {
-    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(16px, calc(env(safe-area-inset-bottom) + 10px)) max(12px, env(safe-area-inset-left));
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, calc(env(safe-area-inset-bottom) + 8px)) max(12px, env(safe-area-inset-left));
     gap: 8px;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
+  .intro-topbar {
+    gap: 8px;
+  }
+  .intro-monogram {
+    width: 30px;
+    height: 30px;
+    font-size: 0.68rem;
+  }
+  .intro-brand-name {
+    font-size: 0.88rem;
+  }
+  .intro-brand-sub {
+    font-size: 0.54rem;
+    letter-spacing: 0.12em;
+  }
+  .intro-telemetry,
+  .intro-loc-badge,
+  .intro-link-pill span {
+    display: none;
+  }
+  .intro-link-pill {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+  .intro-masthead {
+    margin-top: 8px;
+  }
+  .masthead-eyebrow {
+    font-size: 0.56rem;
+    letter-spacing: 0.12em;
+    margin-bottom: 5px;
+    line-height: 1.35;
+  }
   .intro-masthead h1 {
-    font-size: clamp(1.5rem, 6vw, 1.95rem);
+    font-size: clamp(1.65rem, 6.8vw, 2.2rem);
   }
   .intro-masthead p {
     font-size: 0.78rem;
     margin-top: 5px;
+    line-height: 1.4;
+  }
+  .intro-creds {
+    display: none;
   }
   .mobile-banner {
-    font-size: 0.72rem;
-    padding: 6px 11px;
+    font-size: 0.68rem;
+    padding: 5px 10px;
     line-height: 1.3;
+    text-align: center;
   }
   .hangar-dock {
-    padding: 10px 12px;
-    gap: 8px;
+    padding: 12px;
+    gap: 10px;
     border-radius: 14px;
     flex-shrink: 0;
   }
+  .dock-config {
+    gap: 9px;
+  }
+  .dock-aircraft-strip {
+    padding: 7px 10px;
+    gap: 8px;
+  }
+  .ac-strip-name {
+    font-size: 0.80rem;
+  }
+  .ac-strip-code {
+    font-size: 0.56rem;
+    letter-spacing: 0.08em;
+  }
+  .ac-strip-prefix {
+    display: none;
+  }
+  .dock-controls-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
   .dock-section {
-    gap: 6px;
+    gap: 5px;
   }
   .dock-label {
-    font-size: 0.60rem;
-  }
-  .hangar-card {
-    padding: 8px 10px;
-  }
-  .hc-name {
-    font-size: 0.92rem;
-  }
-  .hc-meta {
-    font-size: 0.70rem;
+    font-size: 0.58rem;
   }
   .atmo-pill, .spawn-pill {
-    padding: 7px 4px;
+    padding: 8px 4px;
     font-size: 0.72rem;
   }
-  .btn-solid-light, .btn-ghost-glass {
-    padding: 10px 10px;
-    font-size: 0.80rem;
+  .dock-cta {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .intro-cta-primary,
+  .intro-cta-secondary {
+    padding: 12px 11px;
+    border-radius: 11px;
+  }
+  .cta-title {
+    font-size: 0.82rem;
+  }
+  .cta-sub {
+    font-size: 0.49rem;
+    letter-spacing: 0.06em;
+  }
+  .cta-icon {
+    display: none;
   }
   #top-bar {
     top: max(8px, env(safe-area-inset-top));
@@ -5399,25 +5717,27 @@ kbd {
     height: 112px;
   }
   .hangar-dock {
-    flex-direction: row;
-    flex-wrap: wrap;
-    padding: 8px 12px;
+    grid-template-columns: 1fr;
+    padding: 10px 12px;
     gap: 8px;
   }
   .dock-divider {
     display: none;
   }
-  .dock-aircraft, .dock-spawn, .dock-atmo {
-    flex: 1 1 28%;
+  .dock-controls-row {
+    grid-template-columns: 1fr 1fr;
   }
   .dock-cta {
-    flex: 1 1 100%;
-    flex-direction: row;
+    grid-template-columns: 1fr 1fr;
+  }
+  .intro-masthead {
+    margin-top: 4px;
   }
   .intro-masthead h1 {
     font-size: 1.45rem;
   }
-  .intro-masthead p {
+  .intro-masthead p,
+  .intro-creds {
     display: none;
   }
 }

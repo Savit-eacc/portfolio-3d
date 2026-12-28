@@ -1386,139 +1386,144 @@ export function buildVirtualCockpit3D() {
   };
 
   let glbLoaded = false;
-  const loadPromise = new Promise((resolve) => {
-    if (typeof window === 'undefined') {
-      resolve(false);
-      return;
-    }
-    const loader = new GLTFLoader();
-    loader.load(
-      '/models/a220_cockpit.glb',
-      (gltf) => {
-        const model = gltf.scene;
-        model.updateMatrixWorld(true);
-        const invModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
-        const isUnderAnim = (o) => {
-          let c = o;
-          while (c && c !== model) {
-            if ((c.name || '').startsWith('anim_')) return true;
-            c = c.parent;
-          }
-          return false;
-        };
-        const vcStaticGeos = [];
-        const vcStaticRemove = [];
-
-        model.traverse((obj) => {
-          if (obj.isMesh) {
-            obj.castShadow = false;
-            obj.receiveShadow = true;
-            const mSingle = Array.isArray(obj.material) ? null : obj.material;
-            if (
-              mSingle &&
-              !isUnderAnim(obj) &&
-              mSingle.isMeshStandardMaterial &&
-              !mSingle.map &&
-              !mSingle.transparent &&
-              (!mSingle.emissive || (mSingle.emissive.r + mSingle.emissive.g + mSingle.emissive.b) < 0.01) &&
-              obj.geometry
-            ) {
-              const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
-              g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(invModel, obj.matrixWorld));
-              if (!g.attributes.normal) g.computeVertexNormals();
-              const clean = new THREE.BufferGeometry();
-              clean.setAttribute('position', g.attributes.position);
-              clean.setAttribute('normal', g.attributes.normal);
-              if (g.attributes.uv) clean.setAttribute('uv', g.attributes.uv);
-              else clean.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-              const cnt = g.attributes.position.count;
-              const cols = new Float32Array(cnt * 3);
-              for (let i = 0; i < cnt; i++) {
-                cols[i * 3] = mSingle.color.r;
-                cols[i * 3 + 1] = mSingle.color.g;
-                cols[i * 3 + 2] = mSingle.color.b;
-              }
-              clean.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-              g.dispose();
-              vcStaticGeos.push(clean);
-              vcStaticRemove.push(obj);
-            } else if (obj.material) {
-              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-              mats.forEach((m) => {
-                if (m.transparent) {
-                  m.depthWrite = false;
-                }
-                if (m.envMapIntensity !== undefined) {
-                  m.envMapIntensity = 0.38;
-                }
-                // Apply subtle micro-speckle aviation powder-coat bump to untextured matte charcoal animated controls (sidestick!)
-                if (powderBumpTex && !m.map && !m.transparent && m.roughness >= 0.60 && m.metalness < 0.35) {
-                  m.bumpMap = powderBumpTex;
-                  m.bumpScale = 0.0032;
-                  m.needsUpdate = true;
-                }
-              });
-            }
-          }
-          const n = obj.name || '';
-          if (n === 'anim_throttle_L') animNodes.throttleL = obj;
-          else if (n === 'anim_throttle_R') animNodes.throttleR = obj;
-          else if (n === 'anim_flaps') animNodes.flaps = obj;
-          else if (n === 'anim_spoiler') { animNodes.spoiler = obj; animNodes.spoilerBaseZ = obj.position.z; }
-          else if (n === 'anim_gearhandle') animNodes.gearhandle = obj;
-          else if (n === 'anim_sidestick_L') animNodes.sidestickL = obj;
-          else if (n === 'anim_sidestick_R') animNodes.sidestickR = obj;
-          else if (n === 'anim_tiller_L') animNodes.tillerL = obj;
-          else if (n === 'anim_tiller_R') animNodes.tillerR = obj;
-          else if (n === 'anim_pedal_L') { animNodes.pedalL = obj; animNodes.pedalBaseZ = obj.position.z; }
-          else if (n === 'anim_pedal_R') animNodes.pedalR = obj;
-          else if (n.startsWith('anim_fcp_') && n.endsWith('_lt')) {
-            const key = n.slice('anim_fcp_'.length, -'_lt'.length);
-            animNodes.fcpLt[key] = obj;
-          }
-        });
-        if (vcStaticGeos.length > 1) {
-          vcStaticRemove.forEach((o) => { if (o.parent) o.parent.remove(o); });
-          const mergedDeck = mergeGeometries(vcStaticGeos, false);
-          vcStaticGeos.forEach((g) => g.dispose());
-          if (mergedDeck) {
-            const deckMat = new THREE.MeshStandardMaterial({
-              vertexColors: true,
-              roughness: 0.76,
-              metalness: 0.16,
-              bumpMap: powderBumpTex || undefined,
-              bumpScale: 0.0032,
-              envMapIntensity: 0.38,
-              side: THREE.DoubleSide
-            });
-            const dm = new THREE.Mesh(mergedDeck, deckMat);
-            dm.castShadow = false;
-            dm.receiveShadow = true;
-            model.add(dm);
-          }
-        } else {
-          vcStaticGeos.forEach((g) => g.dispose());
-        }
-        realDeckRoot.add(model);
-        glbLoaded = true;
-        resolve(true);
-      },
-      undefined,
-      (err) => {
-        console.warn('A220 real cockpit GLB failed to load:', err);
+  let loadPromise = null;
+  const startLoad = () => {
+    if (loadPromise) return loadPromise;
+    loadPromise = new Promise((resolve) => {
+      if (typeof window === 'undefined') {
         resolve(false);
+        return;
       }
-    );
-  });
+      const loader = new GLTFLoader();
+      loader.load(
+        '/models/a220_cockpit.glb',
+        (gltf) => {
+          const model = gltf.scene;
+          model.updateMatrixWorld(true);
+          const invModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
+          const isUnderAnim = (o) => {
+            let c = o;
+            while (c && c !== model) {
+              if ((c.name || '').startsWith('anim_')) return true;
+              c = c.parent;
+            }
+            return false;
+          };
+          const vcStaticGeos = [];
+          const vcStaticRemove = [];
 
-  // Background GPU Pre-Warmer: staggers texture uploads (2/frame) & compiles realDeckRoot shaders asynchronously
+          model.traverse((obj) => {
+            if (obj.isMesh) {
+              obj.castShadow = false;
+              obj.receiveShadow = true;
+              const mSingle = Array.isArray(obj.material) ? null : obj.material;
+              if (
+                mSingle &&
+                !isUnderAnim(obj) &&
+                mSingle.isMeshStandardMaterial &&
+                !mSingle.map &&
+                !mSingle.transparent &&
+                (!mSingle.emissive || (mSingle.emissive.r + mSingle.emissive.g + mSingle.emissive.b) < 0.01) &&
+                obj.geometry
+              ) {
+                const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+                g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(invModel, obj.matrixWorld));
+                if (!g.attributes.normal) g.computeVertexNormals();
+                const clean = new THREE.BufferGeometry();
+                clean.setAttribute('position', g.attributes.position);
+                clean.setAttribute('normal', g.attributes.normal);
+                if (g.attributes.uv) clean.setAttribute('uv', g.attributes.uv);
+                else clean.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+                const cnt = g.attributes.position.count;
+                const cols = new Float32Array(cnt * 3);
+                for (let i = 0; i < cnt; i++) {
+                  cols[i * 3] = mSingle.color.r;
+                  cols[i * 3 + 1] = mSingle.color.g;
+                  cols[i * 3 + 2] = mSingle.color.b;
+                }
+                clean.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+                g.dispose();
+                vcStaticGeos.push(clean);
+                vcStaticRemove.push(obj);
+              } else if (obj.material) {
+                const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                mats.forEach((m) => {
+                  if (m.transparent) {
+                    m.depthWrite = false;
+                  }
+                  if (m.envMapIntensity !== undefined) {
+                    m.envMapIntensity = 0.38;
+                  }
+                  // Apply subtle micro-speckle aviation powder-coat bump to untextured matte charcoal animated controls (sidestick!)
+                  if (powderBumpTex && !m.map && !m.transparent && m.roughness >= 0.60 && m.metalness < 0.35) {
+                    m.bumpMap = powderBumpTex;
+                    m.bumpScale = 0.0032;
+                    m.needsUpdate = true;
+                  }
+                });
+              }
+            }
+            const n = obj.name || '';
+            if (n === 'anim_throttle_L') animNodes.throttleL = obj;
+            else if (n === 'anim_throttle_R') animNodes.throttleR = obj;
+            else if (n === 'anim_flaps') animNodes.flaps = obj;
+            else if (n === 'anim_spoiler') { animNodes.spoiler = obj; animNodes.spoilerBaseZ = obj.position.z; }
+            else if (n === 'anim_gearhandle') animNodes.gearhandle = obj;
+            else if (n === 'anim_sidestick_L') animNodes.sidestickL = obj;
+            else if (n === 'anim_sidestick_R') animNodes.sidestickR = obj;
+            else if (n === 'anim_tiller_L') animNodes.tillerL = obj;
+            else if (n === 'anim_tiller_R') animNodes.tillerR = obj;
+            else if (n === 'anim_pedal_L') { animNodes.pedalL = obj; animNodes.pedalBaseZ = obj.position.z; }
+            else if (n === 'anim_pedal_R') animNodes.pedalR = obj;
+            else if (n.startsWith('anim_fcp_') && n.endsWith('_lt')) {
+              const key = n.slice('anim_fcp_'.length, -'_lt'.length);
+              animNodes.fcpLt[key] = obj;
+            }
+          });
+          if (vcStaticGeos.length > 1) {
+            vcStaticRemove.forEach((o) => { if (o.parent) o.parent.remove(o); });
+            const mergedDeck = mergeGeometries(vcStaticGeos, false);
+            vcStaticGeos.forEach((g) => g.dispose());
+            if (mergedDeck) {
+              const deckMat = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.76,
+                metalness: 0.16,
+                bumpMap: powderBumpTex || undefined,
+                bumpScale: 0.0032,
+                envMapIntensity: 0.38,
+                side: THREE.DoubleSide
+              });
+              const dm = new THREE.Mesh(mergedDeck, deckMat);
+              dm.castShadow = false;
+              dm.receiveShadow = true;
+              model.add(dm);
+            }
+          } else {
+            vcStaticGeos.forEach((g) => g.dispose());
+          }
+          realDeckRoot.add(model);
+          glbLoaded = true;
+          resolve(true);
+        },
+        undefined,
+        (err) => {
+          console.warn('A220 real cockpit GLB failed to load:', err);
+          resolve(false);
+        }
+      );
+    });
+    return loadPromise;
+  };
+
+  // Background GPU Pre-Warmer: lazy-loads GLB, staggers texture uploads (2/frame) & compiles realDeckRoot shaders asynchronously
   // via KHR_parallel_shader_compile while `realDeckRoot` stays invisible -> ZERO freeze when entering Cockpit view!
   let gpuWarmStarted = false;
   let gpuWarmed = false;
   const warmUpGpu = async (renderer, camera, scene) => {
     if (gpuWarmStarted || !renderer || !camera || !scene) return gpuWarmed;
     gpuWarmStarted = true;
-    await loadPromise;
+    await startLoad();
     // 1. Collect all unique cockpit & bulkhead textures
     const texSet = new Set();
     [du1.tex, du2.tex, du3.tex, du5.tex, isis.tex, fcp.tex, hud.tex, powderBumpTex].forEach((t) => {
@@ -1598,7 +1603,8 @@ export function buildVirtualCockpit3D() {
     pedLight,
     animNodes,
     throttlePivot,
-    loadPromise,
+    startLoad,
+    get loadPromise() { return loadPromise; },
     warmUpGpu,
     isLoaded: () => glbLoaded,
     isGpuWarmed: () => gpuWarmed,
@@ -1623,6 +1629,7 @@ export function buildVirtualCockpit3D() {
         aftBulkhead.aftCabinGroup.visible = false;
         return;
       }
+      if (!loadPromise) startLoad();
 
       // Smoothly animate Armored Cockpit Security Door (0° locked closed -> +88° aft flush into forward galley!)
       const targetDoor = doorTargetOpen ? 1.0 : 0.0;
