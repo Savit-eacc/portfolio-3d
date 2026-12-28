@@ -18,6 +18,16 @@ import { CameraRig } from './src/camera/cameraRig.js';
 import { SpatialAudioEngine } from './src/audio/spatialAudio.js';
 import { AvionicsRenderer } from './src/ui/avionicsRenderer.js';
 import { buildStandardPortfolioHTML, portfolioContent } from './content.js';
+import {
+  initAnalytics,
+  recordFlightFrame,
+  trackAirfieldVisit,
+  trackFigureOpen,
+  trackFlightDeckLaunch,
+  trackLanding,
+  trackPortfolioOpen,
+  trackTakeoff
+} from './src/analytics/tracker.js';
 
 // =========================================================================
 // 1. DOM REFERENCES & INSTANT HARYANA SPLASH CONTROLLER
@@ -337,6 +347,8 @@ function applySpawnPosition(mode = selectedSpawnMode) {
   atc.syncSpawnState(fdm, mode);
   autopilot._atcRef = atc;
   resetArchTriggers();
+  _analyticsAirborne = false;
+  _analyticsMaxAglM = 0;
   if (aeroVapor) aeroVapor.reset();
   syncFcuButtons(true);
 }
@@ -367,6 +379,7 @@ function openDossierModal(zoneId) {
   els.uiOverlay.classList.remove('hidden');
   modalOpen = true;
   inputManager.setEnabled(false);
+  trackAirfieldVisit(zoneId);
 }
 
 function closeDossierModal() {
@@ -533,6 +546,7 @@ function openFigureLightbox(figEl) {
       : 'Scroll to zoom · Drag to pan · Press ESC to close';
   }
   figLightbox.classList.remove('hidden');
+  trackFigureOpen(numText);
 }
 
 function closeFigureLightbox() {
@@ -649,6 +663,7 @@ function openStandardPortfolio() {
   setPortfolioBgSlide(0);
   inputManager.setEnabled(false);
   spatialAudio.setExternalMute(true);
+  trackPortfolioOpen();
 }
 
 function closeStandardPortfolio() {
@@ -991,6 +1006,7 @@ function enterFlightDeck() {
   spatialAudio.init();
   closeStandardPortfolio();
   gameStarted = true;
+  trackFlightDeckLaunch();
   els.introScreen.classList.add('hidden');
   els.topBar.classList.remove('hidden');
   const phone = isPhoneLayout();
@@ -1597,6 +1613,8 @@ const _interpQuat = new THREE.Quaternion();
 let simClock = 0;
 let lastFrameMs = performance.now();
 let _shadowAccum = 0;
+let _analyticsAirborne = false;
+let _analyticsMaxAglM = 0;
 
 function stepPhysics(dt) {
   if (!gameStarted || modalOpen || crashTimer > 0 || !els.staticPortfolio.classList.contains('hidden')) return;
@@ -1613,11 +1631,24 @@ function stepPhysics(dt) {
   const activeInputs = apCmd || pilotInput;
   const res = fdm.stepFixed(dt, activeInputs);
 
+  if (!fdm.onGround) {
+    if (fdm.aglM > _analyticsMaxAglM) _analyticsMaxAglM = fdm.aglM;
+    if (!_analyticsAirborne && fdm.aglM >= 8) {
+      _analyticsAirborne = true;
+      trackTakeoff();
+    }
+  }
+
   if (fdm.justTouchedDown) {
     const isWet = fdm.atmosphere.runwayCondition === 'wet' || fdm.atmosphere.rainIntensity > 0.15;
     cameraRig.triggerTouchdownImpact(fdm.touchdownSinkMps);
     spatialAudio.playTouchdown(fdm.touchdownSinkMps, fdm.touchdownGLoad, fdm.touchdownSpeedMps, isWet);
     spawnTouchdownSmoke(fdm.position, 7, fdm.onRunway ? 0xe2e8f0 : 0xb49a74);
+    if (_analyticsAirborne && _analyticsMaxAglM >= 8) {
+      trackLanding(fdm.touchdownSinkMps);
+    }
+    _analyticsAirborne = false;
+    _analyticsMaxAglM = 0;
   }
   if (fdm.justNoseTouchedDown) {
     const isWet = fdm.atmosphere.runwayCondition === 'wet' || fdm.atmosphere.rainIntensity > 0.15;
@@ -2007,6 +2038,7 @@ function animate(nowMs) {
 
     updateHudReadouts(frameDt);
     updateWaypoints(frameDt);
+    recordFlightFrame(frameDt, cameraRig.mode);
   }
 
   // Direct Single-Pass Native Hardware MSAA Render
@@ -2029,6 +2061,7 @@ function yieldFrame(ms = 24) {
 }
 
 async function bootSimulatorSmooth() {
+  initAnalytics();
   // Entry script already protected 0 -> 1.22s on an idle main thread; keep a safety guard if main.js was loaded directly
   setSplashProgress(26, 'JAI HARYANA · PREPARING FLIGHT DECK...');
   const drawGuardUntil = splashStartMs + 1220;
@@ -2127,7 +2160,21 @@ async function bootSimulatorSmooth() {
     setSpoilersTest: (v) => {
       fdm.spoilersDeploy = v;
       fdm.airbrake = v;
-    }
+    },
+    setGearTest: (deployVal, airborne = false) => {
+      fdm.gearDown = deployVal >= 0.5;
+      fdm.gearDeploy = deployVal;
+      if (airborne) {
+        fdm.onGround = false;
+        fdm.position.y = Math.max(fdm.position.y, 260);
+        fdm.prevPosition.copy(fdm.position);
+        fdm.velocity.set(0, 0, 0);
+        fdm.quaternion.identity();
+        fdm.prevQuaternion.identity();
+      }
+      return { x: fdm.position.x, y: fdm.position.y, z: fdm.position.z };
+    },
+    getAircraftPos: () => ({ x: fdm.position.x, y: fdm.position.y, z: fdm.position.z })
   };
 
   setSplashProgress(100, 'JAI HARYANA · READY FOR FLIGHT');

@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="googlebot" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#06090f" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Telemetry · Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./dashboard.css" />
+  </head>
+  <body>
+    <!-- INITIAL SESSION CHECK LOADER -->
+    <div id="boot-screen" class="center-screen">
+      <div class="boot-spinner" aria-hidden="true"></div>
+      <span class="mono-dim">VERIFYING ADMIN SESSION...</span>
+    </div>
+
+    <!-- SERVER-SIDE AUTH LOGIN GATE -->
+    <main id="login-screen" class="center-screen hidden" aria-label="Admin sign in">
+      <section class="login-card">
+        <div class="login-eyebrow">
+          <span class="status-dot dot-cyan"></span>
+          <span>SAVITSHARMA.WEBSITE · PRIVATE TELEMETRY</span>
+        </div>
+        <h1>Flight Deck Analytics</h1>
+        <p class="login-sub">Server-authenticated admin console. Sign in to inspect visitor traffic, portfolio engagement, and Airbus A220 simulator telemetry.</p>
+
+        <form id="login-form" novalidate>
+          <label class="field-label" for="admin-password">ADMIN ACCESS KEY</label>
+          <div class="password-row">
+            <input
+              id="admin-password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              placeholder="Enter admin password"
+              required
+            />
+          </div>
+          <div id="login-error" class="login-error hidden" role="alert"></div>
+          <button id="login-submit" type="submit" class="btn-primary btn-full">
+            <span>Unlock Telemetry Console</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </button>
+        </form>
+
+        <div class="login-foot">
+          <span>Signed HttpOnly Session · Zero Tracking Cookies</span>
+          <a href="/" class="foot-link">Return to site</a>
+        </div>
+      </section>
+    </main>
+
+    <!-- AUTHENTICATED ADMIN ANALYTICS DASHBOARD -->
+    <div id="dashboard-screen" class="dash-shell hidden">
+      <!-- TOP COMMAND BAR -->
+      <header class="dash-topbar">
+        <div class="dash-brand">
+          <span class="brand-mark">SS</span>
+          <div class="brand-copy">
+            <div class="brand-title">
+              <span>Flight Deck Telemetry</span>
+              <span class="live-pill" id="live-pill" title="Active unique visitors in the last 5 minutes">
+                <span class="live-dot"></span>
+                <strong id="live-count">0</strong>
+                <span>LIVE</span>
+              </span>
+            </div>
+            <div class="brand-sub">savitsharma.website · <span id="last-updated">Updating...</span></div>
+          </div>
+        </div>
+
+        <div class="dash-controls">
+          <div class="range-group" role="tablist" aria-label="Date range">
+            <button class="range-btn" data-range="24h" role="tab">24h</button>
+            <button class="range-btn active" data-range="7d" role="tab">7d</button>
+            <button class="range-btn" data-range="30d" role="tab">30d</button>
+            <button class="range-btn" data-range="all" role="tab">All</button>
+          </div>
+
+          <button id="btn-ignore-toggle" class="toggle-pill" role="switch" aria-checked="false" title="Exclude this browser from all analytics tracking via localStorage">
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            <span class="toggle-text">Ignore My Visits</span>
+          </button>
+
+          <div class="action-group">
+            <button id="btn-export-csv" class="btn-ghost" title="Export current report as CSV">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+              <span>Export CSV</span>
+            </button>
+            <button id="btn-refresh" class="btn-ghost" title="Refresh metrics">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+              <span>Refresh</span>
+            </button>
+            <button id="btn-logout" class="btn-ghost btn-danger" title="Sign out and revoke session cookie">
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- STORAGE CONFIGURATION NOTICE (SHOWN ONLY IF REDIS ENV VARS MISSING) -->
+      <div id="storage-banner" class="storage-banner hidden" role="status">
+        <strong>Persistent Redis Storage Not Connected Yet:</strong>
+        Add Upstash Redis via Vercel Marketplace (<code>UPSTASH_REDIS_REST_URL</code> &amp; <code>UPSTASH_REDIS_REST_TOKEN</code>) and redeploy to start storing live production traffic.
+      </div>
+
+      <main class="dash-main">
+        <!-- QUICK ROLLUP STRIP (TODAY / 7D / 30D / ALL-TIME) -->
+        <section class="rollup-strip" aria-label="Traffic summary across periods">
+          <div class="rollup-item">
+            <span class="rollup-lbl">TODAY (UTC)</span>
+            <span class="rollup-val"><strong id="sum-today-v">0</strong> views · <strong id="sum-today-u">0</strong> unique</span>
+          </div>
+          <div class="rollup-item">
+            <span class="rollup-lbl">7 DAYS</span>
+            <span class="rollup-val"><strong id="sum-7d-v">0</strong> views · <strong id="sum-7d-u">0</strong> unique</span>
+          </div>
+          <div class="rollup-item">
+            <span class="rollup-lbl">30 DAYS</span>
+            <span class="rollup-val"><strong id="sum-30d-v">0</strong> views · <strong id="sum-30d-u">0</strong> unique</span>
+          </div>
+          <div class="rollup-item">
+            <span class="rollup-lbl">ALL-TIME</span>
+            <span class="rollup-val"><strong id="sum-all-v">0</strong> views · <strong id="sum-all-u">0</strong> unique</span>
+          </div>
+        </section>
+
+        <!-- 5-CARD KPI STRIP -->
+        <section class="kpi-grid" aria-label="Key performance indicators">
+          <article class="kpi-card">
+            <div class="kpi-head">
+              <span>PAGE VIEWS</span>
+              <span class="kpi-tag" id="kpi-range-tag">7D</span>
+            </div>
+            <div class="kpi-value" id="kpi-views">0</div>
+            <div class="kpi-sub" id="kpi-views-sub">0 standard portfolio opens</div>
+          </article>
+
+          <article class="kpi-card">
+            <div class="kpi-head">
+              <span>UNIQUE VISITORS</span>
+              <span class="kpi-tag">ANON HLL</span>
+            </div>
+            <div class="kpi-value" id="kpi-unique">0</div>
+            <div class="kpi-sub">Daily-rotating privacy hash</div>
+          </article>
+
+          <article class="kpi-card kpi-accent">
+            <div class="kpi-head">
+              <span>FLIGHT DECK LAUNCHES</span>
+              <span class="kpi-badge" id="kpi-conv-badge">0% CONV</span>
+            </div>
+            <div class="kpi-value" id="kpi-launches">0</div>
+            <div class="kpi-sub">Visitors entering A220 simulator</div>
+          </article>
+
+          <article class="kpi-card">
+            <div class="kpi-head">
+              <span>AVG SESSION DURATION</span>
+              <span class="kpi-tag">ACTIVE</span>
+            </div>
+            <div class="kpi-value" id="kpi-duration">0s</div>
+            <div class="kpi-sub">Measured on visibility / pagehide</div>
+          </article>
+
+          <article class="kpi-card">
+            <div class="kpi-head">
+              <span>MEDIAN FLIGHT DECK FPS</span>
+              <span class="kpi-badge badge-neutral" id="kpi-fps-badge">NO DATA</span>
+            </div>
+            <div class="kpi-value" id="kpi-fps">—</div>
+            <div class="kpi-sub" id="kpi-fps-sub">Wild WebGL frame rate monitor</div>
+          </article>
+        </section>
+
+        <!-- MAIN CHART + FLIGHT DECK TELEMETRY ROW -->
+        <section class="grid-2-asym">
+          <!-- VIEWS VS UNIQUE VISITORS SVG CHART -->
+          <article class="panel chart-panel">
+            <div class="panel-head">
+              <div>
+                <h2 id="chart-title">Daily Traffic · Views vs. Unique Visitors</h2>
+                <p class="panel-sub" id="chart-subtitle">Hover bars for exact counts</p>
+              </div>
+              <div class="chart-legend">
+                <span><i class="leg-swatch sw-bar"></i>Page Views</span>
+                <span><i class="leg-swatch sw-line"></i>Unique Visitors</span>
+              </div>
+            </div>
+            <div class="chart-wrap" id="chart-container">
+              <svg id="traffic-chart" viewBox="0 0 760 240" preserveAspectRatio="none" role="img" aria-label="Views and unique visitors chart"></svg>
+              <div id="chart-tooltip" class="chart-tooltip hidden"></div>
+            </div>
+          </article>
+
+          <!-- FLIGHT DECK TELEMETRY & CLIENT PERFORMANCE -->
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Flight Deck Telemetry</h2>
+                <p class="panel-sub">Airbus A220-300 ops, cameras &amp; wild FPS</p>
+              </div>
+              <span class="panel-chip">VT-HRY</span>
+            </div>
+
+            <div class="fd-mini-grid">
+              <div class="fd-stat">
+                <span>TAKEOFFS</span>
+                <strong id="fd-takeoffs">0</strong>
+              </div>
+              <div class="fd-stat">
+                <span>LANDINGS</span>
+                <strong id="fd-landings">0</strong>
+              </div>
+              <div class="fd-stat">
+                <span>AVG TOUCHDOWN</span>
+                <strong id="fd-td-fpm">—</strong>
+              </div>
+            </div>
+
+            <div class="split-block">
+              <div class="split-head">
+                <span>CAMERA USAGE · CHASE VS. COCKPIT</span>
+                <span class="mono-val" id="cam-split-label">—</span>
+              </div>
+              <div class="seg-bar" id="cam-seg-bar">
+                <div class="seg-fill seg-cyan" id="cam-bar-chase" style="width:0%"></div>
+                <div class="seg-fill seg-amber" id="cam-bar-cockpit" style="width:0%"></div>
+                <div class="seg-fill seg-slate" id="cam-bar-other" style="width:0%"></div>
+              </div>
+              <div class="seg-legend">
+                <span><i class="dot-sm bg-cyan"></i>Chase <b id="cam-chase-pct">0%</b></span>
+                <span><i class="dot-sm bg-amber"></i>Cockpit <b id="cam-cockpit-pct">0%</b></span>
+                <span><i class="dot-sm bg-slate"></i>Other <b id="cam-other-pct">0%</b></span>
+              </div>
+            </div>
+
+            <div class="split-block">
+              <div class="split-head">
+                <span>CLIENT FPS BUCKETS</span>
+                <span class="mono-val" id="fps-total-samples">0 samples</span>
+              </div>
+              <div class="seg-bar">
+                <div class="seg-fill seg-emerald" id="fps-bar-high" style="width:0%"></div>
+                <div class="seg-fill seg-amber" id="fps-bar-mid" style="width:0%"></div>
+                <div class="seg-fill seg-rose" id="fps-bar-low" style="width:0%"></div>
+              </div>
+              <div class="seg-legend">
+                <span><i class="dot-sm bg-emerald"></i>50–60+ <b id="fps-high-pct">0%</b></span>
+                <span><i class="dot-sm bg-amber"></i>30–50 <b id="fps-mid-pct">0%</b></span>
+                <span><i class="dot-sm bg-rose"></i>&lt;30 <b id="fps-low-pct">0%</b></span>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- RANKED TABLES ROW 1: AIRFIELDS / REFERRERS / PORTFOLIO CLICKS -->
+        <section class="grid-3">
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Airfields Visited</h2>
+                <p class="panel-sub">CYAB – CYSK waypoint dossiers</p>
+              </div>
+              <span class="panel-chip">5 ZONES</span>
+            </div>
+            <div id="table-airfields" class="rank-list"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Top Referrers &amp; UTM</h2>
+                <p class="panel-sub">Inbound acquisition channels</p>
+              </div>
+            </div>
+            <div id="table-referrers" class="rank-list"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Portfolio &amp; Resume Clicks</h2>
+                <p class="panel-sub">Outbound links, projects &amp; figures</p>
+              </div>
+            </div>
+            <div id="table-clicks" class="rank-list"></div>
+          </article>
+        </section>
+
+        <!-- RANKED TABLES ROW 2: GEO / DEVICES & BROWSERS -->
+        <section class="grid-2">
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Top Locations</h2>
+                <p class="panel-sub">Zero-cost Vercel edge geo headers</p>
+              </div>
+              <div class="mini-tabs" role="tablist">
+                <button class="mini-tab active" data-geo-tab="countries">Countries</button>
+                <button class="mini-tab" data-geo-tab="cities">Cities</button>
+              </div>
+            </div>
+            <div id="table-geo" class="rank-list"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Devices, Browsers &amp; OS</h2>
+                <p class="panel-sub">Desktop vs. mobile visitor mix</p>
+              </div>
+            </div>
+
+            <div class="split-block split-block-tight">
+              <div class="split-head">
+                <span>DESKTOP VS. MOBILE</span>
+                <span class="mono-val" id="dev-split-label">0% / 0%</span>
+              </div>
+              <div class="seg-bar">
+                <div class="seg-fill seg-cyan" id="dev-bar-desktop" style="width:0%"></div>
+                <div class="seg-fill seg-violet" id="dev-bar-mobile" style="width:0%"></div>
+              </div>
+              <div class="seg-legend">
+                <span><i class="dot-sm bg-cyan"></i>Desktop <b id="dev-desktop-val">0</b></span>
+                <span><i class="dot-sm bg-violet"></i>Mobile <b id="dev-mobile-val">0</b></span>
+              </div>
+            </div>
+
+            <div class="sub-split-2">
+              <div>
+                <div class="sub-list-title">BROWSERS</div>
+                <div id="table-browsers" class="rank-list rank-list-compact"></div>
+              </div>
+              <div>
+                <div class="sub-list-title">OPERATING SYSTEMS</div>
+                <div id="table-os" class="rank-list rank-list-compact"></div>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- COMPACT ANONYMIZED RECENT ACTIVITY FEED -->
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Recent Activity Feed</h2>
+              <p class="panel-sub">Latest anonymized events · no IPs or PII stored</p>
+            </div>
+            <span class="panel-chip" id="feed-count-chip">0 EVENTS</span>
+          </div>
+          <div class="feed-table-wrap">
+            <table class="feed-table">
+              <thead>
+                <tr>
+                  <th>TIME</th>
+                  <th>TYPE</th>
+                  <th>EVENT / PATH</th>
+                  <th>LOCATION</th>
+                  <th>DEVICE</th>
+                  <th>SOURCE</th>
+                </tr>
+              </thead>
+              <tbody id="activity-feed-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="./dashboard.js"></script>
+  </body>
+</html>

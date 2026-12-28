@@ -33,5 +33,8 @@ splashEl?.addEventListener('click', () => {
 // Keep JS main thread completely clear while the single-path Haryana outline draws (0 -> 1.22s),
 // then lazy-load Three.js & simulator chunks while ONLY GPU-composited opacity/transform glow runs!
 setTimeout(() => {
+  import('./analytics/tracker.js')
+    .then((m) => m.initAnalytics())
+    .catch(() => {});
   requestAnimationFrame(() => loadSimulatorModule());
 }, 1220);

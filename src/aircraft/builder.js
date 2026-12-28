@@ -676,26 +676,64 @@ function createA220SkinTextures(fuselageStations) {
   drawFlankDetails(-1);
 
   // =========================================================================
-  // AUTHENTIC AIRBUS A220-300 FLUSH ENCLOSED BELLY MAIN GEAR DOOR SEAMS
-  // Real A220-300 main landing gear retracts inward into the Karman belly fairing
-  // and is completely enclosed by flush articulated belly doors in flight!
+  // AUTHENTIC REAL AIRBUS A220-300 OPEN CIRCULAR MAIN WHEEL WELL CUTOUTS
+  // Real A220-300 (BD-500-1A11) has NO inboard belly doors for the main gear:
+  // two circular aerodynamic wheel-well openings in the Karman belly fairing
+  // leave the outer main tires & hubcaps flush-exposed in flight!
   // =========================================================================
-  const drawBellyGearDoorSeam = (sideSign) => {
-    const uIn = sideSign > 0 ? 0.012 : 0.988;
-    const uOut = sideSign > 0 ? 0.098 : 0.902;
-    const x0 = Math.min(uIn, uOut) * size;
-    const x1 = Math.max(uIn, uOut) * size;
-    const y0 = zToPy(0.18);
-    const y1 = zToPy(1.88);
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.24)';
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-    bCtx.strokeStyle = '#525252';
-    bCtx.lineWidth = 2.0;
-    bCtx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  const projectBellyXZToUV = (xVal, zVal) => {
+    let idx = 0;
+    while (idx < fuselageStations.length - 2 && zVal > fuselageStations[idx + 1].z) idx++;
+    const sa = fuselageStations[idx];
+    const sb = fuselageStations[Math.min(fuselageStations.length - 1, idx + 1)];
+    const tt = Math.abs(sb.z - sa.z) > 1e-6 ? THREE.MathUtils.clamp((zVal - sa.z) / (sb.z - sa.z), 0, 1) : 0;
+    const w = THREE.MathUtils.lerp(sa.w, sb.w, tt);
+    const expB = THREE.MathUtils.lerp(sa.expBot || 2.0, sb.expBot || 2.0, tt);
+    const normX = THREE.MathUtils.clamp(Math.abs(xVal) / Math.max(1e-4, w), 0, 0.995);
+    const sinAbs = Math.pow(normX, expB * 0.5);
+    const dTheta = Math.asin(THREE.MathUtils.clamp(sinAbs, 0, 1));
+    const du = dTheta / (Math.PI * 2);
+    const u = xVal >= 0 ? du : 1.0 - du;
+    const v = THREE.MathUtils.clamp((zVal - zMin) / Math.max(1e-4, zMax - zMin), 0, 1);
+    return uvToPx(u, v);
   };
-  drawBellyGearDoorSeam(-1);
-  drawBellyGearDoorSeam(1);
+
+  const cutBellyWheelWell = (sideSign) => {
+    const cx = sideSign * 0.82;
+    const cz = 1.00;
+    const rHole = 0.60;
+    const pts = [];
+    const segs = 36;
+    for (let i = 0; i < segs; i++) {
+      const ang = (i / segs) * Math.PI * 2;
+      pts.push(projectBellyXZToUV(cx + Math.cos(ang) * rHole, cz + Math.sin(ang) * rHole));
+    }
+    const traceLoop = (c) => {
+      c.beginPath();
+      c.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+      c.closePath();
+    };
+    // Dark rubber seal perimeter bezel on albedo & bump
+    traceLoop(ctx);
+    ctx.strokeStyle = '#141920';
+    ctx.lineWidth = 6.0;
+    ctx.stroke();
+    ctx.fillStyle = '#070a10';
+    ctx.fill();
+
+    traceLoop(bCtx);
+    bCtx.strokeStyle = '#303030';
+    bCtx.lineWidth = 5.0;
+    bCtx.stroke();
+
+    // True circular opening in alphaMap (#000000 = open wheel bay revealing recessed 3D bay & exposed main tires!)
+    traceLoop(aCtx);
+    aCtx.fillStyle = '#000000';
+    aCtx.fill();
+  };
+  cutBellyWheelWell(-1);
+  cutBellyWheelWell(1);
 
   const map = new THREE.CanvasTexture(cCol);
   map.flipY = false;
@@ -1186,17 +1224,27 @@ function createGearAssembly(restLength, numWheels = 2, wheelRadius = 0.54, isSte
   barrel.position.y = -barrelLen / 2;
   unit.add(barrel);
 
-  // Sculpted Landing Gear Strut Fairing Doors (strictly inside barrel height — zero bounding-box impact!)
+  // Sculpted Landing Gear Strut Fairing Doors (authentic Airbus A220: strut-attached leg door ONLY — NO belly wheel doors!)
   if (doorSpec) {
     const doorMat = new THREE.MeshStandardMaterial({
       color: doorSpec.color || 0xe6ebf2,
-      roughness: doorSpec.roughness !== undefined ? doorSpec.roughness : 0.30,
-      metalness: doorSpec.metalness !== undefined ? doorSpec.metalness : 0.12
+      roughness: doorSpec.roughness !== undefined ? doorSpec.roughness : 0.24,
+      metalness: doorSpec.metalness !== undefined ? doorSpec.metalness : 0.16
+    });
+    const innerRibMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      roughness: 0.58,
+      metalness: 0.35
     });
     if (doorSpec.type === 'main') {
-      const door = new THREE.Mesh(new THREE.BoxGeometry(0.052, barrelLen * 0.86, 0.56), doorMat);
-      door.position.set(doorSpec.side * 0.22, -barrelLen * 0.48, 0.02);
+      // Strut-mounted leg fairing door covers ONLY the upper strut leg channel (leaves the twin tires 100% exposed when retracted, just like the real Airbus A220!)
+      const legDoorLen = barrelLen * 0.92; // Covers strut barrel cleanly without blocking the exposed main wheels
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.052, legDoorLen, 0.62), doorMat);
+      door.position.set(doorSpec.side * 0.21, -legDoorLen * 0.50 - 0.04, 0.02);
       unit.add(door);
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.024, legDoorLen * 0.86, 0.48), innerRibMat);
+      rib.position.set(doorSpec.side * 0.175, -legDoorLen * 0.50 - 0.04, 0.02);
+      unit.add(rib);
     } else if (doorSpec.type === 'nose') {
       [-0.22, 0.22].forEach((dx) => {
         const nd = new THREE.Mesh(new THREE.BoxGeometry(0.036, barrelLen * 0.42, 0.46), doorMat);
@@ -1207,9 +1255,9 @@ function createGearAssembly(restLength, numWheels = 2, wheelRadius = 0.54, isSte
     }
   }
 
-  const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, restLength * 0.58, 8), strutMat);
-  brace.position.set(0, -restLength * 0.28, -0.38);
-  brace.rotation.x = 0.48;
+  const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, restLength * 0.52, 8), strutMat);
+  brace.position.set(0, -restLength * 0.25, -0.18);
+  brace.rotation.x = 0.28;
   unit.add(brace);
 
   // Lower steerable / compressing bogie group
@@ -2220,33 +2268,158 @@ function createCadA220Model() {
   thsInner.add(elevatorL.holder, elevatorR.holder);
 
   // 1G. Retractable Tricycle Twin-Wheel Gear (BD-500-1A11: 8.00 m Track, 14.60 m Wheelbase, ±70° Nose Steer!)
-  //     + Flush Articulated Belly Main Gear Doors & Twin Nose Bay Doors batched into ONE InstancedMesh (-3 draw calls!)
+  //     AUTHENTIC REAL AIRBUS A220-300 DESIGN:
+  //     - Main Landing Gear has NO inboard belly wheel-well doors! Just like the real A220 (and 737/E-Jet),
+  //       the main tires retract flush into circular open belly wheel wells with black aerodynamic brush-seal
+  //       collars so the outer tires & brushed-aluminum hubcaps remain authentically EXPOSED in flight!
+  //     - Only the Nose Landing Gear has twin hinged flush bay doors (plus small fixed strut-attached fairing on MLG leg).
+  const createGearDoorSeamTex = () => {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = 'rgba(10, 15, 24, 0.72)';
+    g.lineWidth = 8;
+    g.strokeRect(4, 4, 248, 248);
+    g.strokeStyle = 'rgba(15, 23, 42, 0.18)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(8, 86); g.lineTo(248, 86);
+    g.moveTo(8, 170); g.lineTo(248, 170);
+    g.stroke();
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  };
   const gearDoorsMat = new THREE.MeshStandardMaterial({
+    map: createGearDoorSeamTex(),
     color: 0xffffff,
-    roughness: 0.24,
-    metalness: 0.14,
+    roughness: 0.22,
+    metalness: 0.16,
+    envMapIntensity: 0.85,
     side: THREE.DoubleSide
   });
+  // 4 small fairing panels in ONE InstancedMesh (1 draw call):
+  //   0,1: Twin Flush Nose Gear Bay Doors (L/R)
+  //   2,3: Outboard Under-Wing Strut Channel Covers (L/R, |x|=2.68..3.94 m — seals the wing strut slot flush in flight
+  //        so ONLY the two circular belly main tires remain authentically exposed, just like the real Airbus A220!)
   const gearDoorsInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), gearDoorsMat, 4);
   gearDoorsInst.frustumCulled = false;
   body.add(gearDoorsInst);
-  const _doorDummy = new THREE.Object3D();
-  const _doorOffsetM = new THREE.Matrix4();
-  const _doorFinalM = new THREE.Matrix4();
-  const mainDoors = [];
-  [-1, 1].forEach((side, idx) => {
-    const dp = new THREE.Group();
-    dp.position.set(side * 0.18, -1.78, 1.00);
-    body.add(dp);
-    mainDoors.push({ pivot: dp, side, instIdx: idx, offsetX: side * 0.59, sx: 1.18, sy: 0.032, sz: 1.56 });
-    gearDoorsInst.setColorAt(idx, new THREE.Color(0x062d26));
+
+  // Authentic Open Circular Main Wheel-Well Bays + Aerodynamic Black Rubber Brush-Seal Collars on Belly Fairing
+  // True recessed 3D cylindrical bay interior behind the alphaMap cutout (ALWAYS open — NO belly main gear doors!)
+  const wheelWellGroup = new THREE.Group();
+  const wellWallMat = new THREE.MeshStandardMaterial({
+    color: 0x0b1018,
+    roughness: 0.94,
+    metalness: 0.16,
+    side: THREE.BackSide
   });
+  const wellCapMat = new THREE.MeshStandardMaterial({
+    color: 0x111824,
+    roughness: 0.90,
+    metalness: 0.22
+  });
+  const sealRingMat = new THREE.MeshStandardMaterial({
+    color: 0x161a21,
+    roughness: 0.88,
+    metalness: 0.08
+  });
+  const wellStrutMat = new THREE.MeshStandardMaterial({
+    color: 0x475569,
+    roughness: 0.58,
+    metalness: 0.50
+  });
+  const mainWellCavities = new THREE.Group();
+  const mainWellWalls = new THREE.Group();
+  const mainStrutSlots = new THREE.Group();
+  const _wallGeos = [];
+  [-1, 1].forEach((side) => {
+    // Deep recessed 3D circular wheel-well tub aligned flush with the alphaMap belly opening (|x|=0.82 m, tilt ±0.19 rad!)
+    const wellHolder = new THREE.Group();
+    wellHolder.position.set(side * 0.82, -1.725, 1.00);
+    wellHolder.rotation.z = side * 0.19;
+
+    // Open-bottom interior cylindrical wall (recessed +0.86 m UP into Karman belly fairing; merged across L/R into 1 draw call!)
+    const wallGeo = new THREE.CylinderGeometry(0.61, 0.63, 0.86, 28, 1, true);
+    wallGeo.translate(0, 0.43, 0);
+    wallGeo.rotateZ(side * 0.19);
+    wallGeo.translate(side * 0.82, -1.725, 1.00);
+    _wallGeos.push(wallGeo);
+
+    // Upper wheel-bay pressure ceiling bulkhead (visible deep inside bay when gear is extended!)
+    const tubCeiling = new THREE.Mesh(new THREE.CylinderGeometry(0.63, 0.63, 0.04, 24), wellCapMat);
+    tubCeiling.position.y = 0.85;
+    wellHolder.add(tubCeiling);
+
+    // Internal hydraulic lines & structural cross-ribs inside recessed bay (visible when gear is extended!)
+    [-0.22, 0.0, 0.22].forEach((rz) => {
+      const bayRib = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.045, 0.055), wellStrutMat);
+      bayRib.position.set(0, 0.78, rz);
+      wellHolder.add(bayRib);
+    });
+
+    // Aerodynamic black rubber brush-seal lip ring around the open circular belly wheel well (signature A220 detail!)
+    const brushSeal = new THREE.Mesh(new THREE.TorusGeometry(0.605, 0.036, 10, 32), sealRingMat);
+    brushSeal.rotation.x = Math.PI / 2;
+    brushSeal.position.y = -0.012;
+    wellHolder.add(brushSeal);
+
+    mainWellCavities.add(wellHolder);
+
+    // Narrow recessed under-wing strut channel slot (|x| = 1.48 -> 3.92 m, hidden when strut leg & trunnion covers seal flush!)
+    const strutSlot = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.032, 0.54), wellCapMat);
+    strutSlot.position.set(side * 2.70, -0.955, 1.00);
+    strutSlot.rotation.z = side * 0.115;
+    mainStrutSlots.add(strutSlot);
+  });
+  const mergedWallGeo = mergeGeometries(_wallGeos, false);
+  _wallGeos.forEach((g) => g.dispose());
+  if (mergedWallGeo) mainWellWalls.add(new THREE.Mesh(mergedWallGeo, wellWallMat));
+  // Merge ALL front-side circular well ceilings, hydraulic ribs & brush seals into 1 draw call (-10 draw calls!)
+  mergeStaticAircraftSubgroup(mainWellCavities, new Set(), 0.84, 0.22);
+  mergeStaticAircraftSubgroup(mainStrutSlots, new Set(), 0.90, 0.20);
+  wheelWellGroup.add(mainWellWalls, mainWellCavities, mainStrutSlots);
+
+  const noseWellCavity = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.04, 2.04), wellCapMat);
+  noseWellCavity.position.set(0, -1.482, -14.32);
+  wheelWellGroup.add(noseWellCavity);
+  body.add(wheelWellGroup);
+
+  const _doorDummy = new THREE.Object3D();
+  const _doorFinalM = new THREE.Matrix4();
+
+  // 0,1: Twin Flush Nose Gear Bay Doors (hinged at x = ±0.35 m, y = -1.488 m -> sits flush & visible on nose belly!)
   const noseDoors = [];
   [-1, 1].forEach((side, idx) => {
     const np = new THREE.Group();
-    np.position.set(side * 0.34, -1.40, -14.25);
+    np.position.set(side * 0.35, -1.488, -14.32);
     body.add(np);
-    noseDoors.push({ pivot: np, side, instIdx: 2 + idx, offsetX: -side * 0.16, sx: 0.32, sy: 0.028, sz: 1.85 });
+    noseDoors.push({ pivot: np, side, instIdx: idx, offsetX: -side * 0.175, offsetY: 0, sx: 0.35, sy: 0.032, sz: 2.12 });
+    gearDoorsInst.setColorAt(idx, new THREE.Color(0xe6ebf2));
+  });
+
+  // 2,3: Outboard Wing-Root Strut Channel Covers (hinged at outboard trunnion x = ±3.96 m, y = -0.82 m,
+  //      matches +6.5° wing dihedral and seamlessly meets the retracted strut-attached leg door at |x|=2.68 m!)
+  const wingStrutCovers = [];
+  [-1, 1].forEach((side, idx) => {
+    const wp = new THREE.Group();
+    wp.position.set(side * 3.96, -0.82, 1.00);
+    body.add(wp);
+    wingStrutCovers.push({
+      pivot: wp,
+      side,
+      instIdx: 2 + idx,
+      baseTiltZ: side * 0.115,
+      offsetX: -side * 0.65,
+      offsetY: 0,
+      sx: 1.32,
+      sy: 0.034,
+      sz: 0.62
+    });
     gearDoorsInst.setColorAt(2 + idx, new THREE.Color(0xe6ebf2));
   });
   if (gearDoorsInst.instanceColor) gearDoorsInst.instanceColor.needsUpdate = true;
@@ -2445,7 +2618,7 @@ function createCadA220Model() {
     noseGear,
     leftGear,
     rightGear,
-    mainDoors,
+    mainDoors: [],
     noseDoors,
     wingFlexL,
     wingFlexR,
@@ -2504,6 +2677,7 @@ function createCadA220Model() {
       vFin.visible = !isInt;
       rudderHolder.visible = !isInt;
       gearDoorsInst.visible = !isInt;
+      wheelWellGroup.visible = !isInt;
       navBulbInst.visible = !isInt;
       aftFuselage.visible = isInt;
       if (cockpit.updateControls) {
@@ -2589,51 +2763,69 @@ function createCadA220Model() {
         if (spoilerBays[idx]) spoilerBays[idx].visible = deploy > 0.025;
       });
 
-      // Gear Retraction, Flush Articulated Belly/Nose Gear Doors, Smooth Oleo Compression & Exact Wheel Spin!
-      // Authentic Airbus A220-300 kinematics:
-      //   - Nose gear retracts FORWARD behind twin flush nose doors
-      //   - Left & Right main gear (8.0 m track) fold INWARD into the Karman belly fairing and are
-      //     completely enclosed by flush belly gear doors in flight (`gd < 0.06` -> ZERO exposed wheels!)
-      const retract = 1 - gd;
-      const gearVis = gd > 0.05 && !isInt;
-      gearGroup.visible = gearVis;
-      noseGear.unit.visible = gd > 0.05;
-      noseGear.unit.rotation.x = retract * 1.52;
+      // Authentic Real Airbus A220-300 (BD-500-1A11) Landing Gear Kinematics:
+      //   - Main Landing Gear has NO inboard belly doors! When retracted (gd = 0), left & right main gear fold
+      //     inward (~79°) into the open circular belly wheel wells with black rubber brush seals so the outer
+      //     tire sidewalls & brushed-aluminum hubcaps remain authentically EXPOSED & FLUSH with the belly in flight!
+      //   - Nose Landing Gear retracts forward behind twin sequenced flush nose bay doors (closed at gd = 0).
+      const noseSwing = THREE.MathUtils.clamp((gd - 0.18) / 0.72, 0, 1);
+      const noseRetract = 1 - noseSwing;
+      const mainRetract = 1 - gd;
+      const noseDoorOpen = gd <= 0.01 ? 0 : Math.min(1, (gd - 0.01) / 0.22);
 
-      leftGear.unit.visible = gd > 0.05;
+      // Keep main gear ALWAYS visible (even at gd = 0 in cruise!) so exposed flush main tires sit inside the open circular wells!
+      gearGroup.visible = !isInt;
+      noseGear.unit.visible = gd > 0.06;
+      noseGear.unit.position.set(
+        gearSpec[0].attachPos[0],
+        gearSpec[0].attachPos[1] + noseRetract * 0.20,
+        gearSpec[0].attachPos[2]
+      );
+      noseGear.unit.rotation.x = noseRetract * 1.56;
+
+      // Retracted main gear seats outer tire sidewall center strictly flush at (|x|=0.82 m, y=-1.73 m, z=1.00 m)
+      // inside the open circular belly wheel well, while strut leg door closes flush across the under-wing slot!
+      leftGear.unit.visible = true;
       leftGear.unit.position.set(
-        gearSpec[1].attachPos[0] + retract * 0.65,
-        gearSpec[1].attachPos[1] + retract * 0.04,
+        gearSpec[1].attachPos[0] + mainRetract * 1.27,
+        gearSpec[1].attachPos[1] - mainRetract * 0.01,
         gearSpec[1].attachPos[2]
       );
-      leftGear.unit.rotation.z = retract * 1.54;
+      leftGear.unit.rotation.z = mainRetract * 1.38;
 
-      rightGear.unit.visible = gd > 0.05;
+      rightGear.unit.visible = true;
       rightGear.unit.position.set(
-        gearSpec[2].attachPos[0] - retract * 0.65,
-        gearSpec[2].attachPos[1] + retract * 0.04,
+        gearSpec[2].attachPos[0] - mainRetract * 1.27,
+        gearSpec[2].attachPos[1] - mainRetract * 0.01,
         gearSpec[2].attachPos[2]
       );
-      rightGear.unit.rotation.z = -retract * 1.54;
+      rightGear.unit.rotation.z = -mainRetract * 1.38;
 
-      // Flush belly main doors & twin nose doors swing open during gear cycle/extension and seal 100% flush in flight!
-      const mainDoorOpen = gd > 0.04 ? Math.min(1, gd * 2.4) : 0;
+      // Open circular main wheel wells are ALWAYS visible on the real A220 belly;
+      // under-wing strut slot only shows while gear is swinging/extended (sealed cleanly in cruise by leg door + trunnion cover!)
+      mainWellCavities.visible = true;
+      mainWellWalls.visible = true;
+      mainStrutSlots.visible = gd > 0.05;
+      noseWellCavity.visible = noseDoorOpen > 0.02;
+
       const syncDoorInst = (d) => {
         d.pivot.updateMatrix();
-        _doorDummy.position.set(d.offsetX, 0, 0);
-        _doorDummy.rotation.set(0, 0, 0);
+        _doorDummy.position.set(d.offsetX || 0, d.offsetY || 0, d.offsetZ || 0);
+        _doorDummy.rotation.set(0, 0, d.tiltZ || 0);
         _doorDummy.scale.set(d.sx, d.sy, d.sz);
         _doorDummy.updateMatrix();
         _doorFinalM.multiplyMatrices(d.pivot.matrix, _doorDummy.matrix);
         gearDoorsInst.setMatrixAt(d.instIdx, _doorFinalM);
       };
-      mainDoors.forEach((d) => {
-        d.pivot.rotation.z = -d.side * mainDoorOpen * 1.48;
+
+      noseDoors.forEach((d) => {
+        d.pivot.rotation.z = d.side * noseDoorOpen * 1.50;
         syncDoorInst(d);
       });
-      const noseDoorOpen = gd > 0.04 ? Math.min(1, gd * 2.4) : 0;
-      noseDoors.forEach((d) => {
-        d.pivot.rotation.z = d.side * noseDoorOpen * 1.52;
+      const wingCoverOpen = gd <= 0.01 ? 0 : Math.min(1, (gd - 0.01) / 0.30);
+      wingStrutCovers.forEach((d) => {
+        // Closes 100% flush with wing underside at gd=0; swings cleanly open alongside strut trunnion when gear extends!
+        d.pivot.rotation.z = d.baseTiltZ + d.side * wingCoverOpen * 1.32;
         syncDoorInst(d);
       });
       gearDoorsInst.instanceMatrix.needsUpdate = true;

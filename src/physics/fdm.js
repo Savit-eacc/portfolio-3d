@@ -515,7 +515,12 @@ export class FlightDynamicsModel {
 
     const targetGear = this.gearDown ? 1 : 0;
     const prevGD = this._prevGearDeploy;
-    this.gearDeploy += (targetGear - this.gearDeploy) * Math.min(1, dt * 1.25);
+    const gearRate = 0.24 * dt; // Authentic ~4.2 s sequenced Airbus A220 hydraulic cycle (doors open -> gear swing -> doors close!)
+    if (this.gearDeploy < targetGear) {
+      this.gearDeploy = Math.min(targetGear, this.gearDeploy + gearRate);
+    } else if (this.gearDeploy > targetGear) {
+      this.gearDeploy = Math.max(targetGear, this.gearDeploy - gearRate);
+    }
     if (prevGD < 0.96 && this.gearDeploy >= 0.96 && this.gearDown) {
       this.gearJustLocked = 'DOWN';
     } else if (prevGD > 0.04 && this.gearDeploy <= 0.04 && !this.gearDown) {
