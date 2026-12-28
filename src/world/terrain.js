@@ -8,7 +8,9 @@ import {
 } from '../core/config.js';
 import {
   buildMontrealSkylineAndInfra,
-  createMontrealFacadeAtlas
+  createBuildingRoofTexture,
+  createMontrealFacadeAtlas,
+  createResidentialHouseAtlas
 } from './montrealSkyline.js';
 import { buildAirportLogistics } from './airportLogistics.js';
 import { buildUrbanCommercialInfra } from './urbanCommercial.js';
@@ -215,48 +217,150 @@ export function getMaxBuildingHeightAt(x, z, extraMargin = 95) {
   return maxH;
 }
 
-function createTerrainDetailTextures() {
-  if (typeof document === 'undefined') return { map: null, bumpMap: null };
-  const size = 256;
-  const cCol = document.createElement('canvas');
-  cCol.width = size; cCol.height = size;
-  const ctx = cCol.getContext('2d');
-  const imgCol = ctx.createImageData(size, size);
+/**
+ * Greater Montreal Organic District Check (shared by land-use map, street clipping, and block fill!)
+ * Replaces hard 90° rectangular Lego district stamps with organic noise-warped metropolitan edges.
+ */
+function isInOrganicDistrict(dist, x, z, threshold = 0.96) {
+  const warp = (fbm(x * 0.00065 + 3.1, z * 0.00065 - 2.7) - 0.5) * 0.46;
+  const normR = Math.hypot((x - dist.cx) / dist.rx, (z - dist.cz) / dist.rz);
+  return normR + warp < threshold;
+}
 
-  const cBump = document.createElement('canvas');
-  cBump.width = size; cBump.height = size;
-  const bCtx = cBump.getContext('2d');
-  const imgBump = bCtx.createImageData(size, size);
+const LAND_MAP_HALF = 14000.0;
+const LAND_MAP_SPAN = 28000.0;
+const LAND_MAP_SIZE = 512;
 
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = (x / size) * 16;
-      const v = (y / size) * 16;
-      const n1 = Math.sin(u * 1.7 + v * 0.9) * Math.cos(v * 2.1 - u * 0.8);
-      const n2 = (hash2(x * 1.3, y * 1.7) - 0.5) * 2;
-      const shade = 216 + Math.round(n1 * 18 + n2 * 22);
-      const bump = 128 + Math.round(n1 * 38 + n2 * 45);
-      const idx = (y * size + x) * 4;
-      imgCol.data[idx] = Math.min(255, Math.max(165, shade));
-      imgCol.data[idx + 1] = Math.min(255, Math.max(170, shade + 4));
-      imgCol.data[idx + 2] = Math.min(255, Math.max(160, shade - 3));
-      imgCol.data[idx + 3] = 255;
-      imgBump.data[idx] = imgBump.data[idx + 1] = imgBump.data[idx + 2] = Math.min(255, Math.max(0, bump));
-      imgBump.data[idx + 3] = 255;
+/**
+ * Unified 512x512 Greater Montreal Land-Use Map (DataTexture + fast JS lookup!)
+ *   R = urban density (organic noise-warped districts, 0 over water & CYMX airfield grass)
+ *   G = forest canopy (wooded river islands, Mount Royal/Laurentian foothills, cohesive woodlots, riparian banks)
+ *   B = Quebec strip farmland (outside urban, forest, water, mountains & airport perimeter pads)
+ *   A = suburban ring (soft residential fringe transitioning organically from city core into farmland)
+ */
+function createWorldLandUseMap(cityDistricts) {
+  const N = LAND_MAP_SIZE;
+  const data = new Uint8Array(N * N * 4);
+  const waterMask = new Uint8Array(N * N);
+
+  for (let iz = 0; iz < N; iz++) {
+    const z = -LAND_MAP_HALF + ((iz + 0.5) / N) * LAND_MAP_SPAN;
+    for (let ix = 0; ix < N; ix++) {
+      const x = -LAND_MAP_HALF + ((ix + 0.5) / N) * LAND_MAP_SPAN;
+      const idx = iz * N + ix;
+      const p4 = idx * 4;
+
+      const h = getTerrainHeight(x, z);
+      const hydro = sampleHydrology(x, z);
+      const isWater = h <= WATER_LEVEL + 1.5;
+      waterMask[idx] = isWater ? 1 : 0;
+
+      if (isWater) {
+        data[p4] = 0; data[p4 + 1] = 0; data[p4 + 2] = 0; data[p4 + 3] = 0;
+        continue;
+      }
+
+      // Organic warped urban density field across all 10 Greater Montreal districts
+      const warp = (fbm(x * 0.00065 + 3.1, z * 0.00065 - 2.7) - 0.5) * 0.46;
+      let urban = 0;
+      for (let d = 0; d < cityDistricts.length; d++) {
+        const dist = cityDistricts[d];
+        const normR = Math.hypot((x - dist.cx) / dist.rx, (z - dist.cz) / dist.rz);
+        const u = 1.0 - smoothstep(0.45, 1.06, normR + warp);
+        if (u > urban) urban = u;
+      }
+
+      // Keep fenced CYMX mowed airfield grass pad clear of urban paving & farmland strips
+      const inCymxPad = Math.abs(x + 80) < 470 && Math.abs(z - 2880) < 1420;
+      const clearAp = isClearOfAirports(x, z, 65, false);
+      if (inCymxPad) urban = 0;
+
+      // Cohesive natural forest stands:
+      //  1. Île Sainte-Hélène & Île Notre-Dame wooded river islands
+      //  2. Mount Royal & Laurentian mountain foothills (46..340 m)
+      //  3. Prominent rural Quebec woodlots nestled organically between open farm fields
+      const isWoodedIsland = hydro.islandBlend > 0.25 && h > WATER_LEVEL + 1.6;
+      const hillNoise = fbm(x * 0.00048 - 1.2, z * 0.00048 + 5.7);
+      const foothillForest = smoothstep(46, 78, h) * (1.0 - smoothstep(265, 345, h)) * (0.76 + 0.24 * hillNoise);
+      const woodlotNoise = fbm(x * 0.00050 + 7.1, z * 0.00050 - 3.4);
+      const woodlotForest = smoothstep(0.51, 0.65, woodlotNoise) * (1.0 - smoothstep(55, 95, h));
+
+      let forest = Math.max(isWoodedIsland ? 0.92 : 0.0, foothillForest, woodlotForest);
+      if (urban > 0.62) forest *= (1.0 - smoothstep(0.62, 0.78, urban));
+      if (!clearAp) forest = 0;
+
+      // Authentic Quebec agricultural strip farmland across lowland valley outside urban/forest/airports
+      let farmland = Math.max(0, Math.min(1,
+        (1.0 - urban * 1.15) * (1.0 - forest * 1.1) * (1.0 - smoothstep(55, 110, h)) * smoothstep(WATER_LEVEL + 2.5, WATER_LEVEL + 6.5, h)
+      ));
+      if (!clearAp || inCymxPad) farmland = 0;
+
+      // Organic suburban transition ring around urban cores
+      let suburb = smoothstep(0.08, 0.40, urban) * (1.0 - smoothstep(0.58, 0.86, urban));
+      if (!clearAp || inCymxPad) suburb = 0;
+
+      data[p4] = Math.round(Math.max(0, Math.min(1, urban)) * 255);
+      data[p4 + 1] = Math.round(Math.max(0, Math.min(1, forest)) * 255);
+      data[p4 + 2] = Math.round(Math.max(0, Math.min(1, farmland)) * 255);
+      data[p4 + 3] = Math.round(Math.max(0, Math.min(1, suburb)) * 255);
     }
   }
-  ctx.putImageData(imgCol, 0, 0);
-  bCtx.putImageData(imgBump, 0, 0);
 
-  const map = new THREE.CanvasTexture(cCol);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(110, 110);
+  // Fast neighbor pass: add realistic riparian riverbank woodland strips along natural non-port shorelines!
+  const stepPx = 3; // ~164 m riparian band
+  for (let iz = stepPx; iz < N - stepPx; iz++) {
+    const z = -LAND_MAP_HALF + ((iz + 0.5) / N) * LAND_MAP_SPAN;
+    for (let ix = stepPx; ix < N - stepPx; ix++) {
+      const idx = iz * N + ix;
+      if (waterMask[idx]) continue;
+      const x = -LAND_MAP_HALF + ((ix + 0.5) / N) * LAND_MAP_SPAN;
+      const isOldPort = x > -260 && x < 1260 && z > -3320 && z < -1740;
+      if (isOldPort) continue;
+      const nearWater =
+        waterMask[idx - stepPx] || waterMask[idx + stepPx] ||
+        waterMask[idx - stepPx * N] || waterMask[idx + stepPx * N] ||
+        waterMask[idx - 2] || waterMask[idx + 2] ||
+        waterMask[idx - 2 * N] || waterMask[idx + 2 * N];
+      if (!nearWater) continue;
+      const p4 = idx * 4;
+      const urban = data[p4] / 255;
+      if (urban > 0.55) continue;
+      if (!isClearOfAirports(x, z, 65, false)) continue;
+      const bankW = 0.72 * (1.0 - urban * 0.75);
+      const curF = data[p4 + 1] / 255;
+      if (bankW > curF) {
+        data[p4 + 1] = Math.round(bankW * 255);
+        data[p4 + 2] = Math.round(Math.max(0, data[p4 + 2] / 255 * (1.0 - bankW)) * 255);
+      }
+    }
+  }
 
-  const bumpMap = new THREE.CanvasTexture(cBump);
-  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(110, 110);
-  return { map, bumpMap };
+  const texture = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.flipY = false;
+  texture.needsUpdate = true;
+
+  const sampleLandUse = (x, z) => {
+    const u = (x + LAND_MAP_HALF) / LAND_MAP_SPAN;
+    const v = (z + LAND_MAP_HALF) / LAND_MAP_SPAN;
+    if (u < 0 || u > 1 || v < 0 || v > 1) {
+      return { urban: 0, forest: 0, farmland: 0, suburb: 0 };
+    }
+    const ix = Math.min(N - 1, Math.max(0, Math.floor(u * N)));
+    const iz = Math.min(N - 1, Math.max(0, Math.floor(v * N)));
+    const p4 = (iz * N + ix) * 4;
+    return {
+      urban: data[p4] / 255,
+      forest: data[p4 + 1] / 255,
+      farmland: data[p4 + 2] / 255,
+      suburb: data[p4 + 3] / 255
+    };
+  };
+
+  return { texture, sampleLandUse };
 }
 
 /**
@@ -284,12 +388,12 @@ function createFoliageTreeCardTexture(kind = 'conifer') {
   ctx.fillRect(w * 0.5 - trunkW * 0.5, h - trunkH, trunkW, trunkH);
 
   if (kind === 'conifer') {
-    // Organic multi-cluster boreal spruce/pine boughs (asymmetric clustered needle fans — NEVER a sharp triangle!)
+    // Organic multi-cluster boreal spruce/pine boughs (calibrated daylight foliage luminance — never charcoal black!)
     const rows = 15;
     for (let r = 0; r < rows; r++) {
       const t = r / (rows - 1); // 0 = top spire, 1 = lowest skirt
       const cy = 22 + t * 228;
-      const spread = 14 + Math.pow(t, 0.85) * 92 * (0.86 + 0.24 * Math.sin(r * 2.3));
+      const spread = 14 + Math.pow(t, 0.85) * 94 * (0.86 + 0.24 * Math.sin(r * 2.3));
       const clusters = Math.max(3, Math.round(3 + t * 8));
       for (let k = 0; k < clusters; k++) {
         const u = clusters === 1 ? 0 : (k / (clusters - 1)) * 2 - 1;
@@ -297,48 +401,48 @@ function createFoliageTreeCardTexture(kind = 'conifer') {
         const jy = (hash2(k * 5.1, r * 3.7) - 0.5) * 12 + Math.abs(u) * 8;
         const px = w * 0.5 + u * spread + jx;
         const py = cy + jy;
-        const rad = (11 + (1 - Math.abs(u) * 0.35) * 14 * (0.45 + 0.55 * t));
-        // Natural top-lit foliage brightness gradient (bright sunlit crown tips, deep shadowed interior)
-        const shade = Math.round(115 + (1 - t) * 70 + (1 - Math.abs(u)) * 24 + (hash2(r, k) - 0.5) * 34);
-        const rr = Math.min(255, Math.max(70, Math.round(shade * 0.86)));
-        const gg = Math.min(255, Math.max(85, shade));
-        const bb = Math.min(255, Math.max(68, Math.round(shade * 0.80)));
+        const rad = (12 + (1 - Math.abs(u) * 0.35) * 15 * (0.45 + 0.55 * t));
+        // Calibrated top-lit foliage brightness gradient: sunlit tips 175-220, mid 120-160, deep shadow 62-92
+        const shade = Math.round(92 + (1 - t) * 102 + (1 - Math.abs(u)) * 26 + (hash2(r, k) - 0.5) * 32);
+        const rr = Math.min(255, Math.max(62, Math.round(shade * 0.88)));
+        const gg = Math.min(255, Math.max(76, shade));
+        const bb = Math.min(255, Math.max(58, Math.round(shade * 0.80)));
         ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
         for (let b = 0; b < 5; b++) {
           const ang = (b / 5) * Math.PI * 2 + hash2(r + b, k) * 1.1;
           const bx = px + Math.cos(ang) * rad * 0.42;
           const by = py + Math.sin(ang) * rad * 0.28;
           ctx.beginPath();
-          ctx.ellipse(bx, by, rad * 0.62, rad * 0.36, ang * 0.3, 0, Math.PI * 2);
+          ctx.ellipse(bx, by, rad * 0.62, rad * 0.38, ang * 0.3, 0, Math.PI * 2);
           ctx.fill();
         }
       }
     }
   } else {
-    // Organic multi-cluster deciduous maple/oak crown with natural negative space & leaf dapple
+    // Organic multi-cluster deciduous maple/oak crown with rich sunlit top dapple (never dark black blobs!)
     const lobes = [
-      { x: 128, y: 126, rx: 68, ry: 56 },
-      { x: 80,  y: 158, rx: 52, ry: 44 },
-      { x: 176, y: 152, rx: 54, ry: 46 },
-      { x: 112, y: 84,  rx: 46, ry: 42 },
-      { x: 156, y: 92,  rx: 44, ry: 38 },
-      { x: 128, y: 176, rx: 58, ry: 38 }
+      { x: 128, y: 126, rx: 72, ry: 58 },
+      { x: 78,  y: 158, rx: 56, ry: 46 },
+      { x: 178, y: 152, rx: 56, ry: 48 },
+      { x: 112, y: 84,  rx: 50, ry: 44 },
+      { x: 156, y: 92,  rx: 48, ry: 40 },
+      { x: 128, y: 176, rx: 60, ry: 40 }
     ];
     lobes.forEach((lb, li) => {
-      for (let i = 0; i < 28; i++) {
+      for (let i = 0; i < 30; i++) {
         const a = hash2(li * 13.7 + i, 4.1) * Math.PI * 2;
         const d = Math.sqrt(hash2(i * 3.9, li * 7.1));
         const px = lb.x + Math.cos(a) * lb.rx * d;
         const py = lb.y + Math.sin(a) * lb.ry * d;
-        const rad = 11 + hash2(px, py) * 13;
-        const topBias = Math.max(0, 1 - (py - 40) / 180);
-        const shade = Math.round(120 + topBias * 88 + (hash2(i, li) - 0.5) * 38);
-        const rr = Math.min(255, Math.max(76, Math.round(shade * 0.94)));
-        const gg = Math.min(255, Math.max(84, shade));
-        const bb = Math.min(255, Math.max(66, Math.round(shade * 0.78)));
+        const rad = 12 + hash2(px, py) * 14;
+        const topBias = Math.max(0, 1 - (py - 36) / 185);
+        const shade = Math.round(108 + topBias * 110 + (hash2(i, li) - 0.5) * 34);
+        const rr = Math.min(255, Math.max(70, Math.round(shade * 0.94)));
+        const gg = Math.min(255, Math.max(82, shade));
+        const bb = Math.min(255, Math.max(60, Math.round(shade * 0.78)));
         ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
         ctx.beginPath();
-        ctx.ellipse(px, py, rad, rad * 0.78, a, 0, Math.PI * 2);
+        ctx.ellipse(px, py, rad, rad * 0.80, a, 0, Math.PI * 2);
         ctx.fill();
       }
     });
@@ -353,15 +457,16 @@ function createFoliageTreeCardTexture(kind = 'conifer') {
 }
 
 /**
- * 3-Plane Crossed-Card Organic Tree Geometry (60° star-cross + tilted upper canopy card -> 8 tris total!)
- * Looks natural from ground level, 3/4 approach, AND top-down aerial views with zero "cone tree" look!
+ * 5-Plane Crossed-Card Organic Tree Geometry (3 vertical star-crossed planes + 2 wide angled umbrella canopy cards = 10 tris!)
+ * Looks lush and cohesive from ground level, 3/4 approach, AND 4,000 ft top-down aerial views!
  */
-function createCrossedCardTreeGeo(width = 14.5, height = 22.0) {
+function createCrossedCardTreeGeo(width = 16.5, height = 22.0) {
   const planes = [
-    { rotY: 0,               rotX: 0,    yOff: height * 0.5, w: width,        h: height },
-    { rotY: Math.PI / 3,     rotX: 0,    yOff: height * 0.5, w: width,        h: height },
-    { rotY: (2 * Math.PI)/3, rotX: 0,    yOff: height * 0.5, w: width,        h: height },
-    { rotY: 0.4,             rotX: 1.05, yOff: height * 0.58, w: width * 0.82, h: width * 0.82 }
+    { rotY: 0,               rotX: 0,    yOff: height * 0.50, w: width,        h: height },
+    { rotY: Math.PI / 3,     rotX: 0,    yOff: height * 0.50, w: width,        h: height },
+    { rotY: (2 * Math.PI)/3, rotX: 0,    yOff: height * 0.50, w: width,        h: height },
+    { rotY: 0.35,            rotX: 1.24, yOff: height * 0.56, w: width * 0.98, h: width * 0.98 },
+    { rotY: 1.92,            rotX: 1.18, yOff: height * 0.78, w: width * 0.74, h: width * 0.74 }
   ];
   const positions = [];
   const normals = [];
@@ -381,13 +486,13 @@ function createCrossedCardTreeGeo(width = 14.5, height = 22.0) {
       positions.push(vx, vy, vz);
       // Soft upward-biased spherical canopy normals so sunlight wraps naturally across crossed cards!
       const nx = vx / (width * 0.65);
-      const ny = 0.55 + 0.45 * (vy / height);
+      const ny = 0.62 + 0.38 * (vy / height);
       const nz = vz / (width * 0.65);
       const inv = 1 / Math.hypot(nx, ny, nz);
       normals.push(nx * inv, ny * inv, nz * inv);
-      // Use upper foliage crown section for horizontal top-canopy card
+      // Use upper foliage crown section for horizontal umbrella canopy cards
       const u = uv.getX(i);
-      const v = pIdx === 3 ? 0.30 + uv.getY(i) * 0.66 : uv.getY(i);
+      const v = pIdx >= 3 ? 0.30 + uv.getY(i) * 0.66 : uv.getY(i);
       uvs.push(u, v);
     }
     const idx = g.index.array;
@@ -402,6 +507,68 @@ function createCrossedCardTreeGeo(width = 14.5, height = 22.0) {
   merged.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   merged.setIndex(indices);
   return merged;
+}
+
+/**
+ * Low-poly Gabled / Pitched-Roof Montreal Residential House & Triplex Geometry (~28 tris)
+ *   - Vertical walls (y = 0..0.68) + attic gable triangles -> mapped to bottom half of residentialAtlas (v = 0.02..0.48)
+ *   - 2 sloped pitched roof planes (y = 0.66..1.00, 0.06 eave overhang) -> mapped to shingle/slate top half (v = 0.52..0.98)
+ */
+function createGabledHouseGeo() {
+  const pos = [];
+  const norm = [];
+  const uv = [];
+  const eaveY = 0.66;
+  const ridgeY = 1.00;
+  const hx = 0.5;
+  const hz = 0.5;
+  const oh = 0.06;
+
+  const pushTri = (a, b, c, uva, uvb, uvc, nOverride = null) => {
+    const nx = nOverride ? nOverride[0] : (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
+    const ny = nOverride ? nOverride[1] : (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+    const nz = nOverride ? nOverride[2] : (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const inv = 1 / (Math.hypot(nx, ny, nz) || 1);
+    pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    for (let k = 0; k < 3; k++) norm.push(nx * inv, ny * inv, nz * inv);
+    uv.push(uva[0], uva[1], uvb[0], uvb[1], uvc[0], uvc[1]);
+  };
+  const pushQuad = (a, b, c, d, u0, v0, u1, v1) => {
+    pushTri(a, b, c, [u0, v0], [u1, v0], [u1, v1]);
+    pushTri(a, c, d, [u0, v0], [u1, v1], [u0, v1]);
+  };
+
+  // Vertical walls (UV bottom half: v = 0.02..0.48)
+  pushQuad([-hx, 0,  hz], [ hx, 0,  hz], [ hx, eaveY,  hz], [-hx, eaveY,  hz], 0.02, 0.02, 0.98, 0.48); // Front +Z
+  pushQuad([ hx, 0, -hz], [-hx, 0, -hz], [-hx, eaveY, -hz], [ hx, eaveY, -hz], 0.02, 0.02, 0.98, 0.48); // Back -Z
+  pushQuad([ hx, 0,  hz], [ hx, 0, -hz], [ hx, eaveY, -hz], [ hx, eaveY,  hz], 0.02, 0.02, 0.50, 0.48); // Right +X
+  pushQuad([-hx, 0, -hz], [-hx, 0,  hz], [-hx, eaveY,  hz], [-hx, eaveY, -hz], 0.02, 0.02, 0.50, 0.48); // Left -X
+
+  // Attic gable triangles on -X and +X ends (mapped to clean upper wall siding v = 0.25..0.47)
+  pushTri([ hx, eaveY,  hz], [ hx, eaveY, -hz], [ hx, ridgeY, 0], [0.04, 0.30], [0.24, 0.30], [0.14, 0.47]);
+  pushTri([-hx, eaveY, -hz], [-hx, eaveY,  hz], [-hx, ridgeY, 0], [0.04, 0.30], [0.24, 0.30], [0.14, 0.47]);
+
+  // 2 Sloped pitched roof planes with slight eave overhang (UV top half: v = 0.52..0.98)
+  pushQuad(
+    [-hx - oh, eaveY - 0.03,  hz + oh],
+    [ hx + oh, eaveY - 0.03,  hz + oh],
+    [ hx + oh, ridgeY + 0.01, 0],
+    [-hx - oh, ridgeY + 0.01, 0],
+    0.02, 0.52, 0.98, 0.98
+  );
+  pushQuad(
+    [ hx + oh, eaveY - 0.03, -hz - oh],
+    [-hx - oh, eaveY - 0.03, -hz - oh],
+    [-hx - oh, ridgeY + 0.01, 0],
+    [ hx + oh, ridgeY + 0.01, 0],
+    0.02, 0.52, 0.98, 0.98
+  );
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return geo;
 }
 
 /**
@@ -645,20 +812,35 @@ function* buildTerrainWorldGen(worldRoot) {
   yield;
   terrainGeo.computeVertexNormals();
 
-  // Natural Desaturated Laurentian Satellite Biome PBR Vertex Coloring (photoreal Earth tones — never flat green!)
+  // Ten Continuous, Interconnected Greater Montreal Metropolitan Urban Districts (organic noise-warped edges!)
+  const cityDistricts = [
+    { cx: -1580, cz: -4780, rx: 1440, rz: 1080, r: 1440, maxH: 158, towerShare: 0.42, grid: 120, allowHighrise: true },
+    { cx: -1920, cz: -2800, rx: 1080, rz:  960, r: 1080, maxH:  76, towerShare: 0.13, grid: 120, allowHighrise: true },
+    { cx:  2520, cz: -4260, rx: 1080, rz:  840, r: 1080, maxH:  66, towerShare: 0.09, grid: 120, allowHighrise: true },
+    { cx:  4480, cz: -1420, rx:  720, rz: 1080, r: 1080, maxH:  78, towerShare: 0.10, grid: 120, allowHighrise: true },
+    { cx:  1940, cz:  3260, rx: 1200, rz: 1320, r: 1320, maxH:  54, towerShare: 0.09, grid: 120, allowHighrise: true },
+    { cx: -2340, cz:  3180, rx: 1200, rz: 1320, r: 1320, maxH:  56, towerShare: 0.09, grid: 120, allowHighrise: true },
+    { cx:  1740, cz:  5860, rx: 1080, rz:  600, r: 1080, maxH:  36, towerShare: 0.00, grid: 120, allowHighrise: false },
+    { cx: -1960, cz:  5820, rx: 1080, rz:  600, r: 1080, maxH:  36, towerShare: 0.00, grid: 120, allowHighrise: false },
+    { cx: -2160, cz:   520, rx:  960, rz: 1080, r: 1080, maxH:  48, towerShare: 0.04, grid: 120, allowHighrise: true },
+    { cx:  4160, cz:  1080, rx:  600, rz: 1200, r: 1200, maxH:  44, towerShare: 0.04, grid: 120, allowHighrise: true }
+  ];
+  const worldLandUse = createWorldLandUseMap(cityDistricts);
+
+  // Calibrated Photorealistic Linear-Space Laurentian Satellite Biome Vertex Colors (deep earth tones — never pastel!)
   const normAttr = terrainGeo.attributes.normal;
   const colors = new Float32Array(posAttr.count * 3);
   const cTmp = new THREE.Color();
-  const cWetBank = new THREE.Color(0x3a3932);  // Darkened wet slate-gravel & damp river stone shoreline
-  const cGravelBank = new THREE.Color(0x635f54); // Upper river cobble / dry gravel terrace
-  const cSeawall = new THREE.Color(0x52575e);  // Weathered Montreal concrete port quay / seawall
-  const cMeadow = new THREE.Color(0x525b41);   // Natural muted mowed-grass / field olive-earth
-  const cDryField = new THREE.Color(0x6c654d); // Dry late-summer soil / harvested pasture
-  const cForest = new THREE.Color(0x2d3c2b);   // Muted boreal pine-woodland
-  const cAlpine = new THREE.Color(0x4a4d42);   // Sub-alpine tundra scrub
-  const cRock = new THREE.Color(0x5c5750);     // Sunlit grey-brown Laurentian granite
-  const cShadowRock = new THREE.Color(0x3a404c); // Cool slate-shadowed rock face
-  const cSnow = new THREE.Color(0xdde4ee);
+  const cWetBank = new THREE.Color(0x1f211c);    // Dark wet river stone / damp shoreline
+  const cGravelBank = new THREE.Color(0x3a3730); // Upper river cobble / dry gravel terrace
+  const cSeawall = new THREE.Color(0x35393f);    // Weathered Montreal concrete port quay
+  const cMeadow = new THREE.Color(0x2d3720);     // Deep muted satellite meadow
+  const cDryField = new THREE.Color(0x463d28);   // Harvested soil / golden pasture
+  const cForest = new THREE.Color(0x1c2b1a);     // Deep boreal pine-woodland
+  const cAlpine = new THREE.Color(0x2f3429);     // Sub-alpine tundra scrub
+  const cRock = new THREE.Color(0x4b453d);       // Sunlit grey-brown Laurentian granite
+  const cShadowRock = new THREE.Color(0x242a34); // Cool slate-shadowed rock face
+  const cSnow = new THREE.Color(0xcbd4de);
 
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i), h = posAttr.getY(i), z = posAttr.getZ(i);
@@ -667,11 +849,9 @@ function* buildTerrainWorldGen(worldRoot) {
     const nPatch = noise2D(x * 0.00055 + 4.3, z * 0.00055 - 2.9);
 
     if (h < WATER_LEVEL + 5.2) {
-      // Soft wet-bank transition: darkened wet river stone/mud right at waterline -> gravel -> meadow/woodland!
       const wetT = smoothstep(WATER_LEVEL - 0.6, WATER_LEVEL + 1.8, h);
       const bankT = smoothstep(WATER_LEVEL + 1.2, WATER_LEVEL + 5.2, h);
       cTmp.copy(cWetBank).lerp(cGravelBank, wetT).lerp(cMeadow, bankT);
-      // Weathered concrete harbour seawall tint along Montreal Old Port waterfront
       if (x > -260 && x < 1260 && z > -3320 && z < -1740) {
         const wallMix = 1.0 - smoothstep(WATER_LEVEL + 2.8, WATER_LEVEL + 5.2, h);
         cTmp.lerp(cSeawall, wallMix * 0.68);
@@ -686,7 +866,6 @@ function* buildTerrainWorldGen(worldRoot) {
     } else {
       cTmp.copy(cRock).lerp(cSnow, smoothstep(375, 495 + n * 55, h));
     }
-    // Steep mountain faces expose ridged grey-brown granite vs cool shaded slate valleys!
     if (h > 42 && slope > 0.06) {
       const aspect = Math.max(0, Math.min(1, normAttr.getX(i) * 0.5 + 0.5));
       const slopeRock = cShadowRock.clone().lerp(cRock, aspect * 0.75 + n * 0.25);
@@ -699,122 +878,230 @@ function* buildTerrainWorldGen(worldRoot) {
   }
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-  // Hardware-Texture-Accelerated Multi-Scale Airfield Grass, Farmland, Ridged Mountain Rock & Cloud Shadows!
+  // Satellite-Grade Multi-Biome Terrain Shader + Geological Normal Perturbation (0 extra draw calls!)
   const terrainNoiseTex = createTerrainNoiseDataTexture(256);
   const terrainUniforms = {
     uCloudShadowOffset: { value: new THREE.Vector2(0, 0) },
     uCloudCoverage: { value: 0.42 },
-    uTerrNoiseTex: { value: terrainNoiseTex }
+    uTerrNoiseTex: { value: terrainNoiseTex },
+    uWorldLandMap: { value: worldLandUse.texture }
   };
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.92,
-    metalness: 0.02
+    roughness: 0.93,
+    metalness: 0.01
   });
   terrainMat.onBeforeCompile = (shader) => {
     shader.uniforms.uCloudShadowOffset = terrainUniforms.uCloudShadowOffset;
     shader.uniforms.uCloudCoverage = terrainUniforms.uCloudCoverage;
     shader.uniforms.uTerrNoiseTex = terrainUniforms.uTerrNoiseTex;
+    shader.uniforms.uWorldLandMap = terrainUniforms.uWorldLandMap;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTerrWorld;\nvarying vec3 vTerrNorm;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTerrWorld = position;\nvTerrNorm = normal;');
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vTerrWorld;
+        varying vec3 vTerrNorm;
+        varying vec3 vAxisXView;
+        varying vec3 vAxisZView;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vTerrWorld = position;
+        vTerrNorm = normal;
+        vAxisXView = normalize((modelViewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
+        vAxisZView = normalize((modelViewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);`
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         varying vec3 vTerrWorld;
         varying vec3 vTerrNorm;
+        varying vec3 vAxisXView;
+        varying vec3 vAxisZView;
         uniform vec2 uCloudShadowOffset;
         uniform float uCloudCoverage;
-        uniform sampler2D uTerrNoiseTex;`
+        uniform sampler2D uTerrNoiseTex;
+        uniform sampler2D uWorldLandMap;
+
+        float terrHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }`
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        vec2 nMacroMeso = texture2D(uTerrNoiseTex, vTerrWorld.xz * 0.00018).rg;
+        vec2 pXZ = vTerrWorld.xz;
+        vec2 landUv = clamp((pXZ + vec2(14000.0)) / 28000.0, 0.0, 1.0);
+        vec4 land = texture2D(uWorldLandMap, landUv);
+        float urbanD = land.r;
+        float forestD = land.g;
+        float farmD = land.b;
+        float suburbD = land.a;
+
+        vec2 nMacroMeso = texture2D(uTerrNoiseTex, pXZ * 0.00018).rg;
         float macroN = nMacroMeso.r;
-        float mesoN  = texture2D(uTerrNoiseTex, vTerrWorld.xz * 0.00145).g;
-        float detailN = texture2D(uTerrNoiseTex, vTerrWorld.xz * 0.0052).r;
-        float microN = texture2D(uTerrNoiseTex, vTerrWorld.xz * 0.0165).a;
+        float mesoN  = texture2D(uTerrNoiseTex, pXZ * 0.00145).g;
+        float detailN = texture2D(uTerrNoiseTex, pXZ * 0.0052).r;
+        float microN = texture2D(uTerrNoiseTex, pXZ * 0.0165).a;
+        float canopyFine = texture2D(uTerrNoiseTex, pXZ * 0.018).g;
+        float canopyMid = texture2D(uTerrNoiseTex, pXZ * 0.0045).r;
         float slope = 1.0 - clamp(vTerrNorm.y, 0.0, 1.0);
         float camDist = length(vViewPosition);
-        float nearFade = 1.0 - smoothstep(120.0, 1100.0, camDist);
+        float nearFade = 1.0 - smoothstep(140.0, 1300.0, camDist);
+        float nearMedFade = 1.0 - smoothstep(900.0, 5200.0, camDist);
+        float farmDistFade = 1.0 - smoothstep(11000.0, 19500.0, camDist);
+        float lowlandMask = 1.0 - smoothstep(55.0, 175.0, vTerrWorld.y);
 
-        // 1. Multi-Scale Natural Mowed Airfield Grass, Dry Earth Patches & Farmland Variation (NEVER flat green!)
-        float lowlandMask = 1.0 - smoothstep(45.0, 145.0, vTerrWorld.y);
-        vec3 dryEarthCol = vec3(0.36, 0.31, 0.22);
-        vec3 freshGrassCol = vec3(0.20, 0.27, 0.16);
-        vec3 cloverGrassCol = vec3(0.28, 0.33, 0.19);
-        vec3 grassMix = mix(freshGrassCol, cloverGrassCol, mesoN);
-        vec3 mutedFieldCol = mix(grassMix, dryEarthCol, smoothstep(0.34, 0.78, macroN * 0.62 + detailN * 0.38));
-        // Crisp mowed airfield turf swaths + fine organic tuft mottling visible from ground/approach!
-        float mowBand = 0.5 + 0.5 * sin(vTerrWorld.x * 0.28 + mesoN * 1.1);
-        float tuftBreakup = 0.84 + 0.32 * detailN + 0.18 * (microN - 0.5) * nearFade;
-        mutedFieldCol *= (1.0 + (mowBand - 0.5) * 0.12 * nearFade) * tuftBreakup;
+        // 1. Base Mowed Airfield Turf (linear albedos calibrated to real satellite earth luminance!)
+        float mowBand = 0.5 + 0.5 * sin(pXZ.x * 0.28 + mesoN * 1.1);
+        vec3 airfieldTurf = mix(vec3(0.040, 0.066, 0.028), vec3(0.058, 0.082, 0.036), mesoN * 0.65 + detailN * 0.35);
+        airfieldTurf *= (1.0 + (mowBand - 0.5) * 0.14 * nearFade) * (0.86 + 0.24 * detailN + 0.14 * (microN - 0.5) * nearFade);
+        vec3 cymxBase = mix(airfieldTurf, vec3(0.072, 0.064, 0.046), smoothstep(0.62, 0.90, macroN) * 0.45);
+        vec3 finalLowland = cymxBase;
 
-        // 1B. Metropolitan Urban Concrete/Asphalt Ground Mask beneath ALL 10 Greater Montreal Districts & Commercial Parks!
-        //     Eliminates "buildings sitting on green grass" with authentic weathered urban pavement & pocket park greens!
-        vec2 pXZ = vTerrWorld.xz;
-        float u1  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2(-1580.0, -4780.0)) / vec2(1620.0, 1280.0))); // Downtown Montreal
-        float u2  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2(-1920.0, -2800.0)) / vec2(1240.0, 1180.0))); // Midtown / Saint-Laurent (connects into Downtown!)
-        float u3  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2( 2520.0, -4260.0)) / vec2(1280.0, 1020.0))); // East Montreal / Olympic Park
-        float u4  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2( 4480.0, -1420.0)) / vec2( 960.0, 1340.0))); // Longueuil / South Shore Core
-        float u5  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2( 1940.0,  3260.0)) / vec2(1580.0, 1620.0))); // Mirabel East / Brossard + Airport Logistics
-        float u6  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2(-2340.0,  3180.0)) / vec2(1620.0, 1620.0))); // Laval / West Mirabel + West Logistics
-        float u7  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2( 1740.0,  5860.0)) / vec2(1280.0,  820.0))); // A-50 South-East Commercial/Urban Belt
-        float u8  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2(-1960.0,  5820.0)) / vec2(1280.0,  820.0))); // A-50 South-West Commercial/Urban Belt
-        float u9  = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2(-2160.0,   520.0)) / vec2(1180.0, 1360.0))); // Chomedey / Central West Connector
-        float u10 = 1.0 - smoothstep(0.74, 1.12, length((pXZ - vec2( 4160.0,  1080.0)) / vec2( 860.0, 1480.0))); // Saint-Hubert / South Shore Central Connector
-        float urbanZone = clamp(max(max(max(max(u1, u2), max(u3, u4)), max(max(u5, u6), max(u7, u8))), max(u9, u10)), 0.0, 1.0);
-        // Keep ONLY the fenced CYMX grass airfield apron mowed green!
-        float cymxGrassKeep = 1.0 - smoothstep(0.84, 1.04, max(abs((pXZ.x + 80.0) / 470.0), abs((pXZ.y - 2880.0) / 1420.0)));
-        urbanZone *= (1.0 - cymxGrassKeep) * smoothstep(8.2, 13.0, vTerrWorld.y) * lowlandMask;
-        vec3 urbanPave = mix(vec3(0.21, 0.23, 0.26), vec3(0.30, 0.31, 0.33), mesoN * 0.65 + detailN * 0.35);
-        // Subtle fine city-block sidewalk / asphalt micro-grid texture inside urban ground!
-        float blkGrid = smoothstep(0.05, 0.11, abs(fract(pXZ.x / 120.0) - 0.5)) * smoothstep(0.05, 0.11, abs(fract(pXZ.y / 120.0) - 0.5));
-        urbanPave *= (0.84 + 0.18 * blkGrid);
-        // Preserve ~10% muted urban tree-lined park patches inside city districts
-        float parkPatch = smoothstep(0.78, 0.88, macroN);
-        vec3 finalLowland = mix(mutedFieldCol, mix(urbanPave, vec3(0.21, 0.26, 0.18), parkPatch * 0.42), urbanZone * 0.96);
-        // Darkened wet shoreline / river cobble / concrete harbour seawall collar right along WATER_LEVEL (6.0 m)!
+        // 2. Authentic Quebec "Rang" Agricultural Strip-Farm Patchwork (rotated 26°!)
+        if (farmD > 0.02) {
+          vec2 rotXZ = mat2(0.8988, -0.4384, 0.4384, 0.8988) * pXZ;
+          vec2 parcelCoord = rotXZ * vec2(1.0 / 260.0, 1.0 / 92.0);
+          float colIdx = floor(parcelCoord.x);
+          parcelCoord.y += terrHash(vec2(colIdx, 3.7)) * 0.65;
+          vec2 cellId = floor(parcelCoord);
+          vec2 localF = fract(parcelCoord);
+          float pRnd = terrHash(cellId);
+
+          vec3 fCol;
+          if (pRnd < 0.17)      fCol = vec3(0.052, 0.042, 0.029); // Rich dark ploughed loam
+          else if (pRnd < 0.34) fCol = vec3(0.145, 0.118, 0.062); // Harvested golden hay/wheat
+          else if (pRnd < 0.52) fCol = vec3(0.036, 0.062, 0.026); // Deep corn/alfalfa green
+          else if (pRnd < 0.70) fCol = vec3(0.064, 0.076, 0.038); // Muted olive pasture
+          else if (pRnd < 0.85) fCol = vec3(0.115, 0.102, 0.068); // Pale dry stubble
+          else                  fCol = vec3(0.048, 0.068, 0.035); // Sage meadow
+
+          // Directional crop/plough furrows inside each parcel + soil moisture mottling
+          float furrow = sin(localF.y * 55.0 + pRnd * 6.2831) * 0.075 * nearMedFade;
+          fCol *= (1.0 + furrow) * (0.86 + 0.28 * mesoN + 0.16 * (detailN - 0.5));
+
+          // Soft organic wooded hedgerow / drainage ditch border between strip farms
+          float edgeX = min(localF.x, 1.0 - localF.x);
+          float edgeY = min(localF.y, 1.0 - localF.y);
+          float edgeLine = smoothstep(0.0, 0.016, edgeX) * smoothstep(0.0, 0.028, edgeY);
+          vec3 hedgerowCol = vec3(0.032, 0.044, 0.024) * (0.85 + 0.30 * canopyFine);
+          fCol = mix(hedgerowCol, fCol, mix(1.0, mix(0.42, 1.0, edgeLine), farmDistFade));
+
+          // Smooth macro fallback at very far distance to prevent moire
+          vec3 farmMacro = vec3(0.072, 0.076, 0.040) * (0.85 + 0.30 * macroN);
+          fCol = mix(farmMacro, fCol, farmDistFade);
+          finalLowland = mix(finalLowland, fCol, farmD);
+        }
+
+        // 3. Rich Textured Forest Canopy Ground Carpet (backs 3D trees & preserves lush islands/foothills at 4,000 ft!)
+        vec3 pineShadow = vec3(0.018, 0.034, 0.018);
+        vec3 pineSunlit = vec3(0.042, 0.066, 0.030);
+        vec3 mapleVar   = vec3(0.056, 0.070, 0.032);
+        vec3 forestFloor = mix(pineShadow, pineSunlit, smoothstep(0.28, 0.78, canopyFine * 0.65 + canopyMid * 0.35));
+        forestFloor = mix(forestFloor, mapleVar, smoothstep(0.55, 0.82, mesoN) * 0.52);
+        finalLowland = mix(finalLowland, forestFloor, forestD * 0.96);
+
+        // 4. Organic Suburban Satellite Street-and-Yard Fabric (fades smoothly outward from urban cores!)
+        if (suburbD > 0.02) {
+          float subRoadX = 1.0 - smoothstep(0.035, 0.085, abs(fract(pXZ.x / 60.0) - 0.5) * 2.0);
+          float subRoadZ = 1.0 - smoothstep(0.035, 0.085, abs(fract(pXZ.y / 60.0) - 0.5) * 2.0);
+          float subStreet = clamp(max(subRoadX, subRoadZ), 0.0, 1.0) * farmDistFade;
+          vec3 subLawn = mix(vec3(0.038, 0.060, 0.028), vec3(0.054, 0.072, 0.034), mesoN);
+          vec3 subRoofPlot = mix(vec3(0.062, 0.060, 0.058), vec3(0.088, 0.082, 0.076), detailN);
+          float plotPatch = smoothstep(0.36, 0.68, canopyFine * 0.55 + detailN * 0.45);
+          vec3 subCol = mix(subLawn, subRoofPlot, plotPatch * 0.58);
+          subCol = mix(subCol, vec3(0.055, 0.059, 0.066), subStreet * 0.88);
+          finalLowland = mix(finalLowland, subCol, suburbD * 0.92);
+        }
+
+        // 5. Dense Metropolitan Urban Concrete/Asphalt Pavement (no sharp rectangles!)
+        float coreUrban = smoothstep(0.38, 0.82, urbanD);
+        if (coreUrban > 0.01) {
+          vec3 urbanPave = mix(vec3(0.052, 0.057, 0.065), vec3(0.095, 0.098, 0.104), mesoN * 0.65 + detailN * 0.35);
+          float blkGrid = smoothstep(0.045, 0.105, abs(fract(pXZ.x / 120.0) - 0.5)) * smoothstep(0.045, 0.105, abs(fract(pXZ.y / 120.0) - 0.5));
+          urbanPave *= (0.76 + 0.28 * blkGrid);
+          float parkPatch = smoothstep(0.76, 0.88, macroN);
+          urbanPave = mix(urbanPave, vec3(0.034, 0.056, 0.026), parkPatch * 0.45);
+          finalLowland = mix(finalLowland, urbanPave, coreUrban * 0.96);
+        }
+
+        // 6. Darkened Wet Riverbank Shoreline / Concrete Old Port Seawall Collar
         float wetEdge = 1.0 - smoothstep(5.4, 8.6, vTerrWorld.y);
         float submergedDark = 1.0 - smoothstep(3.0, 6.4, vTerrWorld.y);
-        vec3 wetBankCol = mix(vec3(0.14, 0.16, 0.14), vec3(0.24, 0.23, 0.20), mesoN * 0.6 + detailN * 0.4);
-        // Weathered grey concrete seawall along Montreal Old Port & Champlain/Jacques-Cartier urban banks
+        vec3 wetBankCol = mix(vec3(0.038, 0.042, 0.038), vec3(0.088, 0.084, 0.074), mesoN * 0.6 + detailN * 0.4);
         float portZone = (1.0 - smoothstep(0.65, 1.10, length((pXZ - vec2(620.0, -2500.0)) / vec2(920.0, 1050.0)))) * smoothstep(5.0, 8.8, vTerrWorld.y);
-        wetBankCol = mix(wetBankCol, vec3(0.26, 0.28, 0.30) * (0.85 + 0.25 * detailN), portZone * 0.72);
+        wetBankCol = mix(wetBankCol, vec3(0.092, 0.098, 0.108) * (0.85 + 0.25 * detailN), portZone * 0.72);
         finalLowland = mix(finalLowland, wetBankCol, wetEdge * 0.88);
-        finalLowland *= (1.0 - submergedDark * 0.48);
-        diffuseColor.rgb = mix(diffuseColor.rgb, finalLowland, lowlandMask * 0.90);
+        finalLowland *= (1.0 - submergedDark * 0.52);
 
-        // 2. Multi-Octave Ridged Mountain Rock Slopes (sunlit grey-brown rock vs cool shadowed valleys!)
-        float mtnMask = smoothstep(75.0, 195.0, vTerrWorld.y);
-        float ridge1 = 1.0 - abs(texture2D(uTerrNoiseTex, vTerrWorld.xz * 0.00062).r * 2.0 - 1.0);
-        float ridge2 = 1.0 - abs(texture2D(uTerrNoiseTex, vTerrWorld.xz * 0.00215 + vec2(0.3, -0.2)).g * 2.0 - 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, finalLowland, lowlandMask * 0.96);
+
+        // 7. Summer Forested Laurentian Hills + Rugged Grey-Brown Granite Crags (NO fake summer snow domes!)
+        float mtnForest = smoothstep(46.0, 78.0, vTerrWorld.y) * (1.0 - smoothstep(310.0, 420.0, vTerrWorld.y));
+        diffuseColor.rgb = mix(diffuseColor.rgb, forestFloor * 0.90, mtnForest * (1.0 - smoothstep(0.14, 0.30, slope)) * 0.88);
+
+        float mtnMask = smoothstep(105.0, 235.0, vTerrWorld.y);
+        float ridge1 = 1.0 - abs(texture2D(uTerrNoiseTex, pXZ * 0.00062).r * 2.0 - 1.0);
+        float ridge2 = 1.0 - abs(texture2D(uTerrNoiseTex, pXZ * 0.00215 + vec2(0.3, -0.2)).g * 2.0 - 1.0);
         float ridgeDetail = pow(clamp(ridge1 * 0.65 + ridge2 * 0.35, 0.0, 1.0), 1.45);
-        float rockMask = clamp(smoothstep(0.08, 0.26, slope) * mtnMask + smoothstep(235.0, 340.0, vTerrWorld.y) * 0.65, 0.0, 1.0);
-        vec3 warmGranite = vec3(0.41, 0.37, 0.32) * (0.76 + 0.48 * ridgeDetail);
-        vec3 coolValley  = vec3(0.21, 0.24, 0.29) * (0.82 + 0.28 * mesoN);
-        float ridgeLit = smoothstep(0.22, 0.78, ridgeDetail + (0.5 - slope) * 0.25);
+        float rockMask = clamp(smoothstep(0.07, 0.24, slope) * mtnMask + smoothstep(315.0, 460.0, vTerrWorld.y) * 0.72, 0.0, 1.0);
+        vec3 warmGranite = vec3(0.135, 0.122, 0.104) * (0.70 + 0.58 * ridgeDetail);
+        vec3 coolValley  = vec3(0.042, 0.052, 0.068) * (0.78 + 0.32 * mesoN);
+        float ridgeLit = smoothstep(0.20, 0.76, ridgeDetail + (0.5 - slope) * 0.25);
         vec3 alpineRockCol = mix(coolValley, warmGranite, ridgeLit);
-        diffuseColor.rgb = mix(diffuseColor.rgb, alpineRockCol, rockMask * 0.78);
+        diffuseColor.rgb = mix(diffuseColor.rgb, alpineRockCol, rockMask * 0.90);
+        float snowCap = smoothstep(560.0, 720.0, vTerrWorld.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.58, 0.64) * (0.9 + 0.15 * ridgeDetail), snowCap * (1.0 - smoothstep(0.25, 0.52, slope)) * 0.75);
 
-        // 3. Fine organic turf/gravel/soil grain smoothly band-limited with distance (zero sparkle crawl!)
-        diffuseColor.rgb *= (0.86 + 0.20 * detailN + 0.095 * (microN - 0.5) * nearFade);
+        // 8. Fine organic grain smoothly band-limited with distance (zero sparkle crawl!)
+        diffuseColor.rgb *= (0.90 + 0.16 * detailN + 0.09 * (microN - 0.5) * nearFade);
 
-        // 4. Drifting soft cloud shadows projected naturally onto the landscape
-        float cShadowN = texture2D(uTerrNoiseTex, (vTerrWorld.xz + uCloudShadowOffset) * 0.000048).b;
+        // 9. Drifting soft cloud shadows projected naturally onto the landscape
+        float cShadowN = texture2D(uTerrNoiseTex, (pXZ + uCloudShadowOffset) * 0.000048).b;
         float cThresh = mix(0.72, 0.28, clamp(uCloudCoverage, 0.0, 1.0));
         float cloudShade = smoothstep(cThresh, cThresh + 0.24, cShadowN) * clamp(uCloudCoverage * 0.80, 0.0, 0.55);
-        diffuseColor.rgb *= (1.0 - cloudShade * 0.32);`
+        diffuseColor.rgb *= (1.0 - cloudShade * 0.34);`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        // World-space finite-difference geological ridge/crag normal perturbation (velvety matte grass near CYMX!)
+        float nCamDist = length(vViewPosition);
+        float mtnBumpW = clamp(smoothstep(60.0, 195.0, vTerrWorld.y) * 1.85 + smoothstep(0.05, 0.20, 1.0 - clamp(vTerrNorm.y, 0.0, 1.0)) * 0.95, 0.0, 1.95);
+        float microBumpW = (1.0 - smoothstep(160.0, 1200.0, nCamDist)) * 0.07;
+        vec2 bp = vTerrWorld.xz;
+        float epsMacro = 24.0;
+        float epsCrag = 8.0;
+        float r0 = 1.0 - abs(texture2D(uTerrNoiseTex, bp * 0.00075).r * 2.0 - 1.0);
+        float rx = 1.0 - abs(texture2D(uTerrNoiseTex, (bp + vec2(epsMacro, 0.0)) * 0.00075).r * 2.0 - 1.0);
+        float rz = 1.0 - abs(texture2D(uTerrNoiseTex, (bp + vec2(0.0, epsMacro)) * 0.00075).r * 2.0 - 1.0);
+        float c0 = texture2D(uTerrNoiseTex, bp * 0.0032).g;
+        float cx = texture2D(uTerrNoiseTex, (bp + vec2(epsCrag, 0.0)) * 0.0032).g;
+        float cz = texture2D(uTerrNoiseTex, (bp + vec2(0.0, epsCrag)) * 0.0032).g;
+        float dHdx = ((rx - r0) * 1.85 + (cx - c0) * 0.82) * mtnBumpW;
+        float dHdz = ((rz - r0) * 1.85 + (cz - c0) * 0.82) * mtnBumpW;
+        if (microBumpW > 0.005) {
+          float f0 = texture2D(uTerrNoiseTex, bp * 0.018).a;
+          float fx = texture2D(uTerrNoiseTex, (bp + vec2(2.5, 0.0)) * 0.018).a;
+          float fz = texture2D(uTerrNoiseTex, (bp + vec2(0.0, 2.5)) * 0.018).a;
+          dHdx += (fx - f0) * microBumpW;
+          dHdz += (fz - f0) * microBumpW;
+        }
+        vec3 pertView = (vAxisXView * dHdx + vAxisZView * dHdz) * 1.15;
+        normal = normalize(normal - pertView);`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        float snowMask = smoothstep(385.0, 485.0, vTerrWorld.y);
+        float snowMask = smoothstep(560.0, 720.0, vTerrWorld.y);
         float wetShoreRough = 1.0 - smoothstep(5.5, 8.2, vTerrWorld.y);
-        roughnessFactor = mix(roughnessFactor, 0.30, wetShoreRough * 0.75);
-        roughnessFactor = mix(roughnessFactor, 0.62, snowMask * 0.65);`
+        roughnessFactor = 0.96;
+        roughnessFactor = mix(roughnessFactor, 0.28, wetShoreRough * 0.78);
+        roughnessFactor = mix(roughnessFactor, 0.65, snowMask * 0.65);`
       );
   };
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
@@ -830,8 +1117,8 @@ function* buildTerrainWorldGen(worldRoot) {
   const worldPropGeos = [];
   const highwayPoleTransforms = []; // [x, y, z, yaw] -> 1 InstancedMesh of slender cobra-head highway streetlight poles!
 
-  // Exact barycentric height sampler against the rendered 256x256 terrain mesh triangles
-  // Guarantees ZERO road polygons can ever get buried underneath coarse 101.5 m terrain triangles!
+  // Exact barycentric height sampler against the rendered 288x288 terrain mesh triangles
+  // Guarantees ZERO road polygons can ever get buried underneath coarse terrain triangles!
   const halfTerrain = terrainSpan * 0.5;
   const cellSize = terrainSpan / segs;
   const stride = segs + 1;
@@ -858,14 +1145,13 @@ function* buildTerrainWorldGen(worldRoot) {
   const sampleRoadGroundY = (x, z) => Math.max(sampleMeshTerrainY(x, z), getTerrainHeight(x, z));
 
   // =========================================================================
-  // AUTHENTIC MONTREAL SKYLINE + SHARED 1024x1024 PBR ARCHITECTURAL FACADE ATLAS
-  // Replaces generic cyan/yellow boxes with 4 Montreal facade styles + PMREM sky reflections!
+  // AUTHENTIC MONTREAL SKYLINE + SHARED 1024x1024 PBR FACADE ATLAS + 512x512 ROOF ATLAS
+  // Seamless WebGL2 textureGrad tiling -> ZERO stretched windows, textured roofs & street-level AO!
   // =========================================================================
   const facadeAtlas = createMontrealFacadeAtlas();
+  const roofAtlasTex = createBuildingRoofTexture();
   const montrealTowerMat = new THREE.MeshStandardMaterial({
     map: facadeAtlas.map,
-    bumpMap: facadeAtlas.bumpMap,
-    bumpScale: 0.018,
     roughnessMap: facadeAtlas.roughnessMap,
     metalnessMap: facadeAtlas.metalnessMap,
     emissive: 0xffffff,
@@ -873,58 +1159,108 @@ function* buildTerrainWorldGen(worldRoot) {
     emissiveIntensity: 0.55,
     roughness: 1.0,
     metalness: 1.0,
-    envMapIntensity: 1.38
+    envMapIntensity: 1.65
   });
   montrealTowerMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uRoofMap = { value: roofAtlasTex };
+    shader.uniforms.uHasRoofMap = { value: roofAtlasTex ? 1.0 : 0.0 };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aFacadeStyle;\nattribute float aFloorScale;\nvarying float vIsRoof;')
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute float aFacadeStyle;
+        attribute float aFloorScale;
+        attribute float aWidthScale;
+        varying float vIsRoof;
+        varying float vFacadeStyle;
+        varying float vWallH;
+        varying vec2 vRawWallUv;
+        varying vec2 vRoofUv;`
+      )
       .replace(
         '#include <uv_vertex>',
         `#include <uv_vertex>
         vIsRoof = step(0.5, normal.y);
-        float fCol = mod(aFacadeStyle, 2.0);
-        float fRow = floor(aFacadeStyle * 0.5);
-        float scaledV = clamp(uv.y * aFloorScale, 0.0, 1.0);
-        vec2 atlUv = vec2(fCol * 0.5 + 0.008 + uv.x * 0.484, (1.0 - fRow * 0.5 - 0.008) - (1.0 - scaledV) * 0.484);
-        #ifdef USE_MAP
-          vMapUv = atlUv;
-        #endif
-        #ifdef USE_BUMPMAP
-          vBumpMapUv = atlUv;
-        #endif
-        #ifdef USE_EMISSIVEMAP
-          vEmissiveMapUv = atlUv;
-        #endif
-        #ifdef USE_ROUGHNESSMAP
-          vRoughnessMapUv = atlUv;
-        #endif
-        #ifdef USE_METALNESSMAP
-          vMetalnessMapUv = atlUv;
-        #endif`
+        vFacadeStyle = aFacadeStyle;
+        vWallH = uv.y;
+        vRawWallUv = vec2(uv.x * aWidthScale, uv.y * aFloorScale);
+        float rCol = mod(aFacadeStyle, 2.0);
+        float rRow = floor(aFacadeStyle * 0.5);
+        vRoofUv = vec2(rCol * 0.5 + 0.015 + uv.x * 0.47, (1.0 - rRow * 0.5 - 0.015) - (1.0 - uv.y) * 0.47);`
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vIsRoof;')
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform sampler2D uRoofMap;
+        uniform float uHasRoofMap;
+        varying float vIsRoof;
+        varying float vFacadeStyle;
+        varying float vWallH;
+        varying vec2 vRawWallUv;
+        varying vec2 vRoofUv;`
+      )
       .replace(
         '#include <map_fragment>',
-        `#include <map_fragment>
+        `float fColQ = mod(floor(vFacadeStyle + 0.5), 2.0);
+        float fRowQ = floor((vFacadeStyle + 0.5) * 0.5);
+        vec2 qOrigin = vec2(fColQ * 0.5 + 0.008, 0.508 - fRowQ * 0.5);
+        vec2 fLocal = clamp(fract(vRawWallUv), 0.015, 0.985);
+        vec2 qUv = qOrigin + fLocal * 0.484;
+        vec2 qDdx = dFdx(vRawWallUv) * 0.484;
+        vec2 qDdy = dFdy(vRawWallUv) * 0.484;
         if (vIsRoof > 0.5) {
-          diffuseColor.rgb = vec3(0.24, 0.25, 0.27);
+          if (uHasRoofMap > 0.5) {
+            diffuseColor *= texture2D(uRoofMap, vRoofUv);
+          } else {
+            diffuseColor.rgb *= vec3(0.36, 0.37, 0.39);
+          }
+        } else {
+          #ifdef USE_MAP
+            diffuseColor *= textureGrad(map, qUv, qDdx, qDdy);
+          #endif
+        }`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        if (vIsRoof < 0.5) {
+          float streetAo = mix(0.46, 1.0, smoothstep(0.0, 0.30, vWallH));
+          float corniceAo = mix(0.84, 1.0, 1.0 - smoothstep(0.95, 1.0, vWallH));
+          diffuseColor.rgb *= streetAo * corniceAo;
         }`
       )
       .replace(
         '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        if (vIsRoof > 0.5) roughnessFactor = 0.88;`
+        `float roughnessFactor = roughness;
+        if (vIsRoof > 0.5) {
+          roughnessFactor = 0.86;
+        } else {
+          #ifdef USE_ROUGHNESSMAP
+            roughnessFactor *= textureGrad(roughnessMap, qUv, qDdx, qDdy).g;
+          #endif
+        }`
       )
       .replace(
         '#include <metalnessmap_fragment>',
-        `#include <metalnessmap_fragment>
-        if (vIsRoof > 0.5) metalnessFactor = 0.06;`
+        `float metalnessFactor = metalness;
+        if (vIsRoof > 0.5) {
+          metalnessFactor = 0.08;
+        } else {
+          #ifdef USE_METALNESSMAP
+            metalnessFactor *= textureGrad(metalnessMap, qUv, qDdx, qDdy).b;
+          #endif
+        }`
       )
       .replace(
         '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-        if (vIsRoof > 0.5) totalEmissiveRadiance = vec3(0.0);`
+        `if (vIsRoof > 0.5) {
+          totalEmissiveRadiance = vec3(0.0);
+        } else {
+          #ifdef USE_EMISSIVEMAP
+            totalEmissiveRadiance *= textureGrad(emissiveMap, qUv, qDdx, qDdy).rgb;
+          #endif
+        }`
       );
   };
 
@@ -940,51 +1276,28 @@ function* buildTerrainWorldGen(worldRoot) {
     vertexColors: true,
     roughness: 1.0,
     metalness: 1.0,
-    envMapIntensity: 1.48
+    envMapIntensity: 1.65
   });
 
   const numTowers = 520;
   const numSetbacks = 180; // Architectural stepped upper tiers & podiums on tall Montreal towers!
-  const numMidrise = 15500; // Full capacity across ALL 10 continuous Greater Montreal metropolitan districts (1 draw call!)
+  const numMidrise = 15500;
   const totalCityBldgs = numTowers + numSetbacks + numMidrise;
   const boxUnit = new THREE.BoxGeometry(1, 1, 1);
   boxUnit.translate(0, 0.5, 0);
   const cityBoxGeo = boxUnit.clone();
   const facadeStyles = new Float32Array(totalCityBldgs);
   const floorScales = new Float32Array(totalCityBldgs);
+  const widthScales = new Float32Array(totalCityBldgs);
   cityBoxGeo.setAttribute('aFacadeStyle', new THREE.InstancedBufferAttribute(facadeStyles, 1));
   cityBoxGeo.setAttribute('aFloorScale', new THREE.InstancedBufferAttribute(floorScales, 1));
+  cityBoxGeo.setAttribute('aWidthScale', new THREE.InstancedBufferAttribute(widthScales, 1));
   const cityBuildingsMesh = new THREE.InstancedMesh(cityBoxGeo, montrealTowerMat, totalCityBldgs);
   cityBuildingsMesh.frustumCulled = false;
   cityBuildingsMesh.castShadow = false;
   cityBuildingsMesh.receiveShadow = false;
   const spireGeo = new THREE.CylinderGeometry(0.32, 0.65, 20, 6);
   spireGeo.translate(0, 10, 0);
-
-  // Ten Continuous, Interconnected Greater Montreal Metropolitan Urban Districts (100% clear of ICAO runways & water!)
-  // Transforms the basin into a sprawling North American metropolis with zero sparse gaps between cores!
-  const cityDistricts = [
-    // 1. Downtown Montreal Core & Griffintown / Old Montreal (Dense skyscraper skyline!)
-    { cx: -1580, cz: -4780, rx: 1440, rz: 1080, r: 1440, maxH: 158, towerShare: 0.42, grid: 120, allowHighrise: true },
-    // 2. Saint-Laurent / Midtown Montreal (Bridges directly into Downtown Montreal along A-15 / A-40!)
-    { cx: -1920, cz: -2800, rx: 1080, rz:  960, r: 1080, maxH:  76, towerShare: 0.13, grid: 120, allowHighrise: true },
-    // 3. East Montreal / Olympic Park / Hochelaga (Expanded dense mid-rise & residential towers!)
-    { cx:  2520, cz: -4260, rx: 1080, rz:  840, r: 1080, maxH:  66, towerShare: 0.09, grid: 120, allowHighrise: true },
-    // 4. Longueuil / South Shore Waterfront Core (East landing of Champlain Bridge along A-132!)
-    { cx:  4480, cz: -1420, rx:  720, rz: 1080, r: 1080, maxH:  78, towerShare: 0.10, grid: 120, allowHighrise: true },
-    // 5. Brossard / Mirabel East Urban-Commercial Hub (Right beside CYMX East Logistics & Airport Expressway!)
-    { cx:  1940, cz:  3260, rx: 1200, rz: 1320, r: 1320, maxH:  54, towerShare: 0.09, grid: 120, allowHighrise: true },
-    // 6. Laval / West Mirabel Urban Hub (West of Autoroute 15 & CYMX West Logistics!)
-    { cx: -2340, cz:  3180, rx: 1200, rz: 1320, r: 1320, maxH:  56, towerShare: 0.09, grid: 120, allowHighrise: true },
-    // 7. South Autoroute 50 East Urban Belt (Flanking east side of CYMX south approach!)
-    { cx:  1740, cz:  5860, rx: 1080, rz:  600, r: 1080, maxH:  36, towerShare: 0.00, grid: 120, allowHighrise: false },
-    // 8. South Autoroute 50 West Urban Belt (Flanking west side of CYMX south approach!)
-    { cx: -1960, cz:  5820, rx: 1080, rz:  600, r: 1080, maxH:  36, towerShare: 0.00, grid: 120, allowHighrise: false },
-    // 9. Chomedey / Central West Connector (Bridges Laval seamlessly northward into Midtown along A-15 & A-13!)
-    { cx: -2160, cz:   520, rx:  960, rz: 1080, r: 1080, maxH:  48, towerShare: 0.04, grid: 120, allowHighrise: true },
-    // 10. Saint-Hubert / South Shore Central Connector (Bridges Longueuil seamlessly into Mirabel East along A-132!)
-    { cx:  4160, cz:  1080, rx:  600, rz: 1200, r: 1200, maxH:  44, towerShare: 0.04, grid: 120, allowHighrise: true }
-  ];
 
   // =========================================================================
   // 3D QUEBEC AUTOROUTE, URBAN STREET GRID, BRIDGES & AIRPORT BOULEVARD NETWORK
@@ -1182,33 +1495,60 @@ function* buildTerrainWorldGen(worldRoot) {
     }
   };
 
-  // 1. Cleanly Bounded Rectangular Urban Street Grids Inside All 10 Greater Montreal Districts
-  // Strictly clipped to dry buildable land (minGroundY = WATER_LEVEL + 3.5) so zero empty street squares extend over lake edges!
+  // 1. Organically Clipped Urban Street Grids Inside All 10 Greater Montreal Districts
+  // Breaks apart sharp 90° rectangular Lego district edges into organic metropolitan silhouettes!
+  const urbanBoulevardSegs = [];
   cityDistricts.forEach((d) => {
     const step = d.grid;
     const halfX = Math.floor(d.rx / step) * step;
     const halfZ = Math.floor(d.rz / step) * step;
-    // North-South Avenues cleanly bounded between [cz - halfZ .. cz + halfZ]
+    // North-South Avenues clipped organically per 120 m segment
     for (let ox = -halfX; ox <= halfX; ox += step) {
-      const isPerim = Math.abs(ox) === halfX;
-      const isMain = ox === 0 || isPerim;
-      pushRoadPolyline([[d.cx + ox, d.cz - halfZ], [d.cx + ox, d.cz + halfZ]], {
-        width: isMain ? 19.0 : 13.5,
-        lampSpacing: isMain ? 120 : 190,
-        deckLift: isMain ? 1.16 : 1.02,
-        minGroundY: WATER_LEVEL + 3.5
-      });
+      const isMain = ox === 0 || Math.abs(ox) % (step * 3) === 0;
+      const xW = d.cx + ox;
+      let runStart = null;
+      for (let oz = -halfZ; oz < halfZ; oz += step) {
+        const zA = d.cz + oz, zB = d.cz + oz + step;
+        const inside = isInOrganicDistrict(d, xW, (zA + zB) * 0.5, 0.96);
+        if (inside && runStart === null) runStart = zA;
+        if ((!inside || oz + step >= halfZ) && runStart !== null) {
+          const runEnd = inside ? zB : zA;
+          if (runEnd - runStart >= step) {
+            pushRoadPolyline([[xW, runStart], [xW, runEnd]], {
+              width: isMain ? 18.0 : 12.5,
+              lampSpacing: isMain ? 120 : 210,
+              deckLift: isMain ? 1.16 : 1.02,
+              minGroundY: WATER_LEVEL + 3.5
+            });
+            if (isMain) urbanBoulevardSegs.push([[xW, runStart], [xW, runEnd], 9.0]);
+          }
+          runStart = null;
+        }
+      }
     }
-    // East-West Cross-Streets cleanly bounded between [cx - halfX .. cx + halfX]
+    // East-West Cross-Streets clipped organically per 120 m segment
     for (let oz = -halfZ; oz <= halfZ; oz += step) {
-      const isPerim = Math.abs(oz) === halfZ;
-      const isMain = oz === 0 || isPerim;
-      pushRoadPolyline([[d.cx - halfX, d.cz + oz], [d.cx + halfX, d.cz + oz]], {
-        width: isMain ? 19.0 : 13.5,
-        lampSpacing: isMain ? 120 : 190,
-        deckLift: isMain ? 1.22 : 1.08,
-        minGroundY: WATER_LEVEL + 3.5
-      });
+      const isMain = oz === 0 || Math.abs(oz) % (step * 3) === 0;
+      const zW = d.cz + oz;
+      let runStart = null;
+      for (let ox = -halfX; ox < halfX; ox += step) {
+        const xA = d.cx + ox, xB = d.cx + ox + step;
+        const inside = isInOrganicDistrict(d, (xA + xB) * 0.5, zW, 0.96);
+        if (inside && runStart === null) runStart = xA;
+        if ((!inside || ox + step >= halfX) && runStart !== null) {
+          const runEnd = inside ? xB : xA;
+          if (runEnd - runStart >= step) {
+            pushRoadPolyline([[runStart, zW], [runEnd, zW]], {
+              width: isMain ? 18.0 : 12.5,
+              lampSpacing: isMain ? 120 : 210,
+              deckLift: isMain ? 1.22 : 1.08,
+              minGroundY: WATER_LEVEL + 3.5
+            });
+            if (isMain) urbanBoulevardSegs.push([[runStart, zW], [runEnd, zW], 9.0]);
+          }
+          runStart = null;
+        }
+      }
     }
   });
 
@@ -1414,13 +1754,37 @@ function* buildTerrainWorldGen(worldRoot) {
     return false;
   };
 
-  // Natural muted architectural tint palettes (true-to-life urban slate, weathered limestone & muted blue-grey — ZERO neon!)
-  const towerTints = [0xc8d1da, 0xbec7d0, 0xd0d5da, 0xcac4bc, 0xbfb9b0, 0xc2cbd4];
-  const midriseTints = [0xcfc8be, 0xc2b8ab, 0xb9ad9e, 0xbec4cb, 0xb39e90, 0xc9c3ba];
+  // Fast distance check to closest road segment (lets roadside trees sit cleanly beside THEIR road without overlapping another!)
+  const minDistToAnyRoad = (px, pz) => {
+    let best = Infinity;
+    for (let i = 0; i < roadSegmentsForTreeClear.length; i++) {
+      const seg = roadSegmentsForTreeClear[i];
+      const hw = seg.halfW - 13; // recover physical road half-width
+      const minX = Math.min(seg.x0, seg.x1) - hw - 18;
+      const maxX = Math.max(seg.x0, seg.x1) + hw + 18;
+      if (px < minX || px > maxX) continue;
+      const minZ = Math.min(seg.z0, seg.z1) - hw - 18;
+      const maxZ = Math.max(seg.z0, seg.z1) + hw + 18;
+      if (pz < minZ || pz > maxZ) continue;
+      const dx = seg.x1 - seg.x0, dz = seg.z1 - seg.z0;
+      const l2 = dx * dx + dz * dz;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - seg.x0) * dx + (pz - seg.z0) * dz) / l2)) : 0;
+      const cx = seg.x0 + t * dx, cz = seg.z0 + t * dz;
+      const edgeDist = Math.hypot(px - cx, pz - cz) - hw;
+      if (edgeDist < best) best = edgeDist;
+    }
+    return best;
+  };
+
+  // High-value calibrated architectural tints (keeps glass, limestone & brick luminous in midday sunlight!)
+  const towerTints = [0xe6ecf2, 0xf2eee8, 0xdce3ec, 0xeee8df, 0xe2e7ed, 0xf4f0e9];
+  const midriseTints = [0xf0ece5, 0xe8e1d7, 0xeee8df, 0xe2e6ec, 0xeadcd2, 0xf4f0e9];
+  const houseTints = [0xe8dfd2, 0xd9c2b2, 0xcfd6dc, 0xe5d6bc, 0xc7cfbe, 0xdcd5cc, 0xd1bdb4, 0xf0ece4];
 
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
   const extraRedBeacons = [];
+  const houseInstances = []; // { x, y, z, w, h, d, rotY, tint }
   const isClearOfHeroLandmarks = (bx, bz, pad = 16) => {
     for (let i = 0; i < montreal.heroExclusions.length; i++) {
       const ex = montreal.heroExclusions[i];
@@ -1431,7 +1795,7 @@ function* buildTerrainWorldGen(worldRoot) {
 
   let bIdx = 0;
   let tCount = 0, setbackCount = 0;
-  // 1. Multi-Core Greater Montreal High-Rises & Secondary Skyline Nodes (Downtown, Midtown, Olympic Park, Longueuil, Brossard & Laval!)
+  // 1. Multi-Core Greater Montreal High-Rises & Secondary Skyline Nodes (organic district boundaries!)
   cityDistricts.forEach((dist, dIdx) => {
     if (!dist.allowHighrise || !dist.towerShare) return;
     const targetForDist = Math.round(numTowers * dist.towerShare);
@@ -1442,13 +1806,14 @@ function* buildTerrainWorldGen(worldRoot) {
       const rxOff = (hash2(att * 3.7 + dIdx * 13, placed * 0.9) * 2 - 1) * (dist.rx - 50);
       const rzOff = (hash2(att * 5.3, placed * 1.7 + dIdx * 19) * 2 - 1) * (dist.rz - 50);
       const normR = Math.hypot(rxOff / dist.rx, rzOff / dist.rz);
-      if (normR > 0.94) continue;
+      if (normR > 0.92) continue;
 
       const isSlab = hash2(att * 5.9, placed * 2.3 + dIdx) > 0.56;
       const w = isSlab ? (28 + hash2(att * 7.1, 1.3 + dIdx) * 24) : (18 + hash2(att * 7.1, 1.3 + dIdx) * 17);
       const d = isSlab ? (18 + hash2(att * 2.9, 4.7 + dIdx) * 14) : (18 + hash2(att * 2.9, 4.7 + dIdx) * 17);
       const [bx, bz] = snapToCityBlock(dist, dist.cx + rxOff, dist.cz + rzOff, Math.max(w, d) * 0.52);
 
+      if (!isInOrganicDistrict(dist, bx, bz, 0.94)) continue;
       if (!isClearOfAirports(bx, bz, dIdx === 0 ? 220 : 140, true) || !isClearOfHeroLandmarks(bx, bz, Math.max(w, d) * 0.5)) continue;
       if (isNearRoadSegment(bx, bz)) continue;
       const gh = getTerrainHeight(bx, bz);
@@ -1474,7 +1839,8 @@ function* buildTerrainWorldGen(worldRoot) {
       dummy.updateMatrix();
       cityBuildingsMesh.setMatrixAt(bIdx, dummy.matrix);
       facadeStyles[bIdx] = fStyle;
-      floorScales[bIdx] = Math.min(1.0, Math.max(0.28, baseH / 96.0));
+      floorScales[bIdx] = Math.max(0.5, Math.round(baseH / 38.0));
+      widthScales[bIdx] = Math.max(0.5, Math.round(Math.max(w, d) / 22.0));
       col.setHex(bTint);
       cityBuildingsMesh.setColorAt(bIdx, col);
       bIdx++;
@@ -1487,20 +1853,21 @@ function* buildTerrainWorldGen(worldRoot) {
         dummy.updateMatrix();
         cityBuildingsMesh.setMatrixAt(bIdx, dummy.matrix);
         facadeStyles[bIdx] = fStyle;
-        floorScales[bIdx] = Math.min(1.0, Math.max(0.22, stepH / 96.0));
+        floorScales[bIdx] = Math.max(0.4, Math.round(stepH / 38.0));
+        widthScales[bIdx] = Math.max(0.4, Math.round(Math.max(topW, topD) / 22.0));
         col.setHex(bTint);
         cityBuildingsMesh.setColorAt(bIdx, col);
-        worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3b424c, bx, gh - 2.0 + baseH, bz, w * 1.01, 1.1, d * 1.01, 0, rotY, 0));
+        worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x4b535e, bx, gh - 2.0 + baseH, bz, w * 1.01, 1.1, d * 1.01, 0, rotY, 0));
         setbackCount++;
         bIdx++;
       }
 
       const phH = 4.0 + hash2(att, 3.3 + dIdx) * 6.5;
-      worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3b424c, bx, gh - 2.0 + h, bz, topW * 1.02, 1.4, topD * 1.02, 0, rotY, 0));
-      worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x2f353e, bx, gh - 2.0 + h + 1.2, bz, topW * 0.58, phH, topD * 0.58, 0, rotY, 0));
+      worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x464e58, bx, gh - 2.0 + h, bz, topW * 1.02, 1.4, topD * 1.02, 0, rotY, 0));
+      worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x626a74, bx, gh - 2.0 + h + 1.2, bz, topW * 0.52, phH, topD * 0.52, 0, rotY, 0));
 
       if (h > 84) {
-        worldPropGeos.push(bakeColoredWorldGeo(spireGeo, 0x626c78, bx, gh - 2.0 + h + phH + 1.0, bz, 1, 1, 1));
+        worldPropGeos.push(bakeColoredWorldGeo(spireGeo, 0x76808c, bx, gh - 2.0 + h + phH + 1.0, bz, 1, 1, 1));
         extraRedBeacons.push([bx, gh - 2.0 + h + phH + 21.5, bz, hash2(bx, bz)]);
       }
 
@@ -1511,14 +1878,33 @@ function* buildTerrainWorldGen(worldRoot) {
   });
   spireGeo.dispose();
 
-  // 2. Dense Zero-Empty-Lot Urban City Landscape Across ALL 10 Metropolitan Districts!
-  //    Every single square block between city roads becomes one of 3 authentic urban uses (ZERO empty bare squares!):
-  //      (A) Lush Municipal Urban Park / Sports Field / Tree-Lined Civic Square (~9.5% of blocks + low-height approach blocks)
-  //      (B) Paved Surface Parking Lot with Parked Cars, Lighting & Corner Commercial Pavilion (~7% of blocks)
-  //      (C) Full 4-Quadrant Montreal Perimeter-Block Urban Mid-Rises on a Continuous Weathered Concrete/Asphalt Plinth (~83.5%)
+  // 2. Organic Multi-Archetype Montreal Urban & Residential City Blocks Across ALL 10 Districts!
+  //    Eliminates sharp 90° baseplates & robotic 4-identical-cube stamps using 5 architectural archetypes:
+  //      (A) Municipal Urban Park / Sports Field / Tree-Lined Civic Square
+  //      (B) Paved Surface Parking Lot + Parked Cars + Corner Commercial Pavilion
+  //      (C) Montreal Perimeter Courtyard Apartment Block (elongated L/U heritage brick & limestone!)
+  //      (D) Mixed Commercial Corner + Gabled Residential Triplexes
+  //      (E) Residential Suburban Block (pitched-roof gabled houses + backyard shade trees!)
   let mCount = 0;
   const parkTreeCoords = [];
   const parkedCarColors = [0x6c747e, 0x3b424c, 0xa8aeb6, 0x5c4743, 0x445260, 0x878d96];
+  const pushCityBox = (bx, gy, bz, w, h, d, rotY, fStyle, tintHex) => {
+    if (bIdx >= totalCityBldgs) return false;
+    dummy.position.set(bx, gy - 2.0, bz);
+    dummy.scale.set(w, h, d);
+    dummy.rotation.set(0, rotY, 0);
+    dummy.updateMatrix();
+    cityBuildingsMesh.setMatrixAt(bIdx, dummy.matrix);
+    facadeStyles[bIdx] = fStyle;
+    floorScales[bIdx] = Math.max(0.35, Math.min(3.5, h / 32.0));
+    widthScales[bIdx] = Math.max(0.45, Math.min(4.0, Math.max(w, d) / 20.0));
+    col.setHex(tintHex);
+    cityBuildingsMesh.setColorAt(bIdx, col);
+    bIdx++;
+    mCount++;
+    return true;
+  };
+
   cityDistricts.forEach((dist, dIdx) => {
     const step = dist.grid;
     const halfX = Math.floor(dist.rx / step) * step;
@@ -1527,24 +1913,24 @@ function* buildTerrainWorldGen(worldRoot) {
       for (let gz = -halfZ; gz < halfZ && bIdx < totalCityBldgs; gz += step) {
         const blkCx = dist.cx + gx + step * 0.5;
         const blkCz = dist.cz + gz + step * 0.5;
+        // Organic noise-warped city edge — ZERO sharp 90° Lego baseplate corners!
+        if (!isInOrganicDistrict(dist, blkCx, blkCz, 0.96)) continue;
         if (!isClearOfHeroLandmarks(blkCx, blkCz, 40)) continue;
-        // Skip blocks sitting inside an immediate runway/apron fence
         if (!isClearOfAirports(blkCx, blkCz, 75, false)) continue;
         const ghBlk = sampleRoadGroundY(blkCx, blkCz);
         if (ghBlk <= WATER_LEVEL + 3.2 || ghBlk > 148) continue;
 
+        const core = Math.max(0, 1.0 - Math.hypot((blkCx - dist.cx) / dist.rx, (blkCz - dist.cz) / dist.rz));
         const blkMaxH = getMaxBuildingHeightAt(blkCx, blkCz, 85);
         const blkRoll = hash2((blkCx * 0.019) + dIdx * 3.7, (blkCz * 0.019) - dIdx * 2.3);
 
         // (A) Authentic Municipal Urban Park / Sports Field / Tree-Lined Civic Plaza
         if (blkMaxH < 8.5 || blkRoll < 0.095) {
-          // Lush muted park grass pad grounded cleanly above terrain mesh
-          worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3d5437, blkCx, ghBlk - 2.6, blkCz, 94, 2.98, 94));
+          worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x354b30, blkCx, ghBlk - 2.6, blkCz, 92, 2.98, 92));
           const isSportsField = hash2(blkCx * 0.07, blkCz * 0.11) > 0.48;
           if (isSportsField) {
-            // Community soccer / athletics turf pitch + crisp off-white pitch markings + compact bleacher/pavilion!
             worldPropGeos.push(
-              bakeColoredWorldGeo(boxUnit, 0x44633a, blkCx, ghBlk + 0.40, blkCz, 66, 0.12, 46),
+              bakeColoredWorldGeo(boxUnit, 0x3e5c35, blkCx, ghBlk + 0.40, blkCz, 66, 0.12, 46),
               bakeColoredWorldGeo(boxUnit, 0xd8dde2, blkCx, ghBlk + 0.52, blkCz - 22.2, 64, 0.06, 0.8),
               bakeColoredWorldGeo(boxUnit, 0xd8dde2, blkCx, ghBlk + 0.52, blkCz + 22.2, 64, 0.06, 0.8),
               bakeColoredWorldGeo(boxUnit, 0xd8dde2, blkCx - 31.8, ghBlk + 0.52, blkCz, 0.8, 0.06, 45),
@@ -1556,12 +1942,11 @@ function* buildTerrainWorldGen(worldRoot) {
               parkTreeCoords.push([blkCx - 38, blkCz - 34], [blkCx + 38, blkCz - 34], [blkCx - 38, blkCz + 34], [blkCx + 38, blkCz + 34]);
             }
           } else {
-            // Tree-lined Civic Square with criss-crossing pedestrian concrete footpaths + central granite plaza!
             worldPropGeos.push(
-              bakeColoredWorldGeo(boxUnit, 0x9fa6ae, blkCx, ghBlk + 0.40, blkCz, 90, 0.10, 5.2),
-              bakeColoredWorldGeo(boxUnit, 0x9fa6ae, blkCx, ghBlk + 0.40, blkCz, 5.2, 0.10, 90),
-              bakeColoredWorldGeo(boxUnit, 0x8d959e, blkCx, ghBlk + 0.44, blkCz, 24, 0.14, 24),
-              bakeColoredWorldGeo(boxUnit, 0x5c6670, blkCx, ghBlk + 0.55, blkCz, 7.5, 1.2, 7.5)
+              bakeColoredWorldGeo(boxUnit, 0x8f969e, blkCx, ghBlk + 0.40, blkCz, 88, 0.10, 5.0),
+              bakeColoredWorldGeo(boxUnit, 0x8f969e, blkCx, ghBlk + 0.40, blkCz, 5.0, 0.10, 88),
+              bakeColoredWorldGeo(boxUnit, 0x808790, blkCx, ghBlk + 0.44, blkCz, 22, 0.14, 22),
+              bakeColoredWorldGeo(boxUnit, 0x5c6670, blkCx, ghBlk + 0.55, blkCz, 7.0, 1.2, 7.0)
             );
             if (blkMaxH >= 14) {
               parkTreeCoords.push(
@@ -1575,29 +1960,17 @@ function* buildTerrainWorldGen(worldRoot) {
         }
 
         // (B) Urban Paved Surface Parking Lot + Parked Cars + Corner Commercial Retail Building
-        if (blkRoll < 0.165) {
+        if (blkRoll < 0.16 && core > 0.25) {
           worldPropGeos.push(
-            bakeColoredWorldGeo(boxUnit, 0x363c44, blkCx, ghBlk - 2.6, blkCz, 94, 3.00, 94),
-            bakeColoredWorldGeo(boxUnit, 0x7e8690, blkCx, ghBlk + 0.40, blkCz - 45.5, 94, 0.22, 1.8),
-            bakeColoredWorldGeo(boxUnit, 0x7e8690, blkCx, ghBlk + 0.40, blkCz + 45.5, 94, 0.22, 1.8)
+            bakeColoredWorldGeo(boxUnit, 0x3b414a, blkCx, ghBlk - 2.6, blkCz, 92, 3.00, 92),
+            bakeColoredWorldGeo(boxUnit, 0x7e8690, blkCx, ghBlk + 0.40, blkCz - 44.5, 92, 0.22, 1.8),
+            bakeColoredWorldGeo(boxUnit, 0x7e8690, blkCx, ghBlk + 0.40, blkCz + 44.5, 92, 0.22, 1.8)
           );
-          // Corner 1-2 story retail/commercial pavilion
           const pavX = blkCx - 24, pavZ = blkCz - 24;
-          if (!isNearRoadSegment(pavX, pavZ) && bIdx < totalCityBldgs) {
+          if (!isNearRoadSegment(pavX, pavZ)) {
             const pavH = Math.min(blkMaxH, 8.5 + hash2(blkCx, blkCz) * 5.0);
-            dummy.position.set(pavX, ghBlk - 1.8, pavZ);
-            dummy.scale.set(34, pavH, 28);
-            dummy.rotation.set(0, 0, 0);
-            dummy.updateMatrix();
-            cityBuildingsMesh.setMatrixAt(bIdx, dummy.matrix);
-            facadeStyles[bIdx] = 1.0;
-            floorScales[bIdx] = Math.min(1.0, pavH / 64.0);
-            col.setHex(0xcbc4ba);
-            cityBuildingsMesh.setColorAt(bIdx, col);
-            bIdx++;
-            mCount++;
+            pushCityBox(pavX, ghBlk, pavZ, 34, pavH, 28, 0, 1.0, 0xeae5dc);
           }
-          // Rows of parked cars across the lot + light mast
           for (let row = 0; row < 3; row++) {
             const rz = blkCz - 8 + row * 18;
             for (let c = 0; c < 8; c++) {
@@ -1611,10 +1984,73 @@ function* buildTerrainWorldGen(worldRoot) {
           continue;
         }
 
-        // (C) Dense Montreal Perimeter-Block Mixed-Use Urban Fabric (100% paved urban block plinth + ALL 4 quadrants filled!)
-        worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x3b4149, blkCx, ghBlk - 2.6, blkCz, 94, 2.96, 94));
+        // Only place recessed dark paved block plinth in dense downtown core — outer blocks sit seamlessly on terrain shader!
+        if (core > 0.50) {
+          worldPropGeos.push(bakeColoredWorldGeo(boxUnit, 0x454c56, blkCx, ghBlk - 2.6, blkCz, 92, 2.94, 92));
+        }
+
+        // (E) Outer Residential Suburban Block: 6-8 pitched-roof gabled Montreal houses + backyard trees!
+        if ((!dist.allowHighrise && blkRoll > 0.28) || (core < 0.36 && blkRoll > 0.32)) {
+          const rows = [-26, 26];
+          rows.forEach((rzOff, rIdx) => {
+            const cols = [-30, -10, 10, 30];
+            cols.forEach((cxOff, cIdx) => {
+              if (hash2(blkCx + cxOff * 0.3, blkCz + rzOff * 0.7) < 0.12) return;
+              const hx = blkCx + cxOff + (hash2(cxOff, blkCz) - 0.5) * 3.0;
+              const hz = blkCz + rzOff + (hash2(blkCx, rzOff) - 0.5) * 3.0;
+              if (!isClearOfHeroLandmarks(hx, hz, 12) || isNearRoadSegment(hx, hz)) return;
+              const hMax = getMaxBuildingHeightAt(hx, hz, 85);
+              if (hMax < 9.0) return;
+              const gh = sampleRoadGroundY(hx, hz);
+              if (gh <= WATER_LEVEL + 3.2 || gh > 148) return;
+              const hw = 14 + hash2(hx * 0.11, hz * 0.09) * 5;
+              const hd = 10 + hash2(hz * 0.13, hx * 0.07) * 4;
+              const hh = Math.min(hMax, 7.2 + hash2(hx * 0.07, hz * 0.17) * 3.4);
+              houseInstances.push({
+                x: hx, y: gh - 1.2, z: hz,
+                w: hw, h: hh, d: hd,
+                rotY: (rIdx === 0 ? 0 : Math.PI) + (cIdx % 2 === 0 ? 0 : 0.03),
+                tint: houseTints[Math.abs(Math.round(hx + hz)) % houseTints.length]
+              });
+            });
+          });
+          if (blkMaxH >= 15) {
+            parkTreeCoords.push([blkCx - 16, blkCz], [blkCx + 16, blkCz]);
+          }
+          continue;
+        }
+
+        // (C) Montreal Perimeter Courtyard Apartment Block (elongated heritage brick & limestone wings framing a tree courtyard!)
+        if (blkRoll > 0.56 && core >= 0.36) {
+          const wings = [
+            { ox: 0, oz: -31, w: 68, d: 18, ry: 0 },
+            { ox: 0, oz:  31, w: 68, d: 18, ry: 0 },
+            { ox: -31, oz: 0, w: 18, d: 44, ry: Math.PI / 2 },
+            { ox:  31, oz: 0, w: 18, d: 44, ry: Math.PI / 2 }
+          ];
+          const wStyle = blkRoll > 0.78 ? 3.0 : 1.0;
+          const wTint = midriseTints[mCount % midriseTints.length];
+          wings.forEach((wg, wi) => {
+            if (wi === 3 && blkRoll < 0.72) return; // U-shaped open courtyard!
+            const bx = blkCx + wg.ox, bz = blkCz + wg.oz;
+            if (!isClearOfHeroLandmarks(bx, bz, 16) || isNearRoadSegment(bx, bz)) return;
+            const qMax = getMaxBuildingHeightAt(bx, bz, 85);
+            if (qMax < 9.0) return;
+            const gh = sampleRoadGroundY(bx, bz);
+            if (gh <= WATER_LEVEL + 3.2 || gh > 148) return;
+            const h = Math.min(qMax, 13 + hash2(bx * 0.05, bz * 0.13) * 18 * (0.45 + 0.55 * core));
+            pushCityBox(bx, gh, bz, wg.w, h, wg.d, 0, wStyle, wTint);
+          });
+          if (blkMaxH >= 15) {
+            parkTreeCoords.push([blkCx - 8, blkCz - 5], [blkCx + 8, blkCz + 6]);
+          }
+          continue;
+        }
+
+        // (D) Mixed Commercial Corner / Mid-Rise + Pitched-Roof Triplexes!
         const quads = [[-25, -25], [25, -25], [-25, 25], [25, 25]];
         let quadsPlaced = 0;
+        const mixTriplex = core < 0.65 && blkRoll < 0.42;
         for (let q = 0; q < quads.length && bIdx < totalCityBldgs; q++) {
           const seed = hash2((blkCx + q * 29) * 0.07, (blkCz - dIdx * 17) * 0.07);
           const bx = blkCx + quads[q][0] + (hash2(seed * 13.1, q * 4.7) - 0.5) * 4;
@@ -1626,48 +2062,129 @@ function* buildTerrainWorldGen(worldRoot) {
           const gh = sampleRoadGroundY(bx, bz);
           if (gh <= WATER_LEVEL + 3.2 || gh > 148) continue;
 
-          const w = 27 + hash2(bx * 0.11, bz * 0.09) * 14;
-          const d = 25 + hash2(bz * 0.13, bx * 0.07) * 14;
-          const core = Math.max(0, 1.0 - Math.hypot((bx - dist.cx) / dist.rx, (bz - dist.cz) / dist.rz));
+          if (mixTriplex && q >= 2) {
+            // Place pair of Montreal pitched-roof triplexes on the residential half of the block!
+            [-10, 10].forEach((ox) => {
+              const hx = bx + ox;
+              if (!isNearRoadSegment(hx, bz)) {
+                houseInstances.push({
+                  x: hx, y: gh - 1.2, z: bz,
+                  w: 15.5, h: Math.min(quadMaxH, 8.8 + hash2(hx, bz) * 3.0), d: 13.5,
+                  rotY: Math.PI / 2,
+                  tint: houseTints[Math.abs(Math.round(hx + bz)) % houseTints.length]
+                });
+              }
+            });
+            continue;
+          }
+
+          const isRect = seed > 0.45;
+          const w = isRect ? (30 + hash2(bx * 0.11, bz * 0.09) * 14) : (22 + hash2(bx * 0.11, bz * 0.09) * 12);
+          const d = isRect ? (18 + hash2(bz * 0.13, bx * 0.07) * 10) : (22 + hash2(bz * 0.13, bx * 0.07) * 12);
           const rawH = dist.allowHighrise
-            ? (12 + hash2(bx * 0.05, bz * 0.17) * 32 * (0.45 + 0.55 * core))
+            ? (13 + hash2(bx * 0.05, bz * 0.17) * 34 * (0.42 + 0.58 * core))
             : (10 + hash2(bx * 0.05, bz * 0.17) * 18 * (0.45 + 0.55 * core));
           const h = Math.min(rawH, quadMaxH);
           const rotY = Math.floor(hash2(bx * 0.19, bz * 0.23) * 4) * (Math.PI / 2);
-
-          dummy.position.set(bx, gh - 2.0, bz);
-          dummy.scale.set(w, h, d);
-          dummy.rotation.set(0, rotY, 0);
-          dummy.updateMatrix();
-          cityBuildingsMesh.setMatrixAt(bIdx, dummy.matrix);
-          // Varied authentic urban facades: brick (Q3), limestone (Q1), glass office (Q0), dark modernist (Q2)
-          facadeStyles[bIdx] = seed > 0.56 ? 3.0 : seed > 0.28 ? 1.0 : seed > 0.14 ? 0.0 : 2.0;
-          floorScales[bIdx] = Math.min(1.0, Math.max(0.22, h / 64.0));
-          col.setHex(midriseTints[mCount % midriseTints.length]);
-          cityBuildingsMesh.setColorAt(bIdx, col);
-          mCount++;
-          bIdx++;
+          const fSt = seed > 0.56 ? 3.0 : seed > 0.28 ? 1.0 : seed > 0.14 ? 0.0 : 2.0;
+          pushCityBox(bx, gh, bz, w, h, d, rotY, fSt, midriseTints[mCount % midriseTints.length]);
           quadsPlaced++;
         }
-        // Subtle green pocket courtyard tree in residential/mid-rise block interiors
-        if (quadsPlaced >= 3 && blkMaxH >= 16 && hash2(blkCx * 0.13, blkCz * 0.17) > 0.62) {
+        if (quadsPlaced >= 3 && blkMaxH >= 16 && hash2(blkCx * 0.13, blkCz * 0.17) > 0.58) {
           parkTreeCoords.push([blkCx, blkCz]);
         }
       }
     }
   });
 
+  // 2B. Organic Greater Montreal Suburban Housing Rings (outside district grids, matching terrain suburb halo!)
+  for (let gx = -6800; gx <= 6800; gx += 46) {
+    for (let gz = -7200; gz <= 7200; gz += 46) {
+      if (houseInstances.length >= 5600) break;
+      const hx = gx + (hash2(gx * 0.13, gz * 0.07) - 0.5) * 10;
+      const hz = gz + (hash2(gz * 0.11, gx * 0.17) - 0.5) * 10;
+      const lu = worldLandUse.sampleLandUse(hx, hz);
+      if (lu.suburb < 0.28 || lu.forest > 0.36 || lu.urban > 0.72) continue;
+      // Skip spots already covered by downtown/district grids
+      let insideGrid = false;
+      for (let d = 0; d < cityDistricts.length; d++) {
+        if (isInOrganicDistrict(cityDistricts[d], hx, hz, 0.94)) { insideGrid = true; break; }
+      }
+      if (insideGrid) continue;
+      if (hash2(hx * 0.09, hz * 0.13) > 0.52) continue;
+      if (!isClearOfHeroLandmarks(hx, hz, 22)) continue;
+      if (isNearRoadSegment(hx, hz)) continue;
+      const hMax = getMaxBuildingHeightAt(hx, hz, 95);
+      if (hMax < 11.0) continue;
+      const gh = sampleRoadGroundY(hx, hz);
+      if (gh <= WATER_LEVEL + 4.0 || gh > 140) continue;
+      houseInstances.push({
+        x: hx, y: gh - 1.2, z: hz,
+        w: 13.5 + hash2(hx, hz) * 6.5,
+        h: Math.min(hMax, 6.8 + hash2(hz, hx) * 3.6),
+        d: 9.5 + hash2(hx * 1.7, hz * 0.3) * 4.5,
+        rotY: Math.floor(hash2(gx, gz) * 2) * (Math.PI / 2),
+        tint: houseTints[Math.abs(Math.round(hx * 3 + hz)) % houseTints.length]
+      });
+    }
+  }
+
   cityBuildingsMesh.count = bIdx;
   cityBuildingsMesh.instanceMatrix.needsUpdate = true;
   if (cityBuildingsMesh.instanceColor) cityBuildingsMesh.instanceColor.needsUpdate = true;
   cityBoxGeo.attributes.aFacadeStyle.needsUpdate = true;
   cityBoxGeo.attributes.aFloorScale.needsUpdate = true;
+  cityBoxGeo.attributes.aWidthScale.needsUpdate = true;
   cityBuildingsMesh.matrixAutoUpdate = false;
   cityBuildingsMesh.updateMatrix();
   worldRoot.add(cityBuildingsMesh);
 
-  // Airport-Adjacent Industrial/Logistics Parks: Corrugated Distribution Warehouses + Loading Docks,
-  // Docked 53-ft Semi-Trailers, Intermodal ISO Container Yards + RTG Gantry Cranes, and Cylindrical Jet-A1 Fuel Depots!
+  // Commit ALL Pitched/Gabled-Roof Montreal Residential Houses & Triplexes in ONE SINGLE InstancedMesh draw call!
+  let residentialMat = null;
+  if (houseInstances.length > 0) {
+    const resAtlas = createResidentialHouseAtlas();
+    const houseGeo = createGabledHouseGeo();
+    residentialMat = new THREE.MeshStandardMaterial({
+      map: resAtlas.map,
+      emissive: 0xffffff,
+      emissiveMap: resAtlas.emissiveMap,
+      emissiveIntensity: 0.42,
+      roughness: 0.84,
+      metalness: 0.05
+    });
+    residentialMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vHouseH;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHouseH = position.y;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vHouseH;')
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 0.38, vHouseH));`
+        );
+    };
+    const housesMesh = new THREE.InstancedMesh(houseGeo, residentialMat, houseInstances.length);
+    housesMesh.frustumCulled = false;
+    housesMesh.castShadow = false;
+    housesMesh.receiveShadow = false;
+    for (let i = 0; i < houseInstances.length; i++) {
+      const it = houseInstances[i];
+      dummy.position.set(it.x, it.y, it.z);
+      dummy.rotation.set(0, it.rotY, 0);
+      dummy.scale.set(it.w, it.h, it.d);
+      dummy.updateMatrix();
+      housesMesh.setMatrixAt(i, dummy.matrix);
+      housesMesh.setColorAt(i, col.setHex(it.tint));
+    }
+    housesMesh.instanceMatrix.needsUpdate = true;
+    if (housesMesh.instanceColor) housesMesh.instanceColor.needsUpdate = true;
+    housesMesh.matrixAutoUpdate = false;
+    housesMesh.updateMatrix();
+    worldRoot.add(housesMesh);
+  }
+
+  // Airport-Adjacent Industrial/Logistics Parks (shared TPO/gravel roof texture!)
   buildAirportLogistics({
     worldRoot,
     worldPropGeos,
@@ -1680,10 +2197,11 @@ function* buildTerrainWorldGen(worldRoot) {
     getMaxBuildingHeightAt,
     isClearOfAirports,
     isNearRoadSegment,
-    buildingColliders
+    buildingColliders,
+    roofTex: roofAtlasTex
   });
 
-  // Dense Commercial Plazas, Shopping Malls, Corporate Office Parks, Airport Hotels, Multi-Level Parking Garages & Power Corridors!
+  // Dense Commercial Plazas, Shopping Malls, Corporate Office Parks, Airport Hotels & Parking Garages!
   const urbanComm = buildUrbanCommercialInfra({
     worldRoot,
     worldPropGeos,
@@ -1696,7 +2214,8 @@ function* buildTerrainWorldGen(worldRoot) {
     getMaxBuildingHeightAt,
     isClearOfAirports,
     isNearRoadSegment,
-    buildingColliders
+    buildingColliders,
+    roofTex: roofAtlasTex
   });
 
   // Commit ALL streetlamp halos (1 call), GPU blinking red obstruction lights + Mont-Royal Cross (1 call), & flowing traffic (1 call)!
@@ -1761,11 +2280,13 @@ function* buildTerrainWorldGen(worldRoot) {
   }
   yield;
 
-  // Naturalistic Unified Botanical Foliage Atlas (packs BOTH conifer & broadleaf sprig cards into 1 InstancedMesh = 1 draw call!)
-  // Includes urban municipal park trees + Laurentian woodland trees with smooth distance alpha-fade (ZERO distant pixel speckles!)
-  const numConifers = 1350;
-  const numBroadleaf = 1450;
-  const totalTrees = numConifers + numBroadleaf;
+  // =========================================================================
+  // REALISTIC TREES — STRICTLY IN DENSE FORESTS OR LINED BESIDE ROADS (1 Draw Call!)
+  // Zero random lonely tree dots in empty pastures!
+  //   (A) ALL Autoroutes FIRST (~4,400 roadside trees) + Urban Boulevards & Parks (~3,200 trees)
+  //   (B) Dense Cohesive Forests, Île Sainte-Hélène/Notre-Dame Islands & Foothills (~7,900 trees)
+  // =========================================================================
+  const totalTrees = 15500;
   let foliageAtlasTex = null;
   if (typeof document !== 'undefined') {
     const cCon = createFoliageTreeCardTexture('conifer');
@@ -1787,9 +2308,9 @@ function* buildTerrainWorldGen(worldRoot) {
   const foliageMat = new THREE.MeshStandardMaterial({
     map: foliageAtlasTex,
     color: 0xffffff,
-    alphaTest: 0.25,
+    alphaTest: 0.24,
     side: THREE.DoubleSide,
-    roughness: 0.91,
+    roughness: 0.90,
     metalness: 0.0
   });
   foliageMat.onBeforeCompile = (shader) => {
@@ -1806,65 +2327,35 @@ function* buildTerrainWorldGen(worldRoot) {
       .replace(
         '#include <alphatest_fragment>',
         `float tCamDist = length(vViewPosition);
-        // Preserve solid canopy silhouette at mid-range mip levels, then smoothly dissolve beyond 5.5 km (ZERO black horizon dot speckles!)
-        diffuseColor.a *= (1.0 + 0.45 * smoothstep(350.0, 2200.0, tCamDist)) * (1.0 - smoothstep(4800.0, 7600.0, tCamDist));
+        // Preserve solid dense forest silhouette at mid-range, then dissolve invisibly into matching forest-floor shader!
+        diffuseColor.a *= (1.0 + 0.55 * smoothstep(350.0, 2800.0, tCamDist)) * (1.0 - smoothstep(6500.0, 10800.0, tCamDist));
         #include <alphatest_fragment>`
       );
   };
 
-  const treeGeo = createCrossedCardTreeGeo(16.0, 21.5);
+  const treeGeo = createCrossedCardTreeGeo(16.5, 22.0);
   const treeKinds = new Float32Array(totalTrees);
   treeGeo.setAttribute('aTreeKind', new THREE.InstancedBufferAttribute(treeKinds, 1));
   const allTreesMesh = new THREE.InstancedMesh(treeGeo, foliageMat, totalTrees);
   allTreesMesh.frustumCulled = false;
   allTreesMesh.receiveShadow = false;
 
-  // Desaturated natural Laurentian woodland palette (subtle hue/value variation, blends smoothly into horizon haze!)
-  const coniferPalette = [0x465b45, 0x3e523f, 0x4e6149, 0x374939, 0x52644b, 0x425642];
-  const broadleafPalette = [0x586846, 0x64704b, 0x6f6c47, 0x7a6544, 0x5b6446, 0x806a48, 0x4f5f43];
+  // Calibrated daylight sRGB foliage palettes harmonizing seamlessly with forest ground carpet!
+  const coniferPalette = [0x88a276, 0x7c966a, 0x94aa7e, 0x728c64, 0x9bb084];
+  const broadleafPalette = [0x9bb074, 0xacb578, 0x8ea46c, 0xc2a668, 0xa2b27c, 0x7e9664];
 
-  let cIdx = 0, dIdx = 0, fAtt = 0, tIdx = 0;
-  // First seed lush broadleaf park trees inside every urban municipal park, civic plaza & courtyard!
-  for (let p = 0; p < parkTreeCoords.length && tIdx < totalTrees && dIdx < numBroadleaf - 350; p++) {
-    const [tx, tz] = parkTreeCoords[p];
-    const th = sampleRoadGroundY(tx, tz);
-    if (th <= WATER_LEVEL + 3.2) continue;
-    const scale = 0.58 + hash2(tx * 0.17, tz * 0.21) * 0.34;
-    const rotY = hash2(p * 3.1, tx * 0.05) * Math.PI * 2;
-    dummy.position.set(tx, th - 0.5, tz);
-    dummy.scale.set(scale * 1.06, scale * 0.86, scale * 1.06);
-    dummy.rotation.set(0, rotY, 0);
-    dummy.updateMatrix();
-    allTreesMesh.setMatrixAt(tIdx, dummy.matrix);
-    treeKinds[tIdx] = 1.0;
-    col.setHex(broadleafPalette[dIdx % broadleafPalette.length]);
-    allTreesMesh.setColorAt(tIdx, col);
-    dIdx++;
-    tIdx++;
-  }
-  while (tIdx < totalTrees && fAtt < totalTrees * 10) {
-    fAtt++;
-    const tx = (hash2(fAtt * 2.31, tIdx * 0.77) - 0.5) * (WORLD_HALF_SIZE * 1.9);
-    const tz = (hash2(fAtt * 4.19, tIdx * 1.33) - 0.5) * (WORLD_HALF_SIZE * 1.9);
-    if (!isClearOfAirports(tx, tz, 115, false)) continue;
-    if (isNearRoadSegment(tx, tz)) continue;
-    const th = getTerrainHeight(tx, tz);
-    if (th <= WATER_LEVEL + 4.2 || th > 275) continue;
-
-    let inCity = false;
-    for (const cd of cityDistricts) {
-      if (Math.hypot(tx - cd.cx, tz - cd.cz) < cd.r * 0.52) { inCity = true; break; }
-    }
-    if (inCity && hash2(fAtt, 5.5) > 0.16) continue;
-
-    const wantBroadleaf = (th < 115 && hash2(fAtt * 3.9, 6.2) > 0.58 && dIdx < numBroadleaf) || cIdx >= numConifers;
-    const scale = 0.68 + hash2(fAtt * 7.7, tIdx * 0.4) * 1.05;
-    const rotY = hash2(fAtt * 1.9, tIdx * 2.3) * Math.PI * 2;
-    dummy.position.set(tx, th - 0.9, tz);
+  let cIdx = 0, dIdx = 0, tIdx = 0;
+  const pushTree = (tx, tz, wantBroadleaf, scaleMin = 0.72, scaleVar = 0.55, thOverride = null) => {
+    if (tIdx >= totalTrees) return false;
+    const th = thOverride !== null ? thOverride : sampleRoadGroundY(tx, tz);
+    if (th <= WATER_LEVEL + 3.5 || th > 255) return false;
+    const scale = scaleMin + hash2(tx * 0.17 + 1.3, tz * 0.21 + 2.7) * scaleVar;
+    const rotY = hash2(tIdx * 3.1, tx * 0.05 + tz * 0.03) * Math.PI * 2;
+    dummy.position.set(tx, th - 0.85, tz);
     dummy.scale.set(
-      scale * (wantBroadleaf ? 1.04 : 0.97),
-      scale * (wantBroadleaf ? 0.91 : 1.05) * (0.88 + hash2(fAtt, 8.1) * 0.28),
-      scale * (wantBroadleaf ? 1.04 : 0.97)
+      scale * (wantBroadleaf ? 1.06 : 0.96),
+      scale * (wantBroadleaf ? 0.92 : 1.08) * (0.90 + hash2(tx, tz) * 0.22),
+      scale * (wantBroadleaf ? 1.06 : 0.96)
     );
     dummy.rotation.set(0, rotY, 0);
     dummy.updateMatrix();
@@ -1880,7 +2371,100 @@ function* buildTerrainWorldGen(worldRoot) {
     }
     allTreesMesh.setColorAt(tIdx, col);
     tIdx++;
+    return true;
+  };
+
+  // (A1) Rhythmic Roadside Tree Rows Beside BOTH Sides of EVERY Autoroute FIRST!
+  // (Skips bridges over water, airport clearways, and overlapping cross-streets/ramps!)
+  const seedRoadsideTrees = (pts, roadHalfW, spacingM = 34, sideOffsetExtra = 9.8, broadleafChance = 0.68, maxBudget = 6200) => {
+    let distCarry = 0;
+    for (let s = 0; s < pts.length - 1 && tIdx < maxBudget; s++) {
+      const [x0, z0] = pts[s];
+      const [x1, z1] = pts[s + 1];
+      const segLen = Math.hypot(x1 - x0, z1 - z0);
+      if (segLen < 12) continue;
+      const nx = -(z1 - z0) / segLen;
+      const nz = (x1 - x0) / segLen;
+      let d = spacingM - distCarry;
+      while (d <= segLen && tIdx < maxBudget) {
+        const bx = x0 + (x1 - x0) * (d / segLen);
+        const bz = z0 + (z1 - z0) * (d / segLen);
+        for (const side of [-1, 1]) {
+          const jitterAlong = (hash2(bx * 0.19 + side, bz * 0.11) - 0.5) * 4.0;
+          const jitterOut = (hash2(bz * 0.17, bx * 0.13 + side) - 0.5) * 3.8;
+          const off = roadHalfW + sideOffsetExtra + jitterOut;
+          const tx = bx + nx * side * off + ((x1 - x0) / segLen) * jitterAlong;
+          const tz = bz + nz * side * off + ((z1 - z0) / segLen) * jitterAlong;
+          if (Math.abs(tx) > 10500 || Math.abs(tz) > 10500) continue;
+          if (!isClearOfAirports(tx, tz, 95, false)) continue;
+          if (minDistToAnyRoad(tx, tz) < 4.4) continue;
+          const isBroad = hash2(tx * 0.07, tz * 0.09) < broadleafChance;
+          pushTree(tx, tz, isBroad, 0.58, 0.36);
+        }
+        d += spacingM + (hash2(bx, bz) - 0.5) * 6.0;
+      }
+      distCarry = Math.max(0, segLen - (d - spacingM));
+    }
+  };
+
+  arterialHighways.forEach((hw) => {
+    if (hw.allowOverWater || hw.width <= 16) return; // skip bridges & narrow interchange slip ramps!
+    seedRoadsideTrees(hw.pts, hw.width * 0.5, 36, 10.2, 0.62, 5800);
+  });
+
+  // (A2) Urban Municipal Park Groves, Civic Plazas & Courtyard Shade Trees
+  for (let p = 0; p < parkTreeCoords.length && tIdx < 7600; p++) {
+    const [tx, tz] = parkTreeCoords[p];
+    if (!isClearOfAirports(tx, tz, 95, false)) continue;
+    pushTree(tx, tz, true, 0.56, 0.30);
   }
+
+  // (A3) Urban Main Boulevard Shade Trees
+  urbanBoulevardSegs.forEach(([p0, p1, halfW]) => {
+    if (tIdx >= 8200) return;
+    seedRoadsideTrees([p0, p1], halfW, 42, 7.6, 0.88, 8200);
+  });
+
+  // (B1) Dense Wooded Parks on Île Sainte-Hélène & Île Notre-Dame (Parc Jean-Drapeau right beside Champlain & JC Bridges!)
+  for (let gx = 1000; gx <= 2650 && tIdx < totalTrees; gx += 22) {
+    for (let gz = -3050; gz <= -1650 && tIdx < totalTrees; gz += 22) {
+      const tx = gx + (hash2(gx * 0.13, gz * 0.07) - 0.5) * 14;
+      const tz = gz + (hash2(gz * 0.11, gx * 0.17) - 0.5) * 14;
+      const hydro = sampleHydrology(tx, tz);
+      if (hydro.islandBlend < 0.32) continue;
+      const th = getTerrainHeight(tx, tz);
+      if (th <= WATER_LEVEL + 1.8) continue;
+      if (isNearRoadSegment(tx, tz)) continue;
+      const isBroad = hash2(tx * 0.09, tz * 0.11) < 0.78;
+      pushTree(tx, tz, isBroad, 0.72, 0.48, th);
+    }
+  }
+
+  // (B2) Dense Cohesive Forests, Rural Woodlots & Laurentian Foothills (strictly where land.forest > 0.42!)
+  const seedForestGrid = (minX, maxX, minZ, maxZ, stepM, maxTreesBudget, onlyNearCore = false) => {
+    for (let gx = minX; gx <= maxX && tIdx < maxTreesBudget; gx += stepM) {
+      for (let gz = minZ; gz <= maxZ && tIdx < maxTreesBudget; gz += stepM) {
+        if (onlyNearCore && Math.hypot(gx, gz) > 6400) continue;
+        if (!onlyNearCore && Math.hypot(gx, gz) <= 6400) continue;
+        const tx = gx + (hash2(gx * 0.17, gz * 0.09) - 0.5) * (stepM * 0.76);
+        const tz = gz + (hash2(gz * 0.13, gx * 0.19) - 0.5) * (stepM * 0.76);
+        const lu = worldLandUse.sampleLandUse(tx, tz);
+        if (lu.forest < 0.42) continue;
+        const fillChance = 0.80 + (lu.forest - 0.42) * 0.28;
+        if (hash2(tx * 0.07, tz * 0.11) > fillChance) continue;
+        if (!isClearOfAirports(tx, tz, 95, false)) continue;
+        if (isNearRoadSegment(tx, tz)) continue;
+        const th = getTerrainHeight(tx, tz);
+        if (th <= WATER_LEVEL + 3.5 || th > 265) continue;
+        const coniferProb = th > 95 ? 0.76 : 0.44;
+        const wantBroad = hash2(tx * 0.05 + 1.9, tz * 0.08 - 3.1) > coniferProb;
+        pushTree(tx, tz, wantBroad, 0.78, 0.62, th);
+      }
+    }
+  };
+  seedForestGrid(-6400, 6400, -6400, 6400, 34, 12400, true);
+  seedForestGrid(-9600, 9600, -9600, 9600, 48, totalTrees, false);
+
   allTreesMesh.count = tIdx;
   allTreesMesh.instanceMatrix.needsUpdate = true;
   if (allTreesMesh.instanceColor) allTreesMesh.instanceColor.needsUpdate = true;
@@ -1895,10 +2479,12 @@ function* buildTerrainWorldGen(worldRoot) {
     bldgMat: montrealTowerMat,
     masonryMat: heroFacadeMat,
     lowRiseMat: urbanComm.commercialMat,
+    residentialMat,
     lampsPoints,
     buildingColliders,
     update(dt, time, skyState, fog) {
       const dusk = Math.max(skyState?.nightFactor || 0, (skyState?.goldenFactor || 0) * 0.78);
+      if (residentialMat) residentialMat.emissiveIntensity = 0.04 + dusk * 0.65;
       if (montreal.pvmBeaconGroup) {
         montreal.pvmBeaconGroup.visible = dusk > 0.14;
         if (montreal.pvmBeaconGroup.visible) {

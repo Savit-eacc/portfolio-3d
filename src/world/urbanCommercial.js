@@ -283,7 +283,8 @@ export function buildUrbanCommercialInfra({
   getMaxBuildingHeightAt,
   isClearOfAirports,
   isNearRoadSegment,
-  buildingColliders
+  buildingColliders,
+  roofTex = null
 }) {
   const sampleG = sampleRoadGroundY || getTerrainHeight;
   const boxUnit = new THREE.BoxGeometry(1, 1, 1);
@@ -494,7 +495,7 @@ export function buildUrbanCommercialInfra({
     { cx: -3960, cz:  1720, rx:  680, rz:  860, count:  85, maxH: 30 }  // West Island / Dorval
   ];
 
-  const commTints = [0xd4d8de, 0xcac4bc, 0xc4cbd3, 0xd1cbc2, 0xbec5ce, 0xc9c2b8];
+  const commTints = [0xe8ecf0, 0xe4dfd6, 0xdfe5ec, 0xece6dc, 0xd8dee6, 0xeae3d9];
   commercialZones.forEach((z, zIdx) => {
     let placed = 0;
     for (let att = 0; att < z.count * 8 && placed < z.count; att++) {
@@ -588,19 +589,27 @@ export function buildUrbanCommercialInfra({
       emissiveIntensity: 0.45,
       roughness: 1.0,
       metalness: 0.22,
-      envMapIntensity: 1.25
+      envMapIntensity: 1.38
     });
     commercialMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uRoofMap = { value: roofTex };
+      shader.uniforms.uHasRoofMap = { value: roofTex ? 1.0 : 0.0 };
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aCommStyle;\nattribute float aCommVScale;\nvarying float vCommRoof;')
+        .replace('#include <common>', '#include <common>\nattribute float aCommStyle;\nattribute float aCommVScale;\nvarying float vCommRoof;\nvarying float vCommWallH;\nvarying vec2 vCommRoofUv;')
         .replace(
           '#include <uv_vertex>',
           `#include <uv_vertex>
           vCommRoof = step(0.5, normal.y);
+          vCommWallH = uv.y;
           float cCol = mod(aCommStyle, 2.0);
           float cRow = floor(aCommStyle * 0.5);
           float sV = clamp(uv.y * aCommVScale, 0.0, 1.0);
           vec2 cUv = vec2(cCol * 0.5 + 0.008 + uv.x * 0.484, (1.0 - cRow * 0.5 - 0.008) - (1.0 - sV) * 0.484);
+          // TPO commercial roof (Q1) for retail/office, tar-gravel (Q0) or concrete deck (Q2/Q3) for garages/mixed
+          float rIdx = mod(aCommStyle + 1.0, 4.0);
+          float rCol = mod(rIdx, 2.0);
+          float rRow = floor(rIdx * 0.5);
+          vCommRoofUv = vec2(rCol * 0.5 + 0.015 + uv.x * 0.47, (1.0 - rRow * 0.5 - 0.015) - (1.0 - uv.y) * 0.47);
           #ifdef USE_MAP
             vMapUv = cUv;
           #endif
@@ -615,18 +624,25 @@ export function buildUrbanCommercialInfra({
           #endif`
         );
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vCommRoof;')
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uRoofMap;\nuniform float uHasRoofMap;\nvarying float vCommRoof;\nvarying float vCommWallH;\nvarying vec2 vCommRoofUv;')
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
           if (vCommRoof > 0.5) {
-            diffuseColor.rgb = vec3(0.28, 0.30, 0.33);
+            if (uHasRoofMap > 0.5) {
+              diffuseColor.rgb = texture2D(uRoofMap, vCommRoofUv).rgb;
+            } else {
+              diffuseColor.rgb = vec3(0.32, 0.34, 0.37);
+            }
+          } else {
+            float cStreetAo = mix(0.54, 1.0, smoothstep(0.0, 0.30, vCommWallH));
+            diffuseColor.rgb *= cStreetAo;
           }`
         )
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
-          if (vCommRoof > 0.5) roughnessFactor = 0.90;`
+          if (vCommRoof > 0.5) roughnessFactor = 0.88;`
         )
         .replace(
           '#include <emissivemap_fragment>',

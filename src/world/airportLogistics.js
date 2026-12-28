@@ -268,7 +268,8 @@ export function buildAirportLogistics({
   getMaxBuildingHeightAt,
   isClearOfAirports,
   isNearRoadSegment,
-  buildingColliders
+  buildingColliders,
+  roofTex = null
 }) {
   const sampleG = sampleRoadGroundY || getTerrainHeight;
   const boxUnit = new THREE.BoxGeometry(1, 1, 1);
@@ -584,22 +585,38 @@ export function buildAirportLogistics({
       envMapIntensity: 1.15
     });
     whMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uRoofMap = { value: roofTex };
+      shader.uniforms.uHasRoofMap = { value: roofTex ? 1.0 : 0.0 };
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying float vWhRoof;')
-        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvWhRoof = step(0.5, normal.y);');
+        .replace('#include <common>', '#include <common>\nvarying float vWhRoof;\nvarying float vWhWallH;\nvarying vec2 vWhRoofUv;')
+        .replace(
+          '#include <uv_vertex>',
+          `#include <uv_vertex>
+          vWhRoof = step(0.5, normal.y);
+          vWhWallH = uv.y;
+          // Use Q1 (pale TPO commercial membrane + skylights + HVAC) for distribution warehouses!
+          vWhRoofUv = vec2(0.515 + fract(uv.x / 3.0) * 0.47, 0.515 + uv.y * 0.47);`
+        );
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vWhRoof;')
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uRoofMap;\nuniform float uHasRoofMap;\nvarying float vWhRoof;\nvarying float vWhWallH;\nvarying vec2 vWhRoofUv;')
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
           if (vWhRoof > 0.5) {
-            diffuseColor.rgb = vec3(0.32, 0.34, 0.37);
+            if (uHasRoofMap > 0.5) {
+              diffuseColor.rgb = texture2D(uRoofMap, vWhRoofUv).rgb;
+            } else {
+              diffuseColor.rgb = vec3(0.32, 0.34, 0.37);
+            }
+          } else {
+            float wStreetAo = mix(0.60, 1.0, smoothstep(0.0, 0.32, vWhWallH));
+            diffuseColor.rgb *= wStreetAo;
           }`
         )
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
-          if (vWhRoof > 0.5) roughnessFactor = 0.90;`
+          if (vWhRoof > 0.5) roughnessFactor = 0.88;`
         );
     };
 

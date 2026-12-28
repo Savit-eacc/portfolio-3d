@@ -34,19 +34,19 @@ export function createMontrealFacadeAtlas() {
   const cEmi = mk(), eCtx = cEmi.getContext('2d');
   const cBmp = mk(), bCtx = cBmp.getContext('2d');
 
-  ctx.fillStyle = '#242c36'; ctx.fillRect(0, 0, S, S);
+  ctx.fillStyle = '#384656'; ctx.fillRect(0, 0, S, S);
   rCtx.fillStyle = '#888888'; rCtx.fillRect(0, 0, S, S);
-  mCtx.fillStyle = '#383838'; mCtx.fillRect(0, 0, S, S);
+  mCtx.fillStyle = '#282828'; mCtx.fillRect(0, 0, S, S);
   eCtx.fillStyle = '#000000'; eCtx.fillRect(0, 0, S, S);
   bCtx.fillStyle = '#9c9c9c'; bCtx.fillRect(0, 0, S, S);
 
-  const litPalette = ['#ebd0a4', '#dfbf8e', '#cbd9ea', '#e6dac0', '#bfd2e6'];
+  const litPalette = ['#f2d9ad', '#e6c896', '#d2e0f0', '#ece0c6', '#c6d8ec'];
 
   // Helper to paint subtle stone/glass micro-variation
   const fillNoiseRect = (targetCtx, ox, oy, w, h, baseR, baseG, baseB, amp, seedOffset) => {
     targetCtx.fillStyle = `rgb(${baseR},${baseG},${baseB})`;
     targetCtx.fillRect(ox, oy, w, h);
-    for (let i = 0; i < 480; i++) {
+    for (let i = 0; i < 620; i++) {
       const nx = ox + hash2(i * 1.7 + seedOffset, 3.1) * w;
       const ny = oy + hash2(7.3, i * 2.3 + seedOffset) * h;
       const d = Math.round((hash2(i, seedOffset) - 0.5) * amp);
@@ -56,25 +56,29 @@ export function createMontrealFacadeAtlas() {
   };
 
   // =========================================================================
-  // Q0 (0, 0): Dark Blue-Grey / Charcoal Glass Curtain Wall
+  // Q0 (0, 0): Crisp Cool Steel-Blue / Slate Modern Glass Curtain Wall
+  // Calibrated diffuse albedo & metalness (~0.48 glass / ~0.22 spandrel) so
+  // towers stay luminous in midday sunlight while reflecting PMREM sky & sunset!
   // =========================================================================
   {
     const ox = 0, oy = 0;
-    ctx.fillStyle = '#1b232e'; ctx.fillRect(ox, oy, Q, Q);
-    rCtx.fillStyle = '#a0a0a0'; rCtx.fillRect(ox, oy, Q, Q);
-    mCtx.fillStyle = '#909090'; mCtx.fillRect(ox, oy, Q, Q);
+    ctx.fillStyle = '#4c5b6c'; ctx.fillRect(ox, oy, Q, Q);
+    rCtx.fillStyle = '#9c9c9c'; rCtx.fillRect(ox, oy, Q, Q);
+    mCtx.fillStyle = '#383838'; mCtx.fillRect(ox, oy, Q, Q);
 
     const floors = 24, cols = 12;
     const fH = Q / floors, cW = Q / cols;
     for (let f = 0; f < floors; f++) {
       const y = oy + f * fH;
       const isMech = f === 0 || f === 12;
-      // Floor-slab horizontal aluminum spandrel band
-      ctx.fillStyle = isMech ? '#2a323d' : '#232b36';
+      // Brushed aluminum horizontal floor-slab spandrel band
+      ctx.fillStyle = isMech ? '#5c6978' : '#6b7888';
       ctx.fillRect(ox, y, Q, Math.round(fH * 0.30));
-      rCtx.fillStyle = '#a8a8a8';
+      ctx.fillStyle = 'rgba(220, 232, 245, 0.20)';
+      ctx.fillRect(ox, y, Q, 1);
+      rCtx.fillStyle = '#9c9c9c';
       rCtx.fillRect(ox, y, Q, Math.round(fH * 0.30));
-      mCtx.fillStyle = '#707070';
+      mCtx.fillStyle = '#383838';
       mCtx.fillRect(ox, y, Q, Math.round(fH * 0.30));
 
       const floorActive = hash2(f * 3.7, 1.9);
@@ -84,34 +88,33 @@ export function createMontrealFacadeAtlas() {
         const paneH = Math.max(4, Math.round(fH * 0.70) - 1);
         const rnd = hash2(c * 7.1 + 1.3, f * 11.7 + 2.9);
 
-        // Dark reflective slate-charcoal glass pane (NO bright cyan!)
-        const shade = Math.round((rnd - 0.5) * 14);
+        // Crisp cool steel-blue/slate reflective glass pane with vertical sky-reflection gradient
+        const shade = Math.round((rnd - 0.5) * 20);
         const g = ctx.createLinearGradient(x, paneY, x, paneY + paneH);
-        g.addColorStop(0.0, `rgb(${24 + shade},${34 + shade},${46 + shade})`);
-        g.addColorStop(0.55, `rgb(${18 + shade},${26 + shade},${36 + shade})`);
-        g.addColorStop(1.0, `rgb(${13 + shade},${19 + shade},${27 + shade})`);
+        g.addColorStop(0.0, `rgb(${Math.min(255, 62 + shade)},${Math.min(255, 85 + shade)},${Math.min(255, 108 + shade)})`);
+        g.addColorStop(0.55, `rgb(${Math.min(255, 50 + shade)},${Math.min(255, 71 + shade)},${Math.min(255, 92 + shade)})`);
+        g.addColorStop(1.0, `rgb(${Math.max(0, 40 + shade)},${Math.max(0, 59 + shade)},${Math.max(0, 78 + shade)})`);
         ctx.fillStyle = g;
         ctx.fillRect(x + 2, paneY, cW - 4, paneH);
 
-        // Smooth glass roughness (0.10-0.16) & reflective metalness (0.58) + recessed bump reveal
+        // Smooth glass roughness (~0.13) & calibrated metalness (~0.48) + recessed bump reveal
         rCtx.fillStyle = isMech ? '#707070' : '#222222';
         rCtx.fillRect(x + 2, paneY, cW - 4, paneH);
-        mCtx.fillStyle = isMech ? '#555555' : '#9c9c9c';
+        mCtx.fillStyle = isMech ? '#484848' : '#7a7a7a';
         mCtx.fillRect(x + 2, paneY, cW - 4, paneH);
         bCtx.fillStyle = '#484848';
         bCtx.fillRect(x + 2, paneY, cW - 4, paneH);
 
-        // Realistic sparse irregular dusk/night office bay illumination (~24% lit, muted warm/cool tones!)
+        // Realistic sparse irregular dusk/night office bay illumination (~25% lit, muted warm/cool tones!)
         const bayRun = hash2(Math.floor(c / 2) * 5.3 + f * 2.1, f * 9.7);
-        const isLit = !isMech && floorActive > 0.30 && (rnd > 0.73 || (bayRun > 0.76 && rnd > 0.45));
+        const isLit = !isMech && floorActive > 0.30 && (rnd > 0.72 || (bayRun > 0.75 && rnd > 0.46));
         if (isLit) {
           const colIdx = Math.floor(hash2(c * 4.7, f * 6.1) * litPalette.length);
-          const dim = 0.55 + hash2(f, c) * 0.40;
+          const dim = 0.52 + hash2(f, c) * 0.38;
           eCtx.save();
           eCtx.globalAlpha = dim;
           eCtx.fillStyle = litPalette[colIdx];
           eCtx.fillRect(x + 3, paneY + 1, cW - 6, paneH - 2);
-          // Subtle interior Venetian blind / ceiling shadow strip
           if (hash2(c * 2.1, f * 3.9) > 0.48) {
             eCtx.fillStyle = '#000000';
             eCtx.globalAlpha = 0.45;
@@ -121,61 +124,63 @@ export function createMontrealFacadeAtlas() {
         }
       }
     }
-    // Thin dark vertical mullions + subtle architectural rain-streak weathering
-    ctx.fillStyle = '#151b23';
+    // Distinct recessed dark vertical mullions + subtle architectural rain-streak weathering
+    ctx.fillStyle = '#1f2833';
     bCtx.fillStyle = '#d4d4d4';
     for (let c = 0; c <= cols; c++) {
       ctx.fillRect(ox + Math.round(c * cW) - 1, oy, 2, Q);
       bCtx.fillRect(ox + Math.round(c * cW) - 1, oy, 2, Q);
     }
-    for (let s = 0; s < 18; s++) {
+    for (let s = 0; s < 16; s++) {
       const sx = ox + hash2(s * 5.7, 1.3) * Q;
       const wg = ctx.createLinearGradient(0, oy, 0, oy + Q);
-      wg.addColorStop(0.0, 'rgba(10, 14, 18, 0.14)');
-      wg.addColorStop(0.45, 'rgba(10, 14, 18, 0.04)');
-      wg.addColorStop(1.0, 'rgba(10, 14, 18, 0.16)');
+      wg.addColorStop(0.0, 'rgba(18, 24, 32, 0.12)');
+      wg.addColorStop(0.45, 'rgba(18, 24, 32, 0.03)');
+      wg.addColorStop(1.0, 'rgba(18, 24, 32, 0.13)');
       ctx.fillStyle = wg;
       ctx.fillRect(sx, oy, 6 + (s % 4) * 3, Q);
     }
   }
 
   // =========================================================================
-  // Q1 (512, 0): Montreal Warm Grey / Buff Limestone & Precast Concrete Tower
+  // Q1 (512, 0): Montreal Pale Saint-Marc Limestone & Concrete Office Tower
   // =========================================================================
   {
     const ox = Q, oy = 0;
-    fillNoiseRect(ctx, ox, oy, Q, Q, 152, 148, 142, 20, 11.4);
-    rCtx.fillStyle = '#d2d2d2'; rCtx.fillRect(ox, oy, Q, Q); // Weathered matte concrete/stone ~0.82
-    mCtx.fillStyle = '#121212'; mCtx.fillRect(ox, oy, Q, Q); // Non-metallic limestone
+    fillNoiseRect(ctx, ox, oy, Q, Q, 198, 193, 184, 22, 11.4);
+    rCtx.fillStyle = '#d0d0d0'; rCtx.fillRect(ox, oy, Q, Q); // Matte natural limestone ~0.82
+    mCtx.fillStyle = '#141414'; mCtx.fillRect(ox, oy, Q, Q); // Non-metallic stone
     bCtx.fillStyle = '#b4b4b4'; bCtx.fillRect(ox, oy, Q, Q);
 
     const floors = 20, cols = 10;
     const fH = Q / floors, cW = Q / cols;
     for (let f = 0; f < floors; f++) {
       const y = oy + f * fH;
-      // Subtle limestone horizontal cornice shadow line
-      ctx.fillStyle = 'rgba(32, 30, 28, 0.22)';
+      // Crisp stone cornice shadow & sunlit highlight lines
+      ctx.fillStyle = 'rgba(42, 38, 34, 0.28)';
       ctx.fillRect(ox, y + fH - 3, Q, 2);
-      ctx.fillStyle = 'rgba(235, 228, 216, 0.24)';
+      ctx.fillStyle = 'rgba(245, 240, 232, 0.36)';
       ctx.fillRect(ox, y, Q, 2);
 
       const floorActive = hash2(f * 5.1, 4.3);
       for (let c = 0; c < cols; c++) {
         const x = ox + c * cW;
-        const winX = x + Math.round(cW * 0.18);
-        const winW = Math.round(cW * 0.64);
+        const winX = x + Math.round(cW * 0.16);
+        const winW = Math.round(cW * 0.68);
         const winY = y + Math.round(fH * 0.22);
         const winH = Math.round(fH * 0.56);
 
-        // Recessed dark window reveal
-        ctx.fillStyle = '#161f29';
+        // Recessed dark blue-slate ribbon window reveal
+        ctx.fillStyle = '#1f2c3a';
         ctx.fillRect(winX, winY, winW, winH);
-        ctx.fillStyle = '#363b42';
-        ctx.fillRect(winX - 1, winY + winH, winW + 2, 2); // Stone sill
+        ctx.fillStyle = 'rgba(130, 165, 196, 0.16)';
+        ctx.fillRect(winX + 1, winY + 1, winW - 2, Math.round(winH * 0.38));
+        ctx.fillStyle = '#d8d3c9';
+        ctx.fillRect(winX - 1, winY + winH, winW + 2, 2); // Pale stone sill
 
-        rCtx.fillStyle = '#262626';
+        rCtx.fillStyle = '#242424';
         rCtx.fillRect(winX, winY, winW, winH);
-        mCtx.fillStyle = '#787878';
+        mCtx.fillStyle = '#686868';
         mCtx.fillRect(winX, winY, winW, winH);
         bCtx.fillStyle = '#383838';
         bCtx.fillRect(winX, winY, winW, winH);
@@ -184,62 +189,64 @@ export function createMontrealFacadeAtlas() {
         if (floorActive > 0.34 && rnd > 0.74) {
           const colIdx = Math.floor(hash2(c * 3.1, f * 7.9) * litPalette.length);
           eCtx.save();
-          eCtx.globalAlpha = 0.50 + hash2(c, f) * 0.38;
+          eCtx.globalAlpha = 0.48 + hash2(c, f) * 0.36;
           eCtx.fillStyle = litPalette[colIdx];
           eCtx.fillRect(winX + 2, winY + 2, winW - 4, winH - 3);
           eCtx.restore();
         }
       }
     }
-    // Vertical stone pilasters + concrete weathering stains
-    ctx.fillStyle = 'rgba(196, 192, 184, 0.34)';
+    // Crisp stone vertical pilasters + subtle weathering streaks
+    ctx.fillStyle = '#d8d3c9';
     bCtx.fillStyle = '#dcdcdc';
     for (let c = 0; c <= cols; c += 2) {
       ctx.fillRect(ox + Math.round(c * cW) - 2, oy, 4, Q);
       bCtx.fillRect(ox + Math.round(c * cW) - 2, oy, 4, Q);
     }
-    for (let s = 0; s < 24; s++) {
+    for (let s = 0; s < 20; s++) {
       const sx = ox + hash2(s * 9.1, 3.7) * Q;
       const sy = oy + hash2(2.3, s * 4.9) * Q * 0.6;
-      const sg = ctx.createLinearGradient(0, sy, 0, sy + 90);
-      sg.addColorStop(0.0, 'rgba(42, 40, 36, 0.14)');
-      sg.addColorStop(1.0, 'rgba(42, 40, 36, 0.0)');
+      const sg = ctx.createLinearGradient(0, sy, 0, sy + 85);
+      sg.addColorStop(0.0, 'rgba(56, 52, 46, 0.14)');
+      sg.addColorStop(1.0, 'rgba(56, 52, 46, 0.0)');
       ctx.fillStyle = sg;
-      ctx.fillRect(sx, sy, 8 + (s % 5) * 3, 90);
+      ctx.fillRect(sx, sy, 8 + (s % 5) * 3, 85);
     }
   }
 
   // =========================================================================
-  // Q2 (0, 512): Dark Bronze / Anodized Charcoal Modernist Tower
+  // Q2 (0, 512): Anodized Pewter / Bronze Modernist Steel Tower (PVM / Tour de la Bourse)
   // =========================================================================
   {
     const ox = 0, oy = Q;
-    ctx.fillStyle = '#25211e'; ctx.fillRect(ox, oy, Q, Q);
+    ctx.fillStyle = '#6a645d'; ctx.fillRect(ox, oy, Q, Q);
     rCtx.fillStyle = '#686868'; rCtx.fillRect(ox, oy, Q, Q);
-    mCtx.fillStyle = '#a8a8a8'; mCtx.fillRect(ox, oy, Q, Q);
+    mCtx.fillStyle = '#4c4c4c'; mCtx.fillRect(ox, oy, Q, Q);
 
     const floors = 24, cols = 12;
     const fH = Q / floors, cW = Q / cols;
     for (let f = 0; f < floors; f++) {
       const y = oy + f * fH;
       const isMech = f === 11 || f === 23;
-      ctx.fillStyle = '#332d28';
-      ctx.fillRect(ox, y, Q, Math.round(fH * 0.28));
+      ctx.fillStyle = isMech ? '#5b5650' : '#6a645d';
+      ctx.fillRect(ox, y, Q, Math.round(fH * 0.30));
+      ctx.fillStyle = 'rgba(228, 220, 208, 0.22)';
+      ctx.fillRect(ox, y, Q, 1);
 
       const floorActive = hash2(f * 4.3, 8.2);
       for (let c = 0; c < cols; c++) {
         const x = ox + c * cW;
-        const paneY = y + Math.round(fH * 0.28);
-        const paneH = Math.max(4, Math.round(fH * 0.72) - 1);
+        const paneY = y + Math.round(fH * 0.30);
+        const paneH = Math.max(4, Math.round(fH * 0.70) - 1);
         const rnd = hash2(c * 6.7 + 9.1, f * 10.3 + 4.4);
-        const sh = Math.round((rnd - 0.5) * 12);
+        const sh = Math.round((rnd - 0.5) * 18);
 
-        // Smoked bronze-charcoal reflective glass
-        ctx.fillStyle = `rgb(${29 + sh},${27 + sh},${26 + sh})`;
+        // Smoked reflective steel-glass bay framed by sunlit pewter-bronze piers
+        ctx.fillStyle = `rgb(${58 + sh},${68 + sh},${80 + sh})`;
         ctx.fillRect(x + 3, paneY, cW - 6, paneH);
-        rCtx.fillStyle = isMech ? '#727272' : '#1e1e1e';
+        rCtx.fillStyle = isMech ? '#727272' : '#202020';
         rCtx.fillRect(x + 3, paneY, cW - 6, paneH);
-        mCtx.fillStyle = isMech ? '#787878' : '#b0b0b0';
+        mCtx.fillStyle = isMech ? '#505050' : '#787878';
         mCtx.fillRect(x + 3, paneY, cW - 6, paneH);
         bCtx.fillStyle = '#404040';
         bCtx.fillRect(x + 3, paneY, cW - 6, paneH);
@@ -247,15 +254,15 @@ export function createMontrealFacadeAtlas() {
         if (!isMech && floorActive > 0.30 && rnd > 0.72) {
           const colIdx = Math.floor(hash2(c * 5.9, f * 2.7) * litPalette.length);
           eCtx.save();
-          eCtx.globalAlpha = 0.52 + hash2(f * 1.9, c * 3.1) * 0.38;
+          eCtx.globalAlpha = 0.50 + hash2(f * 1.9, c * 3.1) * 0.36;
           eCtx.fillStyle = litPalette[colIdx];
           eCtx.fillRect(x + 4, paneY + 1, cW - 8, paneH - 2);
           eCtx.restore();
         }
       }
     }
-    // Bold bronze vertical exterior I-beam mullions
-    ctx.fillStyle = '#3f362f';
+    // Crisp sunlit bronze-pewter vertical structural I-beam mullions
+    ctx.fillStyle = '#807970';
     bCtx.fillStyle = '#e0e0e0';
     for (let c = 0; c <= cols; c++) {
       ctx.fillRect(ox + Math.round(c * cW) - 2, oy, 4, Q);
@@ -264,12 +271,17 @@ export function createMontrealFacadeAtlas() {
   }
 
   // =========================================================================
-  // Q3 (512, 512): Old Montreal / Quebec Heritage Brick & Grey Stone Mid-Rise
+  // Q3 (512, 512): Montreal Heritage Brick & Greystone Mid-Rise
   // =========================================================================
   {
     const ox = Q, oy = Q;
-    fillNoiseRect(ctx, ox, oy, Q, Q, 114, 92, 84, 22, 27.9);
-    rCtx.fillStyle = '#dcdcdc'; rCtx.fillRect(ox, oy, Q, Q); // Matte weathered masonry ~0.86
+    fillNoiseRect(ctx, ox, oy, Q, Q, 154, 104, 88, 24, 27.9);
+    // Subtle horizontal masonry brick courses
+    ctx.fillStyle = 'rgba(72, 42, 34, 0.14)';
+    for (let by = oy; by < oy + Q; by += 6) {
+      ctx.fillRect(ox, by, Q, 1);
+    }
+    rCtx.fillStyle = '#dcdcdc'; rCtx.fillRect(ox, oy, Q, Q); // Matte weathered brick ~0.86
     mCtx.fillStyle = '#0c0c0c'; mCtx.fillRect(ox, oy, Q, Q);
     bCtx.fillStyle = '#b0b0b0'; bCtx.fillRect(ox, oy, Q, Q);
 
@@ -277,10 +289,12 @@ export function createMontrealFacadeAtlas() {
     const fH = Q / floors, cW = Q / cols;
     for (let f = 0; f < floors; f++) {
       const y = oy + f * fH;
-      // Grey limestone horizontal belt course every 3 floors
+      // Pale limestone horizontal belt course every 3 floors
       if (f % 3 === 0) {
-        ctx.fillStyle = '#99968f';
+        ctx.fillStyle = '#b9b4aa';
         ctx.fillRect(ox, y, Q, 6);
+        ctx.fillStyle = 'rgba(42, 34, 30, 0.24)';
+        ctx.fillRect(ox, y + 6, Q, 2);
       }
       for (let c = 0; c < cols; c++) {
         const x = ox + c * cW;
@@ -289,17 +303,17 @@ export function createMontrealFacadeAtlas() {
         const winY = y + 10;
         const winH = fH - 18;
 
-        // Stone lintel & sill framing recessed dark heritage window
-        ctx.fillStyle = '#a39f97';
+        // Crisp pale limestone lintel & sill framing recessed dark heritage window
+        ctx.fillStyle = '#c8c3b8';
         ctx.fillRect(winX - 3, winY - 4, winW + 6, 4);
         ctx.fillRect(winX - 3, winY + winH, winW + 6, 3);
-        ctx.fillStyle = '#151c24';
+        ctx.fillStyle = '#1c2632';
         ctx.fillRect(winX, winY, winW, winH);
         // Subtle center window sash bar
-        ctx.fillStyle = '#383d45';
+        ctx.fillStyle = '#c4c0b6';
         ctx.fillRect(winX + Math.round(winW * 0.5) - 1, winY, 2, winH);
 
-        rCtx.fillStyle = '#282828';
+        rCtx.fillStyle = '#262626';
         rCtx.fillRect(winX, winY, winW, winH);
         mCtx.fillStyle = '#606060';
         mCtx.fillRect(winX, winY, winW, winH);
@@ -307,10 +321,10 @@ export function createMontrealFacadeAtlas() {
         bCtx.fillRect(winX, winY, winW, winH);
 
         const rnd = hash2(c * 9.3 + 2.7, f * 14.7 + 6.1);
-        if (rnd > 0.77) {
+        if (rnd > 0.76) {
           eCtx.save();
           eCtx.globalAlpha = 0.50 + hash2(c, f * 3.1) * 0.35;
-          eCtx.fillStyle = rnd > 0.89 ? '#f0cf98' : '#e6be80';
+          eCtx.fillStyle = rnd > 0.89 ? '#f2d49e' : '#e6c082';
           eCtx.fillRect(winX + 2, winY + 2, winW - 4, winH - 4);
           eCtx.restore();
         }
@@ -334,6 +348,311 @@ export function createMontrealFacadeAtlas() {
     metalnessMap: setupTex(cMet, false),
     emissiveMap: setupTex(cEmi, true),
     bumpMap: setupTex(cBmp, false)
+  };
+}
+
+/**
+ * Shared 512x512 Procedural Rooftop PBR Texture Atlas (2x2 Grid, generated ONCE at boot!)
+ * Replaces flat uniform grey plastic roofs with authentic satellite-grade roof details:
+ *   Q0 (0,0): Weathered tar-and-gravel ballast flat roof + HVAC units + bulkhead
+ *   Q1 (256,0): Pale cool-grey/off-white TPO commercial membrane roof + skylights + ductwork
+ *   Q2 (0,256): Dark slate-bitumen urban apartment roof + elevator penthouse + vents
+ *   Q3 (256,256): Concrete-paver mechanical high-rise deck + chiller array + cornice shadow
+ */
+export function createBuildingRoofTexture() {
+  if (typeof document === 'undefined') return null;
+  const S = 512;
+  const Q = 256;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const ctx = c.getContext('2d');
+
+  const drawGravelNoise = (ox, oy, baseR, baseG, baseB, amp, count, seed) => {
+    ctx.fillStyle = `rgb(${baseR},${baseG},${baseB})`;
+    ctx.fillRect(ox, oy, Q, Q);
+    for (let i = 0; i < count; i++) {
+      const rx = ox + hash2(i * 1.9 + seed, 5.3) * Q;
+      const ry = oy + hash2(3.7, i * 2.9 + seed) * Q;
+      const d = Math.round((hash2(i, seed + 1.1) - 0.5) * amp);
+      ctx.fillStyle = `rgb(${Math.max(0, Math.min(255, baseR + d))},${Math.max(0, Math.min(255, baseG + d))},${Math.max(0, Math.min(255, baseB + d))})`;
+      ctx.fillRect(rx, ry, 2 + (i % 3), 2 + (i % 2));
+    }
+  };
+
+  const drawParapet = (ox, oy, rimHex = '#383d44', innerShade = 'rgba(18, 22, 28, 0.34)') => {
+    ctx.strokeStyle = rimHex;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(ox + 5, oy + 5, Q - 10, Q - 10);
+    ctx.strokeStyle = innerShade;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(ox + 13, oy + 13, Q - 26, Q - 26);
+  };
+
+  const drawHvac = (x, y, w, h, hasFans = true) => {
+    ctx.fillStyle = 'rgba(14, 18, 24, 0.42)';
+    ctx.fillRect(x + 4, y + 5, w, h); // Cast rooftop shadow
+    ctx.fillStyle = '#aeb6be';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#68707a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, w, h);
+    if (hasFans) {
+      const rad = Math.min(w, h) * 0.28;
+      const nFans = w > h * 1.4 ? 2 : 1;
+      for (let f = 0; f < nFans; f++) {
+        const fx = nFans === 2 ? x + w * (f === 0 ? 0.30 : 0.70) : x + w * 0.5;
+        const fy = y + h * 0.5;
+        ctx.fillStyle = '#252c34';
+        ctx.beginPath();
+        ctx.arc(fx, fy, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#7e8690';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+  };
+
+  // Q0 (0, 0): Weathered tar-and-gravel ballast roof
+  {
+    const ox = 0, oy = 0;
+    drawGravelNoise(ox, oy, 118, 116, 112, 34, 2400, 1.3);
+    // Subtle tar repair seams & drain stains
+    ctx.fillStyle = 'rgba(38, 36, 34, 0.20)';
+    ctx.fillRect(ox + 18, oy + 124, Q - 36, 6);
+    const dg = ctx.createRadialGradient(ox + 160, oy + 178, 2, ox + 160, oy + 178, 34);
+    dg.addColorStop(0, 'rgba(38, 35, 30, 0.42)');
+    dg.addColorStop(1, 'rgba(38, 35, 30, 0.0)');
+    ctx.fillStyle = dg;
+    ctx.fillRect(ox + 126, oy + 144, 68, 68);
+    drawParapet(ox, oy, '#4b5058');
+    // Access bulkhead & 2 metallic HVAC boxes
+    ctx.fillStyle = 'rgba(14,18,24,0.40)';
+    ctx.fillRect(ox + 42, oy + 46, 56, 46);
+    ctx.fillStyle = '#7d828a';
+    ctx.fillRect(ox + 38, oy + 42, 56, 46);
+    drawHvac(ox + 132, oy + 46, 62, 34, true);
+    drawHvac(ox + 56, oy + 148, 42, 34, true);
+  }
+
+  // Q1 (256, 0): Pale cool-grey / off-white TPO commercial membrane roof + skylights + ductwork
+  {
+    const ox = Q, oy = 0;
+    drawGravelNoise(ox, oy, 178, 180, 176, 16, 1400, 7.9);
+    // Membrane heat-weld seam lines
+    ctx.fillStyle = 'rgba(92, 96, 102, 0.22)';
+    for (let y = oy + 24; y < oy + Q - 20; y += 28) {
+      ctx.fillRect(ox + 12, y, Q - 24, 2);
+    }
+    // Weathered rainwater drain staining
+    const sg = ctx.createRadialGradient(ox + 84, oy + 168, 4, ox + 84, oy + 168, 48);
+    sg.addColorStop(0, 'rgba(84, 78, 68, 0.34)');
+    sg.addColorStop(1, 'rgba(84, 78, 68, 0.0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(ox + 36, oy + 120, 96, 96);
+    drawParapet(ox, oy, '#596068', 'rgba(30, 35, 42, 0.28)');
+    // Parallel skylight strips
+    for (let k = 0; k < 3; k++) {
+      const sx = ox + 42 + k * 64;
+      ctx.fillStyle = '#334659';
+      ctx.fillRect(sx, oy + 42, 36, 18);
+      ctx.strokeStyle = '#d4dae0';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(sx, oy + 42, 36, 18);
+    }
+    // Galvanized rooftop ductwork & HVAC chillers
+    ctx.fillStyle = '#bfc6ce';
+    ctx.fillRect(ox + 48, oy + 128, 140, 9);
+    ctx.fillRect(ox + 114, oy + 96, 9, 98);
+    drawHvac(ox + 148, oy + 150, 58, 42, true);
+    drawHvac(ox + 48, oy + 162, 38, 30, true);
+  }
+
+  // Q2 (0, 256): Dark weathered slate-bitumen urban apartment roof
+  {
+    const ox = 0, oy = Q;
+    drawGravelNoise(ox, oy, 86, 84, 82, 26, 2000, 14.2);
+    ctx.fillStyle = 'rgba(26, 24, 22, 0.28)';
+    for (let x = ox + 36; x < ox + Q - 28; x += 48) {
+      ctx.fillRect(x, oy + 14, 3, Q - 28);
+    }
+    drawParapet(ox, oy, '#3c4046');
+    // Elevator penthouse + small vents
+    ctx.fillStyle = 'rgba(10,12,16,0.48)';
+    ctx.fillRect(ox + 94, oy + 92, 68, 60);
+    ctx.fillStyle = '#6f747c';
+    ctx.fillRect(ox + 88, oy + 86, 68, 60);
+    ctx.strokeStyle = '#9aa0a8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(ox + 88, oy + 86, 68, 60);
+    // Small roof plumbing vents
+    [[48, 52], [202, 58], [52, 196], [198, 192], [184, 118]].forEach(([vx, vy]) => {
+      ctx.fillStyle = '#25282c';
+      ctx.beginPath();
+      ctx.arc(ox + vx, oy + vy, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#8b9098';
+      ctx.beginPath();
+      ctx.arc(ox + vx, oy + vy, 3, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  // Q3 (256, 256): Warm concrete-paver / terracotta-trimmed high-rise mechanical roof deck
+  {
+    const ox = Q, oy = Q;
+    drawGravelNoise(ox, oy, 144, 134, 124, 20, 1400, 23.7);
+    // Concrete roof paver grid
+    ctx.strokeStyle = 'rgba(58, 52, 46, 0.25)';
+    ctx.lineWidth = 1.5;
+    for (let g = 16; g < Q; g += 24) {
+      ctx.beginPath();
+      ctx.moveTo(ox + g, oy + 10); ctx.lineTo(ox + g, oy + Q - 10);
+      ctx.moveTo(ox + 10, oy + g); ctx.lineTo(ox + Q - 10, oy + g);
+      ctx.stroke();
+    }
+    drawParapet(ox, oy, '#6b5c52', 'rgba(26, 22, 18, 0.34)');
+    // Central recessed mechanical chiller courtyard
+    ctx.fillStyle = '#4e5258';
+    ctx.fillRect(ox + 58, oy + 58, 140, 140);
+    drawHvac(ox + 72, oy + 72, 52, 40, true);
+    drawHvac(ox + 134, oy + 72, 52, 40, true);
+    drawHvac(ox + 72, oy + 134, 52, 44, true);
+    drawHvac(ox + 134, oy + 134, 52, 44, true);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Shared 512x512 Procedural Residential House & Triplex PBR Atlas (generated ONCE at boot!)
+ *   Top half    (canvas y = 0..255,   UV v = 0.5..1.0): Textured asphalt shingle / standing-seam slate roofing
+ *   Bottom half (canvas y = 256..511, UV v = 0.0..0.5): Pale clapboard/stucco walls, Quebec brick wainscoting,
+ *                                                       multi-pane windows, front porch door & eaves shadow!
+ */
+export function createResidentialHouseAtlas() {
+  if (typeof document === 'undefined') return { map: null, emissiveMap: null };
+  const S = 512;
+  const cAlb = document.createElement('canvas'); cAlb.width = S; cAlb.height = S;
+  const ctx = cAlb.getContext('2d');
+  const cEmi = document.createElement('canvas'); cEmi.width = S; cEmi.height = S;
+  const eCtx = cEmi.getContext('2d');
+
+  eCtx.fillStyle = '#000000';
+  eCtx.fillRect(0, 0, S, S);
+
+  // TOP HALF (y = 0..255, UV v = 0.5..1.0): Asphalt Roof Shingles / Slate Roofing
+  ctx.fillStyle = '#7c7a78';
+  ctx.fillRect(0, 0, S, 256);
+  const rows = 20;
+  const rH = 256 / rows;
+  for (let r = 0; r < rows; r++) {
+    const ry = Math.round(r * rH);
+    const stagger = (r % 2) * 16;
+    for (let x = -16; x < S + 16; x += 32) {
+      const rnd = hash2(x * 0.13 + r * 3.1, r * 7.7);
+      const v = Math.round(108 + (rnd - 0.5) * 28);
+      ctx.fillStyle = `rgb(${v},${v - 2},${v - 4})`;
+      ctx.fillRect(x + stagger, ry, 31, Math.ceil(rH) - 1);
+    }
+    // Horizontal shingle course overlap shadow line
+    ctx.fillStyle = 'rgba(22, 20, 18, 0.34)';
+    ctx.fillRect(0, ry + Math.ceil(rH) - 2, S, 2);
+  }
+  // Fine mineral granule texture across roof
+  for (let i = 0; i < 2200; i++) {
+    const gx = hash2(i * 3.7, 9.1) * S;
+    const gy = hash2(2.1, i * 4.3) * 256;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(18,16,14,0.12)';
+    ctx.fillRect(gx, gy, 2, 2);
+  }
+  // Subtle roof ridge-cap highlight at top edge (v = 1.0 -> y = 0)
+  ctx.fillStyle = 'rgba(225, 222, 216, 0.28)';
+  ctx.fillRect(0, 0, S, 8);
+  // Subtle eave gutter shadow at lower roof edge (v = 0.5 -> y = 250)
+  ctx.fillStyle = 'rgba(20, 18, 16, 0.36)';
+  ctx.fillRect(0, 246, S, 10);
+
+  // BOTTOM HALF (y = 256..511, UV v = 0.0..0.5): Montreal Residential Walls & Windows
+  // Pale neutral clapboard/stucco base so instanceColor tints cleanly across brick, cream, slate & sage houses!
+  ctx.fillStyle = '#ddd8ce';
+  ctx.fillRect(0, 256, S, 256);
+  // Subtle horizontal siding shadow lines
+  for (let y = 256; y < 448; y += 8) {
+    ctx.fillStyle = 'rgba(42, 38, 34, 0.09)';
+    ctx.fillRect(0, y, S, 2);
+  }
+  // Lower foundation / brick wainscoting band
+  ctx.fillStyle = '#b4a99d';
+  ctx.fillRect(0, 448, S, 44);
+  ctx.fillStyle = '#7c766e';
+  ctx.fillRect(0, 492, S, 20);
+  // Soft overhanging eaves shadow right along top wall edge (y = 256..278)
+  const eavesG = ctx.createLinearGradient(0, 256, 0, 282);
+  eavesG.addColorStop(0.0, 'rgba(20, 22, 26, 0.42)');
+  eavesG.addColorStop(1.0, 'rgba(20, 22, 26, 0.0)');
+  ctx.fillStyle = eavesG;
+  ctx.fillRect(0, 256, S, 26);
+
+  // 2 Stories of crisp multi-pane residential windows with pale trim frames + centered front porch door
+  const winCols = [64, 176, 336, 448];
+  const winRows = [302, 398];
+  winRows.forEach((wy, rIdx) => {
+    winCols.forEach((wx, cIdx) => {
+      const wW = 46, wH = 52;
+      const x0 = wx - wW / 2;
+      ctx.fillStyle = '#f0ede6'; // Window trim frame
+      ctx.fillRect(x0 - 4, wy - 4, wW + 8, wH + 8);
+      ctx.fillStyle = '#1e2c3a'; // Dark reflective glass
+      ctx.fillRect(x0, wy, wW, wH);
+      // Window mullions (cross muntins)
+      ctx.fillStyle = '#dcd8d0';
+      ctx.fillRect(x0 + wW / 2 - 1, wy, 2, wH);
+      ctx.fillRect(x0, wy + wH / 2 - 1, wW, 2);
+      // Sparse warm interior residential window glow at dusk/night
+      const rnd = hash2(cIdx * 5.3 + rIdx * 3.1, 2.7);
+      if (rnd > 0.42) {
+        eCtx.save();
+        eCtx.globalAlpha = 0.48 + rnd * 0.35;
+        eCtx.fillStyle = rnd > 0.72 ? '#f4d398' : '#e6be7c';
+        eCtx.fillRect(x0 + 2, wy + 2, wW - 4, wH - 4);
+        eCtx.restore();
+      }
+    });
+  });
+
+  // Ground-floor center front door + small stoop
+  ctx.fillStyle = '#ece8e0';
+  ctx.fillRect(230, 404, 52, 88);
+  ctx.fillStyle = '#4f3a32';
+  ctx.fillRect(236, 410, 40, 82);
+  ctx.fillStyle = '#243444';
+  ctx.fillRect(244, 420, 24, 24);
+  eCtx.fillStyle = '#ebd0a0';
+  eCtx.globalAlpha = 0.50;
+  eCtx.fillRect(246, 422, 20, 20);
+  eCtx.globalAlpha = 1.0;
+
+  const setup = (canvas, isColor) => {
+    const tex = new THREE.CanvasTexture(canvas);
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.anisotropy = 8;
+    return tex;
+  };
+  return {
+    map: setup(cAlb, true),
+    emissiveMap: setup(cEmi, true)
   };
 }
 
@@ -539,19 +858,19 @@ export function buildMontrealSkylineAndInfra({
     const x = -1460, z = -4520;
     const baseY = getTerrainHeight(x, z) - 3.0;
     // Limestone/granite podium + main stepped glass shaft + recessed upper shoulder
-    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 1, x, baseY, z, 62, 36, 62, 0, 0, 0, 0xd8d3cb));
-    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 0, x, baseY + 34, z, 48, 102, 48, 0, 0, 0, 0xcad7e4));
-    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 0, x, baseY + 134, z, 38, 29, 38, 0, 0, 0, 0xd4dfe8));
+    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 1, x, baseY, z, 62, 36, 62, 0, 0, 0, 0xe8e4dc));
+    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 0, x, baseY + 34, z, 48, 102, 48, 0, 0, 0, 0xe2eaf2));
+    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 0, x, baseY + 134, z, 38, 29, 38, 0, 0, 0, 0xe6edf4));
     // 4 Corner limestone structural setbacks & chamfered triangular gable piers
     const cOff = 19.5;
     [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sz]) => {
-      pushProp(unitBox, 0xbab4a8, x + sx * cOff, baseY + 34, z + sz * cOff, 11, 118, 11, 0, Math.PI / 4, 0);
+      pushProp(unitBox, 0xcac4b8, x + sx * cOff, baseY + 34, z + sz * cOff, 11, 118, 11, 0, Math.PI / 4, 0);
       // Signature corner triangular gable cutaway cheeks rising into the pyramid base
-      pushProp(unitPyr, 0xc4beb2, x + sx * 15.5, baseY + 150, z + sz * 15.5, 16, 26, 16, 0, Math.PI / 4, 0);
+      pushProp(unitPyr, 0xd4cec2, x + sx * 15.5, baseY + 150, z + sz * 15.5, 16, 26, 16, 0, Math.PI / 4, 0);
     });
     // Signature Patinated Green-Copper Pyramidal Roof (162 m -> 205 m!) + sleek finial
-    pushProp(unitPyr, 0x4b7f71, x, baseY + 162, z, 41, 43, 41, 0, 0, 0);
-    pushProp(unitBox, 0x3b645a, x, baseY + 160, z, 42.5, 2.8, 42.5);
+    pushProp(unitPyr, 0x548f7e, x, baseY + 162, z, 41, 43, 41, 0, 0, 0);
+    pushProp(unitBox, 0x417265, x, baseY + 160, z, 42.5, 2.8, 42.5);
     pushProp(unitCyl, 0x8fb5a8, x, baseY + 203, z, 0.55, 7.5, 0.55);
     redBeacons.push([x, baseY + 211.5, z, 0.1]);
     heroExclusions.push({ x, z, r: 58 });
@@ -563,17 +882,17 @@ export function buildMontrealSkylineAndInfra({
     const x = -1680, z = -4660;
     const baseY = getTerrainHeight(x, z) - 3.0;
     // Stepped granite north backing block
-    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 1, x, baseY, z - 6, 46, 146, 30, 0, 0, 0, 0xc9c3ba));
-    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 0, x, baseY + 144, z - 3, 36, 34, 24, 0, 0, 0, 0xc5d4e2));
+    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 1, x, baseY, z - 6, 46, 146, 30, 0, 0, 0, 0xe6e1d8));
+    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 0, x, baseY + 144, z - 3, 36, 34, 24, 0, 0, 0, 0xe2eaf2));
     // Signature sweeping curved glass south curtain wall facing the St. Lawrence!
-    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitCyl, 0, x, baseY, z + 6, 22, 174, 18, 0, 0, 0, 0xc8d9ea));
+    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitCyl, 0, x, baseY, z + 6, 22, 174, 18, 0, 0, 0, 0xe4ebf2));
     // Asymmetric stepped mechanical penthouse crown + vertical steel spine
-    pushProp(unitBox, 0xb8c2cc, x, baseY + 176, z - 1, 24, 14, 18);
-    pushProp(unitBox, 0xd8dfe6, x + 5, baseY + 172, z + 8, 9, 20, 11);
-    pushProp(unitBox, 0x9aa4b0, x, baseY + 188, z - 1, 14, 7, 12);
+    pushProp(unitBox, 0xc8d2dc, x, baseY + 176, z - 1, 24, 14, 18);
+    pushProp(unitBox, 0xe4eaf0, x + 5, baseY + 172, z + 8, 9, 20, 11);
+    pushProp(unitBox, 0xa8b2be, x, baseY + 188, z - 1, 14, 7, 12);
     // Iconic Tall Slender White Architectural Spire rising cleanly to 226 m!
-    pushProp(unitCyl, 0xe8edf2, x, baseY + 194, z + 2, 1.35, 14, 1.35);
-    pushProp(unitCyl, 0xf1f5f9, x, baseY + 208, z + 2, 0.65, 19, 0.65);
+    pushProp(unitCyl, 0xf0f4f8, x, baseY + 194, z + 2, 1.35, 14, 1.35);
+    pushProp(unitCyl, 0xf5f8fb, x, baseY + 208, z + 2, 0.65, 19, 0.65);
     redBeacons.push([x, baseY + 228.0, z + 2, 0.45]);
     heroExclusions.push({ x, z, r: 56 });
     buildingColliders.push({ x, z, r: 34, topY: baseY + 226 });
@@ -585,13 +904,13 @@ export function buildMontrealSkylineAndInfra({
     const x = -1310, z = -4840;
     const baseY = getTerrainHeight(x, z) - 3.0;
     // Broad stone/glass plaza podium
-    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 1, x, baseY, z, 68, 16, 68, 0, 0, 0, 0xccc7bf));
+    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 1, x, baseY, z, 68, 16, 68, 0, 0, 0, 0xe6e1d8));
     // Iconic Equal-Arm Cruciform (Cross-Shaped) Brushed-Aluminum & Dark-Glass Tower!
-    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 0, x, baseY + 14, z, 64, 168, 19, 0, 0, 0, 0xd4dde6));
-    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 0, x, baseY + 14, z, 19, 168, 64, 0, 0, 0, 0xd4dde6));
+    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 0, x, baseY + 14, z, 64, 168, 19, 0, 0, 0, 0xe4ebf2));
+    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 0, x, baseY + 14, z, 19, 168, 64, 0, 0, 0, 0xe4ebf2));
     // Signature crisp brushed-aluminum vertical structural piers & horizontal crown collar
     [[-32.2, 0, 1.4, 19.6], [32.2, 0, 1.4, 19.6], [0, -32.2, 19.6, 1.4], [0, 32.2, 19.6, 1.4]].forEach(([ox, oz, w, d]) => {
-      pushProp(unitBox, 0xcfd6de, x + ox, baseY + 14, z + oz, w, 169, d);
+      pushProp(unitBox, 0xd8dfe6, x + ox, baseY + 14, z + oz, w, 169, d);
     });
     // Recessed dark mechanical penthouse + rooftop beacon mast (182 m -> 188 m)
     pushProp(unitBox, 0x2a313a, x, baseY + 181, z, 28, 7.5, 28);
@@ -650,11 +969,11 @@ export function buildMontrealSkylineAndInfra({
     const x = -1170, z = -4540;
     const baseY = getTerrainHeight(x, z) - 3.0;
     // Main bronze/charcoal curtain wall core
-    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 2, x, baseY, z, 42, 178, 42, 0, 0, 0, 0xcbc6be));
+    heroFacadeGeos.push(bakeAtlasFacadeGeo(unitBox, 2, x, baseY, z, 42, 178, 42, 0, 0, 0, 0xe2ddd4));
     // 4 Bold Chamfered Structural Corner Piers (Nervi & Moretti iconic silhouette!)
     const pOff = 20.8;
     [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sz]) => {
-      pushProp(unitBox, 0x3b3835, x + sx * pOff, baseY, z + sz * pOff, 8.8, 186, 8.8, 0, Math.PI / 4, 0);
+      pushProp(unitBox, 0x7a746c, x + sx * pOff, baseY, z + sz * pOff, 8.8, 186, 8.8, 0, Math.PI / 4, 0);
     });
     // Mid-height recessed dark mechanical band + top mechanical crown & parapet
     pushProp(unitBox, 0x1e2126, x, baseY + 86, z, 43.2, 6.5, 43.2);
