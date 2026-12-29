@@ -37,13 +37,23 @@ const splashEl = document.getElementById('haryana-splash');
 const splashProgressEl = document.getElementById('haryana-progress-fill');
 const splashStatusEl = document.getElementById('haryana-status-text');
 
+const simBootOverlayEl = document.getElementById('sim-boot-overlay');
+const simBootFillEl = document.getElementById('sim-boot-fill');
+const simBootStatusEl = document.getElementById('sim-boot-status');
+
 function setSplashProgress(pct, label) {
-  if (splashProgressEl) splashProgressEl.style.transform = `scaleX(${Math.max(0.05, Math.min(1, pct / 100))})`;
+  const clamped = Math.max(0.05, Math.min(1, pct / 100));
+  if (splashProgressEl) splashProgressEl.style.transform = `scaleX(${clamped})`;
   if (splashStatusEl && label) splashStatusEl.textContent = label;
+  if (simBootFillEl) simBootFillEl.style.transform = `scaleX(${clamped})`;
+  if (simBootStatusEl && label) simBootStatusEl.textContent = label;
 }
 
 let splashDismissed = false;
 let simReady = false;
+let phoneIntroReady = false;
+let simBootPromise = null;
+let enteringFlightDeck = false;
 let fastBootRequested = Boolean(window.__HARYANA_FAST_BOOT__);
 function dismissHaryanaSplash() {
   if (splashDismissed) return;
@@ -60,7 +70,7 @@ function dismissHaryanaSplash() {
 }
 splashEl?.addEventListener('click', () => {
   fastBootRequested = true;
-  if (simReady) dismissHaryanaSplash();
+  if (simReady || phoneIntroReady) dismissHaryanaSplash();
 });
 
 const els = {
@@ -118,7 +128,10 @@ const els = {
   radarCanvas: document.getElementById('radar-canvas'),
   stallWarn: document.getElementById('stall-warning'),
   gpwsAlert: document.getElementById('gpws-alert'),
-  overspeedAlert: document.getElementById('overspeed-alert')
+  overspeedAlert: document.getElementById('overspeed-alert'),
+  simBootOverlay: simBootOverlayEl,
+  simBootFill: simBootFillEl,
+  simBootStatus: simBootStatusEl
 };
 
 // Lightweight core state objects (zero GPU cost at parse time!)
@@ -1029,26 +1042,36 @@ document.querySelectorAll('.atmo-pill').forEach((pill) => {
   });
 });
 
-function enterFlightDeck() {
-  spatialAudio.init();
-  closeStandardPortfolio();
-  gameStarted = true;
-  if (terrainWorld?.setIntroMode) terrainWorld.setIntroMode(false);
-  trackFlightDeckLaunch();
-  els.introScreen.classList.add('hidden');
-  els.topBar.classList.remove('hidden');
-  const phone = isPhoneLayout();
-  els.cornerNav.classList.toggle('hidden', minimalHudMode);
-  if (phone) els.cornerNav.classList.add('mobile-collapsed');
-  els.minimalHud.classList.toggle('hidden', !minimalHudMode);
-  els.mobileControls.classList.toggle('hidden', !phone);
-  syncCameraModeUI();
-  inputManager.setEnabled(true);
-  if (renderer?.shadowMap?.enabled) renderer.shadowMap.needsUpdate = true;
-  scheduleCockpitPrewarm(900);
-  if (selectedSpawnMode === 'gate') {
-    atc.requestTaxiToRunway(fdm);
-    showToast('AT GATE A1 · FOLLOW CYAN TAXIWAY ALPHA CHEVRONS OR CLICK AUTO-TAXI', 4.5);
+async function enterFlightDeck() {
+  if (enteringFlightDeck) return;
+  enteringFlightDeck = true;
+  try {
+    // Unlock Web Audio immediately inside the user click gesture (iOS Safari / Android Chrome)
+    spatialAudio.init();
+    closeStandardPortfolio();
+    if (!simReady) {
+      await ensureSimulatorBooted({ fast: true, showOverlay: true });
+    }
+    gameStarted = true;
+    if (terrainWorld?.setIntroMode) terrainWorld.setIntroMode(false);
+    trackFlightDeckLaunch();
+    els.introScreen.classList.add('hidden');
+    els.topBar.classList.remove('hidden');
+    const phone = isPhoneLayout();
+    els.cornerNav.classList.toggle('hidden', minimalHudMode);
+    if (phone) els.cornerNav.classList.add('mobile-collapsed');
+    els.minimalHud.classList.toggle('hidden', !minimalHudMode);
+    els.mobileControls.classList.toggle('hidden', !phone);
+    syncCameraModeUI();
+    inputManager.setEnabled(true);
+    if (renderer?.shadowMap?.enabled) renderer.shadowMap.needsUpdate = true;
+    scheduleCockpitPrewarm(900);
+    if (selectedSpawnMode === 'gate') {
+      atc.requestTaxiToRunway(fdm);
+      showToast('AT GATE A1 · FOLLOW CYAN TAXIWAY ALPHA CHEVRONS OR CLICK AUTO-TAXI', 4.5);
+    }
+  } finally {
+    enteringFlightDeck = false;
   }
 }
 
@@ -1622,6 +1645,9 @@ function handleViewportResize() {
   camera.updateProjectionMatrix();
   if (renderer) renderer.setSize(w, h);
   checkMobileLayout();
+  if (!isPhoneLayout() && !simReady && !simBootPromise && !gameStarted && els.staticPortfolio.classList.contains('hidden')) {
+    ensureSimulatorBooted({ fast: true, showOverlay: false }).catch(() => {});
+  }
 }
 window.addEventListener('resize', handleViewportResize);
 window.addEventListener('orientationchange', () => setTimeout(handleViewportResize, 120));
@@ -2102,8 +2128,8 @@ function animate(nowMs) {
 //    so the stroke & JAI HARYANA reveal run at an uninterrupted 60/120 FPS,
 //    then micro-chunks WebGL setup while ONLY GPU-composited halo/sheen breathe!
 // =========================================================================
-function yieldFrame(ms = 24) {
-  if (fastBootRequested) return new Promise((resolve) => requestAnimationFrame(resolve));
+function yieldFrame(ms = 24, fast = false) {
+  if (fast || fastBootRequested) return new Promise((resolve) => requestAnimationFrame(resolve));
   return new Promise((resolve) => {
     setTimeout(() => {
       requestAnimationFrame(() => requestAnimationFrame(resolve));
@@ -2111,8 +2137,168 @@ function yieldFrame(ms = 24) {
   });
 }
 
-async function bootSimulatorSmooth() {
+function ensureSimulatorBooted({ fast = false, showOverlay = false } = {}) {
+  if (simReady) return Promise.resolve();
+  if (simBootPromise) {
+    if (showOverlay && els.simBootOverlay) els.simBootOverlay.classList.remove('hidden');
+    return simBootPromise;
+  }
+
+  simBootPromise = (async () => {
+    if (showOverlay && els.simBootOverlay) {
+      els.simBootOverlay.classList.remove('hidden');
+    }
+    try {
+      const y = (ms) => yieldFrame(ms, fast);
+
+      // Stage 1: Lightweight WebGL2 Renderer
+      setSplashProgress(18, 'INITIALIZING WEBGL2 ENGINE...');
+      await y(20);
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        powerPreference: 'high-performance',
+        stencil: false
+      });
+      const dprCap = isMobileGpu ? 1.0 : 1.5;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+      const initW = els.gameContainer?.clientWidth || window.innerWidth;
+      const initH = els.gameContainer?.clientHeight || window.innerHeight;
+      camera.aspect = initW / Math.max(1, initH);
+      camera.updateProjectionMatrix();
+      renderer.setSize(initW, initH);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.shadowMap.enabled = !isMobileGpu;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+      renderer.shadowMap.autoUpdate = false;
+      if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
+
+      // Stage 2: Multi-Biome Terrain & Water (sliced into <40ms micro-chunks so splash stays locked 60/120 FPS!)
+      setSplashProgress(38, 'GENERATING ALPINE TERRAIN & OCEAN...');
+      await y(20);
+      terrainWorld = await buildTerrainWorldAsync(worldRoot, () => y(12));
+      if (terrainWorld?.setIntroMode) terrainWorld.setIntroMode(true);
+      setSplashProgress(54, 'BUILDING WATER & SHORELINE...');
+      await y(20);
+      waterSystem = buildWaterSurface(worldRoot, getTerrainHeight);
+
+      // Stage 3: Sky, Rayleigh/Mie Atmosphere & Volumetric Clouds
+      setSplashProgress(66, 'BUILDING ATMOSPHERE & VOLUMETRIC CLOUDS...');
+      await y(24);
+      skySystem = new SkyAtmosphereSystem(renderer, scene);
+      await y(20);
+      cloudWeather = new VolumetricCloudWeatherSystem(scene);
+
+      // Stage 4: International & Alpine Airports + Parallel Taxiway Alpha
+      setSplashProgress(76, 'CONSTRUCTING RUNWAYS & TAXIWAY ALPHA...');
+      await y(24);
+      airportsSystem = buildAirports(worldRoot);
+      skySystem.bindWorld(terrainWorld, airportsSystem);
+
+      // Stage 5: Haryana Airways Airbus A220 CAD Loft + Aero Vapor
+      setSplashProgress(86, 'ASSEMBLING HARYANA AIRWAYS A220...');
+      await y(24);
+      aeroVapor = new AeroVaporSystem(scene);
+      mountAircraft('a220', false);
+      applySpawnPosition(selectedSpawnMode);
+      applyWeatherPreset('scattered');
+      syncFcuButtons(true);
+
+      // Stage 6: Parallel GPU Shader Pre-Compilation (KHR_parallel_shader_compile) & Pre-warm 1 frame!
+      setSplashProgress(96, 'COMPILING GPU SHADERS...');
+      await y(20);
+      if (typeof renderer.compileAsync === 'function') {
+        await renderer.compileAsync(scene, camera);
+      }
+      await y(16);
+
+      // Expose lightweight runtime telemetry handle for performance/draw-call verification
+      window.__SIM_TELEMETRY__ = {
+        simReady: true,
+        isPhoneDeferred: false,
+        getRenderStats: () => ({
+          calls: renderer?.info?.render?.calls ?? 0,
+          triangles: renderer?.info?.render?.triangles ?? 0,
+          geometries: renderer?.info?.memory?.geometries ?? 0,
+          textures: renderer?.info?.memory?.textures ?? 0,
+          dpr: renderer?.getPixelRatio?.() ?? 1,
+          timeOfDayHours: skySystem?.timeOfDayHours ?? 0,
+          camMode: cameraRig?.mode ?? '',
+          cockpitLookYaw: cameraRig?.cockpitLookYaw ?? 0,
+          cockpitLookPitch: cameraRig?.cockpitLookPitch ?? 0
+        }),
+        setTimeOfDay: (h) => {
+          if (skySystem) {
+            skySystem.setTimeOfDay(h, true);
+            if (renderer?.shadowMap?.enabled) renderer.shadowMap.needsUpdate = true;
+            syncWeatherUI();
+          }
+        },
+        setDronePose: (wx, wy, wz, yaw, pitch) => {
+          cameraRig.setMode('DRONE');
+          floatingOrigin.worldToLocal(wx, wy, wz, cameraRig.dronePos);
+          cameraRig.droneYaw = yaw;
+          cameraRig.dronePitch = pitch;
+          syncCameraModeUI();
+        },
+        setSpoilersTest: (v) => {
+          fdm.spoilersDeploy = v;
+          fdm.airbrake = v;
+        },
+        setGearTest: (deployVal, airborne = false) => {
+          fdm.gearDown = deployVal >= 0.5;
+          fdm.gearDeploy = deployVal;
+          if (airborne) {
+            fdm.onGround = false;
+            fdm.position.y = Math.max(fdm.position.y, 260);
+            fdm.prevPosition.copy(fdm.position);
+            fdm.velocity.set(0, 0, 0);
+            fdm.quaternion.identity();
+            fdm.prevQuaternion.identity();
+          }
+          return { x: fdm.position.x, y: fdm.position.y, z: fdm.position.z };
+        },
+        getAircraftPos: () => ({ x: fdm.position.x, y: fdm.position.y, z: fdm.position.z }),
+        setWindSpeed: (kts) => { fdm.atmosphere.surfaceWindSpeedKts = kts; }
+      };
+
+      setSplashProgress(100, 'JAI HARYANA · READY FOR FLIGHT');
+      simReady = true;
+      lastFrameMs = performance.now();
+      if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    } finally {
+      if (els.simBootOverlay) els.simBootOverlay.classList.add('hidden');
+      simBootPromise = null;
+    }
+  })();
+
+  return simBootPromise;
+}
+
+async function initAppBoot() {
   initAnalytics();
+
+  // On phones, skip initial 3D simulator preview & WebGL boot completely so users immediately get the two buttons!
+  if (isPhoneLayout()) {
+    window.__SIM_TELEMETRY__ = {
+      simReady: false,
+      isPhoneDeferred: true,
+      getRenderStats: () => ({ calls: 0, triangles: 0, geometries: 0, textures: 0, dpr: 1 })
+    };
+    phoneIntroReady = true;
+    const drawGuardUntil = splashStartMs + 1250;
+    while (!fastBootRequested && performance.now() < drawGuardUntil) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    setSplashProgress(100, 'JAI HARYANA · READY');
+    setTimeout(dismissHaryanaSplash, fastBootRequested ? 40 : 120);
+    return;
+  }
+
   // Entry script already protected 0 -> 1.22s on an idle main thread; keep a safety guard if main.js was loaded directly
   setSplashProgress(26, 'JAI HARYANA · PREPARING FLIGHT DECK...');
   const drawGuardUntil = splashStartMs + 1220;
@@ -2120,122 +2306,7 @@ async function bootSimulatorSmooth() {
     await new Promise((r) => setTimeout(r, 60));
   }
 
-  // Stage 1: Lightweight WebGL2 Renderer
-  setSplashProgress(38, 'INITIALIZING WEBGL2 ENGINE...');
-  await yieldFrame(20);
-  renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: true,
-    powerPreference: 'high-performance',
-    stencil: false
-  });
-  const dprCap = isMobileGpu ? 1.0 : 1.5;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
-  const initW = els.gameContainer?.clientWidth || window.innerWidth;
-  const initH = els.gameContainer?.clientHeight || window.innerHeight;
-  camera.aspect = initW / Math.max(1, initH);
-  camera.updateProjectionMatrix();
-  renderer.setSize(initW, initH);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = !isMobileGpu;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.shadowMap.autoUpdate = false;
-  if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
-
-  // Stage 2: Multi-Biome Terrain & Water (sliced into <40ms micro-chunks so splash stays locked 60/120 FPS!)
-  setSplashProgress(48, 'GENERATING ALPINE TERRAIN & OCEAN...');
-  await yieldFrame(20);
-  terrainWorld = await buildTerrainWorldAsync(worldRoot, () => yieldFrame(12));
-  if (terrainWorld?.setIntroMode) terrainWorld.setIntroMode(true);
-  setSplashProgress(60, 'BUILDING WATER & SHORELINE...');
-  await yieldFrame(20);
-  waterSystem = buildWaterSurface(worldRoot, getTerrainHeight);
-
-  // Stage 3: Sky, Rayleigh/Mie Atmosphere & Volumetric Clouds
-  setSplashProgress(68, 'BUILDING ATMOSPHERE & VOLUMETRIC CLOUDS...');
-  await yieldFrame(24);
-  skySystem = new SkyAtmosphereSystem(renderer, scene);
-  await yieldFrame(20);
-  cloudWeather = new VolumetricCloudWeatherSystem(scene);
-
-  // Stage 4: International & Alpine Airports + Parallel Taxiway Alpha
-  setSplashProgress(78, 'CONSTRUCTING RUNWAYS & TAXIWAY ALPHA...');
-  await yieldFrame(24);
-  airportsSystem = buildAirports(worldRoot);
-  skySystem.bindWorld(terrainWorld, airportsSystem);
-
-  // Stage 5: Haryana Airways Airbus A220 CAD Loft + Aero Vapor
-  setSplashProgress(88, 'ASSEMBLING HARYANA AIRWAYS A220...');
-  await yieldFrame(24);
-  aeroVapor = new AeroVaporSystem(scene);
-  mountAircraft('a220', false);
-  applySpawnPosition(selectedSpawnMode);
-  applyWeatherPreset('scattered');
-  syncFcuButtons(true);
-
-  // Stage 6: Parallel GPU Shader Pre-Compilation (KHR_parallel_shader_compile) & Pre-warm 1 frame underneath splash!
-  setSplashProgress(96, 'COMPILING GPU SHADERS...');
-  await yieldFrame(20);
-  if (typeof renderer.compileAsync === 'function') {
-    await renderer.compileAsync(scene, camera);
-  }
-  await yieldFrame(16);
-  // Expose lightweight runtime telemetry handle for performance/draw-call verification
-  window.__SIM_TELEMETRY__ = {
-    getRenderStats: () => ({
-      calls: renderer?.info?.render?.calls ?? 0,
-      triangles: renderer?.info?.render?.triangles ?? 0,
-      geometries: renderer?.info?.memory?.geometries ?? 0,
-      textures: renderer?.info?.memory?.textures ?? 0,
-      dpr: renderer?.getPixelRatio?.() ?? 1,
-      timeOfDayHours: skySystem?.timeOfDayHours ?? 0,
-      camMode: cameraRig?.mode ?? '',
-      cockpitLookYaw: cameraRig?.cockpitLookYaw ?? 0,
-      cockpitLookPitch: cameraRig?.cockpitLookPitch ?? 0
-    }),
-    setTimeOfDay: (h) => {
-      if (skySystem) {
-        skySystem.setTimeOfDay(h, true);
-        if (renderer?.shadowMap?.enabled) renderer.shadowMap.needsUpdate = true;
-        syncWeatherUI();
-      }
-    },
-    setDronePose: (wx, wy, wz, yaw, pitch) => {
-      cameraRig.setMode('DRONE');
-      floatingOrigin.worldToLocal(wx, wy, wz, cameraRig.dronePos);
-      cameraRig.droneYaw = yaw;
-      cameraRig.dronePitch = pitch;
-      syncCameraModeUI();
-    },
-    setSpoilersTest: (v) => {
-      fdm.spoilersDeploy = v;
-      fdm.airbrake = v;
-    },
-    setGearTest: (deployVal, airborne = false) => {
-      fdm.gearDown = deployVal >= 0.5;
-      fdm.gearDeploy = deployVal;
-      if (airborne) {
-        fdm.onGround = false;
-        fdm.position.y = Math.max(fdm.position.y, 260);
-        fdm.prevPosition.copy(fdm.position);
-        fdm.velocity.set(0, 0, 0);
-        fdm.quaternion.identity();
-        fdm.prevQuaternion.identity();
-      }
-      return { x: fdm.position.x, y: fdm.position.y, z: fdm.position.z };
-    },
-    getAircraftPos: () => ({ x: fdm.position.x, y: fdm.position.y, z: fdm.position.z }),
-    setWindSpeed: (kts) => { fdm.atmosphere.surfaceWindSpeedKts = kts; }
-  };
-
-  setSplashProgress(100, 'JAI HARYANA · READY FOR FLIGHT');
-  simReady = true;
-  lastFrameMs = performance.now();
-  if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
-  renderer.render(scene, camera);
-  requestAnimationFrame(animate);
+  await ensureSimulatorBooted({ fast: false, showOverlay: false });
 
   // Smooth GPU-composited exit after ~3.1s total showcase (instant if user already clicked!)
   const elapsed = performance.now() - splashStartMs;
@@ -2243,4 +2314,4 @@ async function bootSimulatorSmooth() {
   setTimeout(dismissHaryanaSplash, waitMs);
 }
 
-bootSimulatorSmooth();
+initAppBoot();

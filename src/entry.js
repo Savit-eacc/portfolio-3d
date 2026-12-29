@@ -8,6 +8,16 @@ const splashEl = document.getElementById('haryana-splash');
 const progressEl = document.getElementById('haryana-progress-fill');
 const statusEl = document.getElementById('haryana-status-text');
 
+const isInitialPhone =
+  window.innerWidth <= 680 ||
+  ((/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+    Boolean(window.matchMedia?.('(pointer: coarse)').matches)) &&
+    (window.innerWidth <= 860 || window.innerHeight <= 520));
+
+if (isInitialPhone && statusEl) {
+  statusEl.textContent = 'PREPARING PORTFOLIO...';
+}
+
 function setInitProgress(pct, txt) {
   if (progressEl) progressEl.style.transform = `scaleX(${Math.max(0.05, Math.min(1, pct / 100))})`;
   if (statusEl && txt) statusEl.textContent = txt;
@@ -17,7 +27,7 @@ let simImportStarted = false;
 function loadSimulatorModule() {
   if (simImportStarted) return;
   simImportStarted = true;
-  setInitProgress(20, 'JAI HARYANA · LOADING FLIGHT ENGINE...');
+  setInitProgress(20, isInitialPhone ? 'JAI HARYANA · OPENING PORTFOLIO...' : 'JAI HARYANA · LOADING FLIGHT ENGINE...');
   import('../main.js').catch((err) => {
     console.error('Failed to initialize flight simulator:', err);
     if (statusEl) statusEl.textContent = 'TAP TO RETRY LAUNCH';

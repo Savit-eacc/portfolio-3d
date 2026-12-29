@@ -5216,92 +5216,162 @@ kbd {
   }
 }
 
+/* On-Demand 3D Simulator Boot Overlay (Phone deferred launch) */
+#sim-boot-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(ellipse 90% 55% at 50% 42%, rgba(255, 255, 255, 0.07) 0%, rgba(12, 18, 30, 0.50) 48%, #05080e 100%), #05080e;
+}
+
+.sim-boot-card {
+  width: min(100%, 320px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 28px 24px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(13, 19, 30, 0.96) 0%, rgba(7, 11, 18, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  text-align: center;
+}
+
+.sim-boot-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  padding: 6px;
+}
+
+.sim-boot-title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: #f8fafc;
+}
+
+.sim-boot-track {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+#sim-boot-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0d5c4e 0%, #f4c856 55%, #ea6d15 100%);
+  transform-origin: left center;
+  transform: scaleX(0.08);
+  transition: transform 0.25s ease-out;
+}
+
+#sim-boot-status {
+  font-family: var(--font-mono);
+  font-size: 0.60rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: rgba(203, 213, 225, 0.72);
+}
+
 @media (max-width: 680px), ((max-width: 860px) and (pointer: coarse)), ((max-height: 520px) and (pointer: coarse)) {
   /* Dedicated Phone Flight Experience (portrait & landscape): replace wide desktop panel with tactile Mobile Glass Flight Deck */
   #cockpit-panel {
     display: none !important;
   }
+  /* Phone Gateway: skip simulator preview completely & show clean centered brand + 2 action buttons */
   #intro-screen {
-    padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, calc(env(safe-area-inset-bottom) + 8px)) max(12px, env(safe-area-inset-left));
-    gap: 8px;
+    padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(24px, calc(env(safe-area-inset-bottom) + 12px)) max(20px, env(safe-area-inset-left));
+    justify-content: center;
+    align-items: center;
+    gap: 28px;
+    background: radial-gradient(ellipse 90% 50% at 50% 0%, rgba(255, 255, 255, 0.08) 0%, rgba(14, 22, 36, 0.34) 44%, #05080e 100%), #05080e;
+    pointer-events: auto;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
+  #intro-screen #mobile-warning,
+  #intro-screen .dock-config,
+  #intro-screen .dock-divider {
+    display: none !important;
+  }
   .intro-masthead {
-    margin-top: 4px;
+    margin: 0;
+    width: 100%;
+    max-width: 360px;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 9px;
+    align-items: center;
+    text-align: center;
+    gap: 16px;
   }
   .intro-brand {
-    gap: 10px;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
   }
   .intro-contacts {
-    gap: 6px;
+    justify-content: center;
+    gap: 8px;
   }
   .intro-contact-pill {
-    height: 27px;
-    padding: 0 9px;
-    font-size: 0.60rem;
-    border-radius: 7px;
-    gap: 5px;
+    height: 32px;
+    padding: 0 11px;
+    font-size: 0.67rem;
+    border-radius: 8px;
+    gap: 6px;
   }
   .intro-logo-mark {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    padding: 3px;
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    padding: 6px;
   }
   .intro-masthead h1 {
-    font-size: clamp(1.15rem, 5vw, 1.45rem);
+    font-size: clamp(1.5rem, 6.4vw, 1.85rem);
   }
-  .mobile-banner {
-    font-size: 0.68rem;
-    padding: 5px 10px;
-    line-height: 1.3;
-    text-align: center;
+  .intro-bottom-wrap {
+    width: 100%;
+    align-items: center;
   }
   .hangar-dock {
-    padding: 11px;
-    gap: 9px;
-    border-radius: 14px;
+    width: 100%;
+    max-width: 360px;
+    display: block;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
     flex-shrink: 0;
   }
-  .dock-config {
-    gap: 8px;
-  }
-  .dock-controls-row {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-  .dock-section {
-    gap: 5px;
-  }
-  .dock-label {
-    font-size: 0.58rem;
-  }
-  .atmo-pill, .spawn-pill {
-    padding: 8px 4px;
-    font-size: 0.72rem;
-  }
   .dock-cta {
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    grid-template-columns: 1fr;
+    gap: 12px;
   }
   .intro-cta-primary,
   .intro-cta-secondary {
-    padding: 12px 11px;
-    border-radius: 11px;
+    padding: 18px 20px;
+    border-radius: 14px;
   }
   .cta-title {
-    font-size: 0.82rem;
+    font-size: 1.04rem;
   }
   .cta-sub {
-    font-size: 0.49rem;
-    letter-spacing: 0.06em;
+    font-size: 0.60rem;
+    letter-spacing: 0.11em;
   }
   .cta-icon {
-    display: none;
+    display: inline-flex;
+    width: 34px;
+    height: 34px;
   }
   #top-bar {
     top: max(8px, env(safe-area-inset-top));
@@ -5551,6 +5621,40 @@ kbd {
     height: 26px;
     padding: 0 8px;
     font-size: 0.58rem;
+  }
+}
+
+@media (max-height: 520px) and (pointer: coarse) {
+  #intro-screen {
+    gap: 16px;
+  }
+  .intro-masthead {
+    max-width: 520px;
+    gap: 10px;
+  }
+  .intro-brand {
+    flex-direction: row;
+    gap: 10px;
+  }
+  .intro-logo-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    padding: 4px;
+  }
+  .intro-masthead h1 {
+    font-size: 1.32rem;
+  }
+  .hangar-dock {
+    max-width: 520px;
+  }
+  .dock-cta {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .intro-cta-primary,
+  .intro-cta-secondary {
+    padding: 14px 16px;
   }
 }
 

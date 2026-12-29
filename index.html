@@ -1287,6 +1287,38 @@
           </div>
         </div>
       </div>
+
+      <!-- On-Demand 3D Simulator Boot Overlay (Shown on phones when tapping Enter Flight Deck) -->
+      <div id="sim-boot-overlay" class="hidden" role="status" aria-live="polite">
+        <div class="sim-boot-card">
+          <span class="intro-logo-mark sim-boot-logo" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <g transform="rotate(45 32 30)">
+                <path
+                  d="M32 10.5C33.4 10.5 34.4 12.6 34.7 16.2L34.9 25.2L50.8 35.6C51.2 35.9 51.3 36.4 51.2 37L50.9 38.4C50.7 39 50.1 39.2 49.6 38.9L34.7 32.8L34.1 42L41.5 47.1C41.8 47.3 41.9 47.7 41.8 48.1L41.6 49.2C41.5 49.7 41 49.9 40.5 49.7L33.4 46.6L32.6 49.1C32.4 49.6 31.6 49.6 31.4 49.1L30.6 46.6L23.5 49.7C23 49.9 22.5 49.7 22.4 49.2L22.2 48.1C22.1 47.7 22.2 47.3 22.5 47.1L29.9 42L29.3 32.8L14.4 38.9C13.9 39.2 13.3 39 13.1 38.4L12.8 37C12.7 36.4 12.8 35.9 13.2 35.6L29.1 25.2L29.3 16.2C29.6 12.6 30.6 10.5 32 10.5Z"
+                  fill="#f8fafc"
+                />
+                <path
+                  d="M32 10.5C33.4 10.5 34.4 12.6 34.7 16.2L34.9 25.2L50.8 35.6C51.2 35.9 51.3 36.4 51.2 37L50.9 38.4C50.7 39 50.1 39.2 49.6 38.9L34.7 32.8L34.1 42L41.5 47.1C41.8 47.3 41.9 47.7 41.8 48.1L41.6 49.2C41.5 49.7 41 49.9 40.5 49.7L33.4 46.6L32.6 49.1C32.5 49.4 32.2 49.5 32 49.5V10.5Z"
+                  fill="#cbd5e1"
+                  fill-opacity="0.45"
+                />
+              </g>
+              <defs>
+                <linearGradient id="simBootAccent" x1="18" y1="54" x2="46" y2="54" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#0d5c4e" />
+                  <stop offset="55%" stop-color="#f4c856" />
+                  <stop offset="100%" stop-color="#ea6d15" />
+                </linearGradient>
+              </defs>
+              <rect x="18" y="53" width="28" height="2.8" rx="1.4" fill="url(#simBootAccent)" />
+            </svg>
+          </span>
+          <div class="sim-boot-title">Loading 3D Flight Deck</div>
+          <div class="sim-boot-track"><div id="sim-boot-fill"></div></div>
+          <div id="sim-boot-status">INITIALIZING WEBGL2 ENGINE...</div>
+        </div>
+      </div>
     </div>
 
     <script type="module" src="/src/entry.js"></script>
