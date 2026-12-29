@@ -104,15 +104,62 @@ button:focus-visible {
   contain: layout style;
 }
 
-/* Minimal Top Brand Lockup (Logo + Title Only) */
+/* Minimal Top Brand Lockup (Logo + Title + Contact Pills) */
 .intro-masthead {
   width: 100%;
   max-width: 1320px;
   margin: 4px auto auto;
   display: flex;
   align-items: center;
-  gap: 14px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
   pointer-events: auto;
+}
+
+.intro-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.intro-contacts {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.intro-contact-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: rgba(8, 12, 20, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #e2e8f0;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.intro-contact-pill svg {
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+
+.intro-contact-pill:hover {
+  background: rgba(20, 28, 42, 0.92);
+  border-color: rgba(255, 255, 255, 0.34);
+  color: #ffffff;
 }
 
 .intro-logo-mark {
@@ -5182,7 +5229,22 @@ kbd {
   }
   .intro-masthead {
     margin-top: 4px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 9px;
+  }
+  .intro-brand {
     gap: 10px;
+  }
+  .intro-contacts {
+    gap: 6px;
+  }
+  .intro-contact-pill {
+    height: 27px;
+    padding: 0 9px;
+    font-size: 0.60rem;
+    border-radius: 7px;
+    gap: 5px;
   }
   .intro-logo-mark {
     width: 30px;
@@ -5484,6 +5546,11 @@ kbd {
   }
   .intro-masthead h1 {
     font-size: 1.2rem;
+  }
+  .intro-contact-pill {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 0.58rem;
   }
 }
 
