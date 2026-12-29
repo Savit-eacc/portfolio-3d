@@ -32,7 +32,7 @@ export class AtmosphereModel {
     this.turbulenceIntensity = 0.18;
     this.isaTempOffsetC = 0.0;
     this.dewpointOffsetC = 5.0;
-    this.runwayCondition = 'dry'; // dry | wet | icy
+    this.runwayCondition = 'dry'; // dry | wet
     this.simTime = 0;
   }
 

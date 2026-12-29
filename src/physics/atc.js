@@ -165,7 +165,6 @@ export class AtcController {
 
   _surfaceInfo(fdm) {
     const cond = fdm?.atmosphere?.runwayCondition || 'dry';
-    if (cond === 'icy') return { cond, key: 'surf_icy', text: 'SURFACE GLACÉE (FREINAGE FAIBLE)' };
     if (cond === 'wet') return { cond, key: 'surf_wet', text: 'SURFACE MOUILLÉE (FREINAGE MOYEN)' };
     return { cond: 'dry', key: 'surf_dry', text: 'SURFACE SÈCHE' };
   }
@@ -760,7 +759,6 @@ export class AtcController {
     if (includeWx) {
       cues.push({ key: wx.key, gapMs: surf.cond !== 'dry' ? 40 : 28 });
       if (surf.cond === 'wet') cues.push({ key: 'wx_wet', gapMs: 28 });
-      else if (surf.cond === 'icy') cues.push({ key: 'wx_icy', gapMs: 28 });
     }
 
     this.taxiGuidanceText = `ATC RADAR · ${turnTxt} · ${altTxt} · ${vec.spd.kts} KT · QNH ${qnh.inHg}`;
@@ -950,7 +948,6 @@ export class AtcController {
         { key: qnh.key, gapMs: surf.cond !== 'dry' ? 70 : 40 }
       ];
       if (surf.cond === 'wet') cues.push({ key: 'wx_wet', gapMs: 40 });
-      else if (surf.cond === 'icy') cues.push({ key: 'wx_icy', gapMs: 40 });
       const msg = `${this.callsign}, ${wx.text}. CALAGE ALTIMÉTRIQUE ${qnh.inHg}.`;
       this._emit('124.65 APP', this._facilityName(this.activeAirport, 'APP'), msg, { bank: 'app', cues });
     }

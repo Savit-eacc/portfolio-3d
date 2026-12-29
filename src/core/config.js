@@ -11,8 +11,7 @@ export const RUNWAY_SPAWN_OFFSET = RUNWAY_HALF_LEN - 220; // +1080 m (220 m past
 
 export const SURFACE_FRICTION = {
   dry: { label: 'DRY', mult: 1.0 },
-  wet: { label: 'WET', mult: 0.65 },
-  icy: { label: 'ICY', mult: 0.25 }
+  wet: { label: 'WET', mult: 0.65 }
 };
 
 export const WEATHER_PRESETS = {

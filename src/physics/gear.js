@@ -18,7 +18,7 @@ const _tireRight = new THREE.Vector3();
  * Per-Wheel Spring-Damper Oleo-Strut Landing Gear & Anisotropic Tire Friction Solver
  * - Individual spring-damper normal load per wheel (nose, left main, right main)
  * - Anisotropic Pacejka-inspired lateral cornering grip & longitudinal braking with anti-skid
- * - Nosewheel steering authority, differential left/right toe brakes, parking brake, wet/icy multipliers
+ * - Nosewheel steering authority, differential left/right toe brakes, parking brake, dry/wet multipliers
  * - Tailstrike & hard-landing vertical stress telemetry
  */
 export class LandingGearSolver {
