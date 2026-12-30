@@ -1674,6 +1674,9 @@ let _introAirportAccum = 0;
 let _introAirportPrimed = false;
 let _analyticsAirborne = false;
 let _analyticsMaxAglM = 0;
+let _testCockpitCam = null;
+const _tcPos = new THREE.Vector3();
+const _tcTgt = new THREE.Vector3();
 
 function stepPhysics(dt) {
   if (!gameStarted || modalOpen || crashTimer > 0 || !els.staticPortfolio.classList.contains('hidden')) return;
@@ -2007,6 +2010,18 @@ function animate(nowMs) {
 
   // Update 5-Mode MSFS Camera Suite (passes autopilot & simSpeedMult for zero-shake 1x/2x/4x tracking!)
   cameraRig.update(frameDt, simClock, activeAircraft.root, fdm, floatingOrigin, !gameStarted, autopilot.enabled, simSpeedMult);
+  if (_testCockpitCam && activeAircraft?.cockpit?.realDeckRoot) {
+    activeAircraft.root.updateMatrixWorld(true);
+    const deck = activeAircraft.cockpit.realDeckRoot;
+    _tcPos.set(_testCockpitCam.lx, _testCockpitCam.ly, _testCockpitCam.lz);
+    _tcTgt.set(_testCockpitCam.tx, _testCockpitCam.ty, _testCockpitCam.tz);
+    deck.localToWorld(_tcPos);
+    deck.localToWorld(_tcTgt);
+    camera.position.copy(_tcPos);
+    camera.lookAt(_tcTgt);
+    camera.fov = _testCockpitCam.fov || 42;
+    camera.updateProjectionMatrix();
+  }
 
   // Track ATC progressive taxiway progression & automatic airborne radar control milestones
   if (gameStarted) atc.update(fdm, autopilot, frameDt * simSpeedMult);
@@ -2261,7 +2276,13 @@ function ensureSimulatorBooted({ fast = false, showOverlay = false } = {}) {
           return { x: fdm.position.x, y: fdm.position.y, z: fdm.position.z };
         },
         getAircraftPos: () => ({ x: fdm.position.x, y: fdm.position.y, z: fdm.position.z }),
-        setWindSpeed: (kts) => { fdm.atmosphere.surfaceWindSpeedKts = kts; }
+        setWindSpeed: (kts) => { fdm.atmosphere.surfaceWindSpeedKts = kts; },
+        getHasbullaStats: () => activeAircraft?.cockpit?.captainHasbulla?.getStats?.() ?? null,
+        setCockpitTestCamera: (lx, ly, lz, tx, ty, tz, fov = 40) => {
+          _testCockpitCam = lx === null ? null : { lx, ly, lz, tx, ty, tz, fov };
+        },
+        setCockpitPreset: (p) => selectCockpitPreset(p),
+        toggleCockpit: () => toggleCockpitView()
       };
 
       setSplashProgress(100, 'JAI HARYANA · READY FOR FLIGHT');

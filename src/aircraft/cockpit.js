@@ -1598,6 +1598,7 @@ export function buildVirtualCockpit3D() {
     group,
     extCockpitGroup,
     realDeckRoot,
+    captainHasbulla,
     domeLight,
     dashFillLight,
     pedLight,
