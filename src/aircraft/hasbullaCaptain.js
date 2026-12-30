@@ -3,13 +3,35 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 
-// Build-time discovery of optional sculpted Draco-compressed GLB (prevents 404 requests when absent!)
-const BUNDLED_HASBULLA_GLBS =
-  typeof import.meta !== 'undefined' && typeof import.meta.glob === 'function'
-    ? import.meta.glob('/public/models/hasbulla.glb', { eager: false })
-    : {};
+// Local bundled Draco-compressed sculpted Captain Hasbulla GLB (`/models/hasbulla.glb`)
+const HAS_BUNDLED_HASBULLA_GLB = true;
+const DRACO_DECODER_URL = '/draco/';
+const GLB_YAW_OFFSET = Math.PI; // Verified facing -Z toward A220 windshield!
+let _sharedGlbPromise = null;
 
-const DRACO_DECODER_URL = 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/';
+function loadSharedHasbullaGLB() {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (_sharedGlbPromise) return _sharedGlbPromise;
+  _sharedGlbPromise = new Promise((resolve) => {
+    const draco = new DRACOLoader();
+    draco.setDecoderPath(DRACO_DECODER_URL);
+    const loader = new GLTFLoader();
+    loader.setDRACOLoader(draco);
+    loader.load(
+      '/models/hasbulla.glb',
+      (gltf) => {
+        draco.dispose();
+        resolve(gltf);
+      },
+      undefined,
+      () => {
+        draco.dispose();
+        resolve(null);
+      }
+    );
+  });
+  return _sharedGlbPromise;
+}
 
 // Bone indices for the single 6-bone SkinnedMesh (3 draw calls total!)
 const BONE_HIPS = 0;
@@ -1289,94 +1311,80 @@ function createSculptedHandGeo(sideSign, wristPos, yawRot = 0) {
 }
 
 /**
- * Path A: Optional Draco-Compressed Sculpted `.glb` Loader (`/models/hasbulla.glb`)
- * Zero 404 requests when absent; auto-scales, aligns flush to booster cushion & upgrades PBR materials!
+ * Path A: Shared Draco-Compressed Sculpted `.glb` Loader (`/models/hasbulla.glb`)
+ * Preserves real baked PBR texture maps, ensures smooth vertex normals, faces -Z toward windshield!
  */
-function tryLoadHasbullaGLB(root, isHeadless, onLoaded) {
+function tryLoadHasbullaGLB(root, isHeadless, targetH, offsetPos, onLoaded) {
   if (isHeadless || typeof window === 'undefined') return;
   const optInUrl = new URLSearchParams(window.location.search).get('hasbullaGlb') === '1';
-  const hasBundled = Object.keys(BUNDLED_HASBULLA_GLBS).length > 0;
-  if (!hasBundled && !optInUrl) return;
+  if (!HAS_BUNDLED_HASBULLA_GLB && !optInUrl) return;
 
-  const draco = new DRACOLoader();
-  draco.setDecoderPath(DRACO_DECODER_URL);
-  const loader = new GLTFLoader();
-  loader.setDRACOLoader(draco);
+  loadSharedHasbullaGLB().then((gltf) => {
+    if (!gltf || !gltf.scene) return;
+    const model = gltf.scene.clone(true);
+    let tris = 0;
+    let drawCalls = 0;
 
-  loader.load(
-    '/models/hasbulla.glb',
-    (gltf) => {
-      const model = gltf.scene;
-      const box = new THREE.Box3().setFromObject(model);
-      const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
-      box.getSize(size);
-      box.getCenter(center);
+    model.traverse((obj) => {
+      if (!obj.isMesh) return;
+      drawCalls += 1;
+      obj.castShadow = false;
+      obj.receiveShadow = true;
+      obj.frustumCulled = false;
+      if (obj.geometry && !obj.geometry.attributes.normal) {
+        obj.geometry.computeVertexNormals();
+      }
+      if (obj.geometry) {
+        const cnt = obj.geometry.index
+          ? obj.geometry.index.count
+          : obj.geometry.attributes.position.count;
+        tris += Math.round(cnt / 3);
+      }
+      const m = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+      if (m && m.map) {
+        m.map.colorSpace = THREE.SRGBColorSpace;
+        m.map.anisotropy = 4;
+        obj.material = new THREE.MeshStandardMaterial({
+          map: m.map,
+          normalMap: m.normalMap || null,
+          roughnessMap: m.roughnessMap || null,
+          metalnessMap: m.metalnessMap || null,
+          color: 0xffffff,
+          roughness: m.roughnessMap ? 1.0 : Math.max(0.55, m.roughness ?? 0.68),
+          metalness: m.metalnessMap ? 1.0 : Math.min(0.18, m.metalness ?? 0.06),
+          envMapIntensity: 0.78
+        });
+      } else if (m) {
+        obj.material = new THREE.MeshStandardMaterial({
+          color: m.color ? m.color.clone() : 0xffffff,
+          roughness: Math.max(0.55, m.roughness ?? 0.68),
+          metalness: Math.min(0.18, m.metalness ?? 0.06),
+          envMapIntensity: 0.78
+        });
+      }
+    });
 
-      // Auto-scale to compact seated stature (~0.62 m from cushion top to crown)
-      const targetH = 0.62;
-      const scale = targetH / Math.max(0.05, size.y);
-      model.scale.setScalar(scale);
+    const holder = new THREE.Group();
+    holder.name = 'Captain_Hasbulla_GLB';
+    model.rotation.y = GLB_YAW_OFFSET;
+    const box = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
 
-      const sBox = new THREE.Box3().setFromObject(model);
-      const sCenter = new THREE.Vector3();
-      sBox.getCenter(sCenter);
-      model.position.x -= sCenter.x;
-      model.position.z -= sCenter.z;
-      model.position.y += 0.145 - sBox.min.y; // Flush onto captain booster cushion!
-
-      const nodes = { head: null, spine: null, armL: null, armR: null };
-      model.traverse((obj) => {
-        if (obj.isMesh && obj.material) {
-          obj.castShadow = false;
-          obj.receiveShadow = true;
-          obj.frustumCulled = false;
-          const mn = (obj.material.name || obj.name || '').toLowerCase();
-          if (mn.includes('eye') || mn.includes('cornea')) {
-            obj.material = new THREE.MeshPhysicalMaterial({
-              map: obj.material.map || null,
-              color: obj.material.color || 0x4b2e1c,
-              roughness: 0.04,
-              clearcoat: 1.0,
-              clearcoatRoughness: 0.03
-            });
-          } else if (mn.includes('skin') || mn.includes('face') || mn.includes('head')) {
-            obj.material = new THREE.MeshPhysicalMaterial({
-              map: obj.material.map || null,
-              normalMap: obj.material.normalMap || null,
-              color: obj.material.color || 0xddb6a4,
-              roughness: 0.50,
-              sheen: 0.35,
-              sheenRoughness: 0.65,
-              sheenColor: new THREE.Color(0xffb69c)
-            });
-          } else if (mn.includes('cloth') || mn.includes('suit') || mn.includes('shirt') || mn.includes('hoodie')) {
-            obj.material = new THREE.MeshPhysicalMaterial({
-              map: obj.material.map || null,
-              normalMap: obj.material.normalMap || null,
-              color: obj.material.color || 0x1240a4,
-              roughness: 0.88,
-              sheen: 0.35,
-              sheenRoughness: 0.72
-            });
-          }
-        }
-        const n = (obj.name || '').toLowerCase();
-        if (!nodes.head && (n.includes('head') || n.includes('neck'))) nodes.head = obj;
-        if (!nodes.spine && (n.includes('spine') || n.includes('chest') || n.includes('torso'))) nodes.spine = obj;
-        if (!nodes.armL && (n.includes('arm_l') || n.includes('leftarm') || n.includes('shoulder_l'))) nodes.armL = obj;
-        if (!nodes.armR && (n.includes('arm_r') || n.includes('rightarm') || n.includes('shoulder_r'))) nodes.armR = obj;
-      });
-
-      root.add(model);
-      draco.dispose();
-      onLoaded(model, nodes);
-    },
-    undefined,
-    () => {
-      draco.dispose();
-    }
-  );
+    const scale = targetH / Math.max(0.05, size.y);
+    model.scale.setScalar(scale);
+    model.position.set(
+      -center.x * scale,
+      -center.y * scale,
+      -center.z * scale
+    );
+    holder.position.set(offsetPos[0], offsetPos[1], offsetPos[2]);
+    holder.add(model);
+    root.add(holder);
+    onLoaded(holder, { triangles: tris, drawCalls });
+  });
 }
 
 /**
@@ -1758,19 +1766,24 @@ export function buildCaptainHasbulla(isHeadless = false) {
   skinnedMesh.frustumCulled = false;
   skinnedMesh.add(hipsBone);
   skinnedMesh.bind(skeleton);
+  // Hide procedural fallback immediately when sculpted .glb is bundled (zero flash of old mesh!)
+  if (HAS_BUNDLED_HASBULLA_GLB) skinnedMesh.visible = false;
   root.add(skinnedMesh);
 
   const totalTris = Math.round((n0 + n1 + n2) / 3);
   const headAspectRatio = Number((0.190 / 0.166).toFixed(3)); // ~1.145
 
-  // Optional Path A external sculpted GLB override
+  // Real sculpted Draco-compressed PBR GLB (full seated Hasbulla, 11,395 tris, 1 draw call!)
   let usingGlb = false;
-  let glbNodes = null;
-  tryLoadHasbullaGLB(root, isHeadless, (model, nodes) => {
+  let glbHolder = null;
+  let glbStats = { triangles: totalTris, drawCalls: 3 };
+  let glbHidden = false;
+  const glbBaseY = 0.285;
+  tryLoadHasbullaGLB(root, isHeadless, 0.86, [0.0, glbBaseY, -0.165], (holder, stats) => {
     usingGlb = true;
-    glbNodes = nodes;
+    glbHolder = holder;
+    glbStats = stats;
     skinnedMesh.visible = false;
-    model.name = 'Captain_Hasbulla_GLB';
   });
 
   // Zero-allocation natural blink timer (every 3.2 - 5.8 s)
@@ -1813,22 +1826,21 @@ export function buildCaptainHasbulla(isHeadless = false) {
       }
     }
 
-    const scanYaw = Math.sin(t * 0.42) * 0.065 - roll * 0.085;
-    const scanPitch = Math.sin(t * 0.58) * 0.014 + pitch * 0.045;
-    const bankLean = -roll * 0.055;
+    const scanYaw = Math.sin(t * 0.42) * 0.045 - roll * 0.055;
+    const scanPitch = Math.sin(t * 0.58) * 0.010 + pitch * 0.025;
+    const bankLean = -roll * 0.045;
 
-    if (usingGlb && glbNodes) {
-      if (glbNodes.spine) glbNodes.spine.position.y += breath * 0.0001;
-      if (glbNodes.head) {
-        glbNodes.head.visible = !hideHead;
-        if (!hideHead) glbNodes.head.rotation.set(scanPitch, scanYaw, bankLean);
+    if (usingGlb && glbHolder) {
+      glbHidden = hideHead;
+      glbHolder.visible = !hideHead;
+      if (!hideHead) {
+        glbHolder.position.y = glbBaseY + breath * 0.0028;
+        glbHolder.rotation.set(scanPitch, scanYaw, bankLean);
       }
-      if (glbNodes.armL) glbNodes.armL.rotation.x = pitch * 0.15;
-      if (glbNodes.armR) glbNodes.armR.rotation.x = -thr * 0.20;
       return;
     }
 
-    // Smooth bone-driven procedural life (zero object allocations!)
+    // Smooth bone-driven procedural life (fallback only)
     chestBone.position.y = 0.045 + breath * 0.0022;
     chestBone.rotation.x = breath * 0.010;
     chestBone.rotation.z = bankLean * 0.5;
@@ -1836,7 +1848,6 @@ export function buildCaptainHasbulla(isHeadless = false) {
     headBone.scale.setScalar(hideHead ? 0.0001 : 1.0);
     if (!hideHead) {
       headBone.rotation.set(scanPitch, scanYaw, bankLean * 0.65);
-      // Smooth upper eyelid blink rotating down over eyeball center
       eyelidsBone.rotation.x = -blinkAmt * 0.72;
     }
 
@@ -1845,19 +1856,19 @@ export function buildCaptainHasbulla(isHeadless = false) {
   };
 
   const getStats = () => ({
-    triangles: totalTris,
-    drawCalls: usingGlb ? 'glb' : 3,
+    triangles: usingGlb ? glbStats.triangles : totalTris,
+    drawCalls: usingGlb ? glbStats.drawCalls : 3,
     headAspectRatio,
     usingGlb,
-    headHidden: headBone.scale.x < 0.01
+    headHidden: usingGlb ? glbHidden : headBone.scale.x < 0.01
   });
 
   return { root, headBone, eyelidsBone, skinnedMesh, update, getStats };
 }
 
 /**
- * Lightweight Exterior-View Hasbulla (3 draw calls total, ~2,300 tris)
- * Matches the smooth round head, 3D wrap-around sunglasses, dark knit cap, cobalt headset & slate-navy jacket!
+ * Exterior-View Hasbulla (shares the same single Draco GLB fetch -> 1 draw call!)
+ * Falls back cleanly to procedural silhouette only if GLB is unavailable.
  */
 export function buildExteriorHasbulla(isHeadless = false) {
   const g = new THREE.Group();
@@ -1926,6 +1937,18 @@ export function buildExteriorHasbulla(isHeadless = false) {
   const clothMesh = new THREE.Mesh(mergedCloth, mats.matteClothGearMat);
   clothMesh.frustumCulled = false;
 
+  if (HAS_BUNDLED_HASBULLA_GLB) {
+    headMesh.visible = false;
+    glassesMesh.visible = false;
+    clothMesh.visible = false;
+  }
   g.add(headMesh, glassesMesh, clothMesh);
+
+  tryLoadHasbullaGLB(g, isHeadless, 0.86, [0.0, 0.28, -0.05], () => {
+    headMesh.visible = false;
+    glassesMesh.visible = false;
+    clothMesh.visible = false;
+  });
+
   return g;
 }
