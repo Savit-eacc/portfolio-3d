@@ -1773,16 +1773,43 @@ export function buildCaptainHasbulla(isHeadless = false) {
   const totalTris = Math.round((n0 + n1 + n2) / 3);
   const headAspectRatio = Number((0.190 / 0.166).toFixed(3)); // ~1.145
 
-  // Real sculpted Draco-compressed PBR GLB (full seated Hasbulla, 11,395 tris, 1 draw call!)
+  // Real sculpted Draco-compressed PBR GLB (full seated Hasbulla, 78,530 tris, 1 draw call!)
+  // Mathematically aligned to A220 captain seat (measured from a220_cockpit.glb):
+  //   seatCenterX = -0.551, seatTopY = -0.212 (-0.193 front lip), seatFrontZ = -0.236, backrestZ = +0.24..+0.30
+  //   At targetH = 0.86 m:
+  //     thigh underside (-0.288 * 0.86) sits flush on seat front lip (-0.193 + 0.008 clearance -> modelCenterY = +0.063)
+  //     calf back (-0.081 * 0.86 = -0.070) clears seatFrontZ (-0.236) by 22 mm -> modelCenterZ = -0.188!
   let usingGlb = false;
   let glbHolder = null;
   let glbStats = { triangles: totalTris, drawCalls: 3 };
   let glbHidden = false;
-  const glbBaseY = 0.285;
-  tryLoadHasbullaGLB(root, isHeadless, 0.86, [0.0, glbBaseY, -0.165], (holder, stats) => {
+  const glbBaseX = -0.016; // Centered on seat X = -0.551 (root.x = -0.535)
+  const glbBaseY = 0.271;  // realDeckY = +0.051 -> thighs seated firmly flush on -0.193..-0.212 seat pan!
+  const glbBaseZ = -0.428; // realDeckZ = -0.188 -> calves clear seatFrontZ (-0.236) by 22 mm!
+  const glbBasePitch = 0.0;
+
+  // Low, compact seat-matched lumbar cushion tucked behind Hasbulla's waist against the backrest
+  const lumbarGeo = new THREE.SphereGeometry(0.16, 16, 12);
+  lumbarGeo.scale(1.08, 0.72, 0.82);
+  const lumbarMat = new THREE.MeshStandardMaterial({
+    color: 0x6f7884,
+    roughness: 0.86,
+    metalness: 0.04,
+    envMapIntensity: 0.55
+  });
+  const lumbarCushion = new THREE.Mesh(lumbarGeo, lumbarMat);
+  lumbarCushion.name = 'Captain_Hasbulla_LumbarCushion';
+  lumbarCushion.position.set(glbBaseX, 0.115, -0.105);
+  lumbarCushion.castShadow = false;
+  lumbarCushion.receiveShadow = true;
+  lumbarCushion.visible = HAS_BUNDLED_HASBULLA_GLB;
+  root.add(lumbarCushion);
+
+  tryLoadHasbullaGLB(root, isHeadless, 0.86, [glbBaseX, glbBaseY, glbBaseZ], (holder, stats) => {
     usingGlb = true;
     glbHolder = holder;
-    glbStats = stats;
+    glbStats = { triangles: stats.triangles, drawCalls: stats.drawCalls + 1 };
+    lumbarCushion.visible = true;
     skinnedMesh.visible = false;
   });
 
@@ -1833,9 +1860,10 @@ export function buildCaptainHasbulla(isHeadless = false) {
     if (usingGlb && glbHolder) {
       glbHidden = hideHead;
       glbHolder.visible = !hideHead;
+      lumbarCushion.visible = !hideHead;
       if (!hideHead) {
-        glbHolder.position.y = glbBaseY + breath * 0.0028;
-        glbHolder.rotation.set(scanPitch, scanYaw, bankLean);
+        glbHolder.position.set(glbBaseX, glbBaseY + breath * 0.0028, glbBaseZ);
+        glbHolder.rotation.set(glbBasePitch + scanPitch, scanYaw, bankLean);
       }
       return;
     }
