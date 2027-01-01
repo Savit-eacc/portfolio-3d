@@ -6466,3 +6466,35 @@ kbd {
     padding: 5px 10px;
   }
 }
+
+/* Direct 3D Cockpit Control Interactive Tooltip */
+#cockpit-ctrl-tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 68;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(16, 22, 34, 0.94) 0%, rgba(8, 12, 20, 0.97) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  border-top-color: rgba(186, 230, 253, 0.45);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  white-space: nowrap;
+  transform: translate3d(-999px, -999px, 0);
+}
+#cockpit-ctrl-tip .cct-name {
+  color: #a6b7ca;
+  font-weight: 700;
+}
+#cockpit-ctrl-tip .cct-val {
+  color: #38e8ff;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}

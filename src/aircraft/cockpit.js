@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildCaptainHasbulla, buildExteriorHasbulla } from './hasbullaCaptain.js';
+import { buildHasbullaPilotHands } from './hasbullaHands.js';
 
 /**
  * High-DPI Procedural Texture for the Reinforced Airbus A220 Armored Cockpit Security Door
@@ -1266,9 +1267,14 @@ export function buildVirtualCockpit3D() {
   const aftBulkhead = buildA220AftBulkheadAndCabin(isHeadless);
   realDeckRoot.add(aftBulkhead.aftRoot);
 
-  // Mount Captain Hasbulla seated proudly on the left Captain seat (with smart CAPT/HUD head-clip guard!)
+  // Mount Captain Hasbulla seated proudly on the left Captain seat (with smart CAPT/HUD/PEDESTAL head-clip guard!)
   const captainHasbulla = buildCaptainHasbulla(isHeadless);
   realDeckRoot.add(captainHasbulla.root);
+
+  // Mount Sculpted Articulated First-Person Hasbulla Pilot Hands (grips live sidestick, thrust levers, flaps, gear & FCP!)
+  const pilotHands = buildHasbullaPilotHands(isHeadless);
+  realDeckRoot.add(pilotHands.root);
+  let _lastHandsTime = null;
 
   let doorTargetOpen = false;
   let doorOpenFrac = 0.0;
@@ -1599,6 +1605,8 @@ export function buildVirtualCockpit3D() {
     extCockpitGroup,
     realDeckRoot,
     captainHasbulla,
+    pilotHands,
+    doorPivot: aftBulkhead.doorPivot,
     domeLight,
     dashFillLight,
     pedLight,
@@ -1688,6 +1696,12 @@ export function buildVirtualCockpit3D() {
       const yaw = state.ctrlYaw || 0;
       if (animNodes.pedalL) animNodes.pedalL.position.z = animNodes.pedalBaseZ + yaw * 0.055;
       if (animNodes.pedalR) animNodes.pedalR.position.z = animNodes.pedalBaseZ - yaw * 0.055;
+
+      // Update Captain Hasbulla's first-person pilot hands so they physically grip the live animated A220 controls!
+      const nowT = state.simTime || 0;
+      const dtHands = _lastHandsTime === null ? 0.016 : THREE.MathUtils.clamp(nowT - _lastHandsTime, 0.001, 0.05);
+      _lastHandsTime = nowT;
+      pilotHands.update(dtHands, state, animNodes);
 
       // Live real 3D green FCP indicator LED bars!
       const lt = animNodes.fcpLt;

@@ -86,8 +86,18 @@ export class CameraRig {
     this._lastTouchY = 0;
     this._pinchDist = 0;
     this._lastTapMs = 0;
+    this._grabGuard = null;
+    this._wheelGuard = null;
 
     this._bindMouse();
+  }
+
+  setInteractionGuard(fn) {
+    this._grabGuard = fn;
+  }
+
+  setWheelGuard(fn) {
+    this._wheelGuard = fn;
   }
 
   get mode() {
@@ -177,6 +187,9 @@ export class CameraRig {
     if (!this.domElement || typeof window === 'undefined') return;
     this.domElement.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
+      if (this._grabGuard && this._grabGuard(e.clientX, e.clientY, 'mouse')) {
+        return;
+      }
       this.isDragging = true;
       this._lastMouseX = e.clientX;
       this._lastMouseY = e.clientY;
@@ -217,6 +230,10 @@ export class CameraRig {
       }
       if (ct.length === 1 && this._touchId === null) {
         const t = ct[0];
+        if (this._grabGuard && this._grabGuard(t.clientX, t.clientY, t.identifier)) {
+          e.preventDefault();
+          return;
+        }
         const now = performance.now();
         if (now - this._lastTapMs < 280 && Math.hypot(t.clientX - this._lastTouchX, t.clientY - this._lastTouchY) < 34) {
           this.recenterLook();
@@ -271,12 +288,16 @@ export class CameraRig {
     this.domElement.addEventListener('touchcancel', endCanvasTouch, { passive: true });
 
     this.domElement.addEventListener('wheel', (e) => {
+      if (this._wheelGuard && this._wheelGuard(e.clientX, e.clientY, e.deltaY)) {
+        e.preventDefault();
+        return;
+      }
       if (this.mode === 'COCKPIT') {
         this.cockpitZoomDelta = THREE.MathUtils.clamp(this.cockpitZoomDelta + e.deltaY * 0.03, -24, 14);
       } else {
         this.orbitDist = THREE.MathUtils.clamp(this.orbitDist + e.deltaY * 0.045, 16, 145);
       }
-    }, { passive: true });
+    }, { passive: false });
     this.domElement.addEventListener('dblclick', () => this.recenterLook());
 
     window.addEventListener('keydown', (e) => {

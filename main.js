@@ -4,6 +4,7 @@ import { FloatingOrigin } from './src/core/floatingOrigin.js';
 import { FixedStepLoop } from './src/core/loop.js';
 import { AIRCRAFT_SPECS } from './src/aircraft/specs.js';
 import { createAircraftModel, loadHybridAircraftModel } from './src/aircraft/builder.js';
+import { CockpitInteractor } from './src/aircraft/cockpitInteractor.js';
 import { FlightDynamicsModel } from './src/physics/fdm.js';
 import { AutopilotSystem } from './src/physics/autopilot.js';
 import { AtcController } from './src/physics/atc.js';
@@ -93,6 +94,7 @@ const els = {
   hud: document.getElementById('hud'),
   cockpitPanel: document.getElementById('cockpit-panel'),
   cockpitViewBar: document.getElementById('cockpit-view-bar'),
+  cockpitCtrlTip: document.getElementById('cockpit-ctrl-tip'),
   minimalHud: document.getElementById('minimal-hud'),
   mouseYokeReticle: document.getElementById('mouse-yoke-reticle'),
   mouseYokePip: document.getElementById('mouse-yoke-pip'),
@@ -354,6 +356,7 @@ function mountAircraft(id = 'a220', preserveFlight = false) {
   activeAircraft = createAircraftModel(safeId);
   scene.add(activeAircraft.root);
   if (activeAircraft.effectsRoot) scene.add(activeAircraft.effectsRoot);
+  cockpitInteractor?.bindCockpit(activeAircraft.cockpit);
   if (aeroVapor) aeroVapor.reset();
 
   // Attempt optional external glTF 2.0 / GLB model upgrade (falls back seamlessly to CAD loft!)
@@ -364,6 +367,7 @@ function mountAircraft(id = 'a220', preserveFlight = false) {
       activeAircraft = glbLoaded;
       scene.add(activeAircraft.root);
       if (activeAircraft.effectsRoot) scene.add(activeAircraft.effectsRoot);
+      cockpitInteractor?.bindCockpit(activeAircraft.cockpit);
     }
   });
 }
@@ -1115,6 +1119,7 @@ function selectCockpitPreset(preset) {
     cockpit2dPanelOverride = false;
   }
   const active = cameraRig.setCockpitPreset(preset);
+  cockpitInteractor?.clearTooltip();
   document.querySelectorAll('.cpv-btn[data-cp-preset]').forEach((b) => {
     b.classList.toggle('active', b.dataset.cpPreset === active);
   });
@@ -1144,12 +1149,19 @@ const inputManager = new InputManager({
     showToast(`ILS APPROACH MODE ${autopilot.ilsArmed ? 'ARMED' : 'OFF'}`);
   },
   onToggleGear: () => {
+    const wasDown = fdm.gearDown;
     const down = fdm.toggleGear();
-    showToast(`LANDING GEAR ${down ? 'DOWN' : 'UP'}`);
+    activeAircraft?.cockpit?.pilotHands?.triggerRightReach('gear', 1.45);
+    if (fdm.onGround && fdm.aglM < 1.5 && wasDown === down) {
+      showToast('GEAR HANDLE LOCKED ON GROUND (WOW)');
+    } else {
+      showToast(`LANDING GEAR ${down ? 'DOWN' : 'UP'}`);
+    }
     syncFcuButtons();
   },
   onCycleFlaps: () => {
     const idx = fdm.cycleFlaps();
+    activeAircraft?.cockpit?.pilotHands?.triggerRightReach('flaps', 1.45);
     showToast(`FLAPS POS ${idx} ${idx === 0 ? '(UP)' : idx === 5 ? '(FULL)' : ''}`.trim());
     syncFcuButtons();
   },
@@ -1215,6 +1227,70 @@ const inputManager = new InputManager({
   }
 });
 inputManager.bindTouchControls(els.mobileControls);
+
+const cockpitInteractor = new CockpitInteractor({
+  camera,
+  domElement: canvas,
+  cameraRig,
+  fdm,
+  autopilot,
+  inputManager,
+  spatialAudio,
+  tooltipEl: els.cockpitCtrlTip,
+  callbacks: {
+    isActive: () => gameStarted && !isReplaying && !modalOpen && crashTimer <= 0 && els.staticPortfolio.classList.contains('hidden'),
+    onToggleGear: () => {
+      const wasDown = fdm.gearDown;
+      const down = fdm.toggleGear();
+      if (fdm.onGround && fdm.aglM < 1.5 && wasDown === down) {
+        showToast('GEAR HANDLE LOCKED ON GROUND (WOW)');
+      } else {
+        showToast(`LANDING GEAR ${down ? 'DOWN' : 'UP'}`);
+      }
+      syncFcuButtons();
+    },
+    onCycleFlaps: () => {
+      const idx = fdm.cycleFlaps();
+      showToast(`FLAPS POS ${idx} ${idx === 0 ? '(UP)' : idx === 5 ? '(FULL)' : ''}`.trim());
+      syncFcuButtons();
+    },
+    onFlapsChange: (idx) => {
+      showToast(`FLAPS POS ${idx}`, 1.2);
+      syncFcuButtons();
+    },
+    onToggleAP: () => toggleAutopilot(),
+    onFcpMode: (mode) => {
+      if (mode === 'HDG') {
+        autopilot.setMode(autopilot.latMode === 'HDG' ? 'NAV' : 'HDG', fdm);
+        updateRequiredHeadingBanner();
+      } else if (mode === 'ALT') {
+        const next = autopilot.vertMode === 'ALT' ? 'VS' : autopilot.vertMode === 'VS' ? 'FLC' : 'ALT';
+        autopilot.setMode(next, fdm);
+      } else {
+        autopilot.setMode(mode, fdm);
+      }
+      spatialAudio.playChime(740, 0.08);
+      syncFcuButtons(true);
+    },
+    onAdjustHeading: (delta) => {
+      const h = autopilot.adjustSelectedHeading(delta, fdm);
+      updateRequiredHeadingBanner();
+      syncFcuButtons(true);
+      showToast(`HDG BUG SET ${formatHdg3(h)}°`, 1.4);
+    },
+    onToggleDoor: () => {
+      if (!activeAircraft?.cockpit?.toggleDoor) return;
+      const open = activeAircraft.cockpit.toggleDoor();
+      document.getElementById('btn-cp-door')?.classList.toggle('active', open);
+      document.getElementById('btn-m-door')?.classList.toggle('active', open);
+      spatialAudio.playChime(open ? 660 : 480, 0.14);
+      showToast(open ? 'ARMORED COCKPIT DOOR UNLOCKED · CABIN OPEN' : 'ARMORED COCKPIT SECURITY DOOR LOCKED');
+    },
+    onToast: (msg) => showToast(msg, 1.8)
+  }
+});
+cameraRig.setInteractionGuard((cx, cy, pointerId) => cockpitInteractor.tryBeginGrab(cx, cy, pointerId));
+cameraRig.setWheelGuard((cx, cy, dy) => cockpitInteractor.handleWheel(cx, cy, dy));
 
 // Intro Spawn Position & Atmosphere Pills
 
@@ -1710,8 +1786,16 @@ document.getElementById('alt-indicator')?.addEventListener('click', () => {
   syncFcuButtons();
 });
 document.getElementById('loc-indicator')?.addEventListener('click', () => { autopilot.setMode('APR', fdm); syncFcuButtons(); });
-document.getElementById('gear-indicator')?.addEventListener('click', () => { fdm.toggleGear(); syncFcuButtons(); });
-document.getElementById('flaps-indicator')?.addEventListener('click', () => { fdm.cycleFlaps(); syncFcuButtons(); });
+document.getElementById('gear-indicator')?.addEventListener('click', () => {
+  activeAircraft?.cockpit?.pilotHands?.triggerRightReach('gear', 1.45);
+  fdm.toggleGear();
+  syncFcuButtons();
+});
+document.getElementById('flaps-indicator')?.addEventListener('click', () => {
+  activeAircraft?.cockpit?.pilotHands?.triggerRightReach('flaps', 1.45);
+  fdm.cycleFlaps();
+  syncFcuButtons();
+});
 document.getElementById('brk-indicator')?.addEventListener('click', () => { fdm.toggleParkingBrake(); syncFcuButtons(); });
 document.getElementById('btn-eng-toggle')?.addEventListener('click', () => {
   const st = fdm.toggleEngines();
@@ -2606,7 +2690,19 @@ function ensureSimulatorBooted({ fast = false, showOverlay = false } = {}) {
         },
         setThrottleTest: (val) => {
           fdm.throttle = val;
-        }
+        },
+        getCockpitControlScreenPos: (ctrlId) => cockpitInteractor.projectControlToScreen(ctrlId),
+        getPilotHandsStats: () => activeAircraft?.cockpit?.pilotHands?.getStats?.() ?? null,
+        getFlightCtrlState: () => ({
+          throttle: fdm.throttle,
+          ctrlPitch: fdm.ctrlPitch,
+          ctrlRoll: fdm.ctrlRoll,
+          ctrlYaw: fdm.ctrlYaw,
+          flapsIndex: fdm.flapsIndex,
+          gearDown: fdm.gearDown,
+          spoilersDeploy: fdm.spoilersDeploy,
+          cockpitLoaded: activeAircraft?.cockpit?.isLoaded?.() ?? false
+        })
       };
 
       setSplashProgress(100, 'JAI HARYANA · READY FOR FLIGHT');

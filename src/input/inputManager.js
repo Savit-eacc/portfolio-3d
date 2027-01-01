@@ -36,6 +36,14 @@ export class InputManager {
     this._gyroZeroGamma = null;
     this._gyroBound = false;
 
+    // Direct 3D Cockpit Control Manipulation (grab & drag sidestick / thrust / speedbrake / tiller)
+    this.cockpitPitch = 0;
+    this.cockpitRoll = 0;
+    this.cockpitYaw = 0;
+    this.cockpitSpoiler = 0;
+    this.cockpitReverse = false;
+    this.cockpitStickActive = false;
+
     this.deadzone = 0.06;
     this.expo = 1.65;
     this._prevButtons = [];
@@ -52,7 +60,35 @@ export class InputManager {
       this.touchStickY = 0;
       this.touchYaw = 0;
       this.touchBrake = 0;
+      this.clearCockpitControls();
     }
+  }
+
+  setCockpitStick(pitch, roll, active = true) {
+    this.cockpitPitch = THREE.MathUtils.clamp(pitch, -1, 1);
+    this.cockpitRoll = THREE.MathUtils.clamp(roll, -1, 1);
+    this.cockpitStickActive = Boolean(active);
+  }
+
+  setCockpitYaw(yaw) {
+    this.cockpitYaw = THREE.MathUtils.clamp(yaw, -1, 1);
+  }
+
+  setCockpitSpoiler(val) {
+    this.cockpitSpoiler = THREE.MathUtils.clamp(val, 0, 1);
+  }
+
+  setCockpitReverse(flag) {
+    this.cockpitReverse = Boolean(flag);
+  }
+
+  clearCockpitControls() {
+    this.cockpitPitch = 0;
+    this.cockpitRoll = 0;
+    this.cockpitYaw = 0;
+    this.cockpitSpoiler = 0;
+    this.cockpitReverse = false;
+    this.cockpitStickActive = false;
   }
 
   toggleMouseYoke() {
@@ -441,7 +477,23 @@ export class InputManager {
       if (Math.abs(this.gyroRoll) > 0.18 || Math.abs(this.gyroPitch) > 0.18) manualFlightInput = true;
     }
 
-    // 4. Mouse-Yoke Overlay (moving mouse DOWN pulls back on yoke -> pitch UP!)
+    // 4. Direct 3D Cockpit Grab-and-Drag Controls (Hasbulla Hands on Sidestick / Thrust / Speedbrake / Tiller)
+    if (this.cockpitStickActive || Math.abs(this.cockpitPitch) > 0.005 || Math.abs(this.cockpitRoll) > 0.005) {
+      pitch = THREE.MathUtils.clamp(pitch + this.cockpitPitch, -1, 1);
+      roll = THREE.MathUtils.clamp(roll + this.cockpitRoll, -1, 1);
+      if (Math.abs(this.cockpitPitch) > 0.12 || Math.abs(this.cockpitRoll) > 0.12) manualFlightInput = true;
+    }
+    if (Math.abs(this.cockpitYaw) > 0.005) {
+      yaw = THREE.MathUtils.clamp(yaw + this.cockpitYaw, -1, 1);
+    }
+    if (this.cockpitSpoiler > 0.01) {
+      airbrake = Math.max(airbrake, this.cockpitSpoiler);
+    }
+    if (this.cockpitReverse) {
+      brake = Math.max(brake, 1.0);
+    }
+
+    // 5. Mouse-Yoke Overlay (moving mouse DOWN pulls back on yoke -> pitch UP!)
     if (this.mouseYokeEnabled) {
       const myPitch = this._shapeAxis(this.mouseNormY, 0.05, 1.5);
       const myRoll = this._shapeAxis(this.mouseNormX, 0.05, 1.5);

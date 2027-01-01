@@ -1825,7 +1825,7 @@ export function buildCaptainHasbulla(isHeadless = false) {
 
     let hideHead = false;
     const preset = state.cockpitPreset || '';
-    if (preset === 'CAPT' || preset === 'HUD') {
+    if (preset === 'CAPT' || preset === 'HUD' || preset === 'PEDESTAL') {
       hideHead = true;
     } else if (state.cockpitEye) {
       const dx = state.cockpitEye.x - (-0.535);
