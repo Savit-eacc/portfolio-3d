@@ -1784,8 +1784,8 @@ export function buildCaptainHasbulla(isHeadless = false) {
   let glbStats = { triangles: totalTris, drawCalls: 3 };
   let glbHidden = false;
   const glbBaseX = -0.016; // Centered on seat X = -0.551 (root.x = -0.535)
-  const glbBaseY = 0.271;  // realDeckY = +0.051 -> thighs seated firmly flush on -0.193..-0.212 seat pan!
-  const glbBaseZ = -0.428; // realDeckZ = -0.188 -> calves clear seatFrontZ (-0.236) by 22 mm!
+  const glbBaseY = 0.316;  // Shifted +0.045 m up with Captain seat adjustment (was 0.271)
+  const glbBaseZ = -0.578; // Shifted -0.150 m forward with Captain seat adjustment (was -0.428)
   const glbBasePitch = 0.0;
 
   // Low, compact seat-matched lumbar cushion tucked behind Hasbulla's waist against the backrest
@@ -1799,7 +1799,7 @@ export function buildCaptainHasbulla(isHeadless = false) {
   });
   const lumbarCushion = new THREE.Mesh(lumbarGeo, lumbarMat);
   lumbarCushion.name = 'Captain_Hasbulla_LumbarCushion';
-  lumbarCushion.position.set(glbBaseX, 0.115, -0.105);
+  lumbarCushion.position.set(glbBaseX, 0.160, -0.255);
   lumbarCushion.castShadow = false;
   lumbarCushion.receiveShadow = true;
   lumbarCushion.visible = HAS_BUNDLED_HASBULLA_GLB;

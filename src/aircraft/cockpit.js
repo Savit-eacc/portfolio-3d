@@ -1434,6 +1434,21 @@ export function buildVirtualCockpit3D() {
               ) {
                 const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
                 g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(invModel, obj.matrixWorld));
+                // Slide ONLY the Captain left seat (primitives mat_2_COL / mat_3_COL / mat_4_COL, X < -0.28)
+                // forward (-0.15 m) and slightly up (+0.045 m) on its rails so Hasbulla reaches controls naturally!
+                const matName = mSingle.name || '';
+                if (matName === 'mat_2_COL' || matName === 'mat_3_COL' || matName === 'mat_4_COL') {
+                  const posAttr = g.attributes.position;
+                  for (let vi = 0; vi < posAttr.count; vi++) {
+                    const vx = posAttr.getX(vi);
+                    const vy = posAttr.getY(vi);
+                    const vz = posAttr.getZ(vi);
+                    if (vx >= -0.84 && vx <= -0.28 && vy >= -0.66 && vy <= 0.65 && vz >= -0.30 && vz <= 0.56) {
+                      posAttr.setXYZ(vi, vx, vy + 0.045, vz - 0.15);
+                    }
+                  }
+                  posAttr.needsUpdate = true;
+                }
                 if (!g.attributes.normal) g.computeVertexNormals();
                 const clean = new THREE.BufferGeometry();
                 clean.setAttribute('position', g.attributes.position);

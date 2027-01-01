@@ -50,14 +50,14 @@ export class CameraRig {
     this.cockpitPreset = 'CAPT';
     this.cockpitZoomDelta = 0;
     this._cockpitPresets = {
-      CAPT:     { eye: [-0.52, 1.49, -14.78], pitch: -0.220, yaw: -0.07, fov: 66 },
+      CAPT:     { eye: [-0.52, 1.50, -14.84], pitch: -0.220, yaw: -0.07, fov: 66 },
       HUD:      { eye: [-0.483, 1.484, -15.08], pitch: -0.020, yaw:  0.00, fov: 48 },
       PEDESTAL: { eye: [-0.22, 1.38, -14.80], pitch: -0.820, yaw: -0.22, fov: 62 },
       OVERHEAD: { eye: [ 0.00, 1.24, -14.64], pitch:  0.900, yaw:  0.00, fov: 72 },
       FO:       { eye: [ 0.52, 1.49, -14.78], pitch: -0.220, yaw:  0.07, fov: 66 },
       AFT:      { eye: [-0.08, 1.38, -15.36], pitch: -0.080, yaw:  Math.PI - 0.16, fov: 72 }
     };
-    this._smoothCockpitEye = new THREE.Vector3(-0.52, 1.49, -14.78);
+    this._smoothCockpitEye = new THREE.Vector3(-0.52, 1.50, -14.84);
     this._smoothCockpitPitch = -0.220;
     this._smoothCockpitYaw = -0.07;
     this._smoothCockpitFov = 66;
