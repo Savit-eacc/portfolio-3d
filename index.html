@@ -747,6 +747,11 @@
               <span class="cmd-val">1×</span>
             </button>
             <span class="cmd-sep"></span>
+            <button id="btn-replay-toggle" class="cmd-btn cmd-replay-btn" title="Instant Replay — Last 60s [Backspace]">
+              <span class="replay-rec-dot" aria-hidden="true"></span>
+              <span class="cmd-val">REPLAY</span>
+            </button>
+            <span class="cmd-sep"></span>
             <button id="btn-audio-toggle" class="cmd-btn" title="Toggle Spatial Audio [M]">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
               <span class="cmd-val">ON</span>
@@ -799,7 +804,8 @@
           </div>
           <div class="mt-group">
             <span class="mt-group-lbl">SIMULATION &amp; PORTFOLIO</span>
-            <div class="mt-grid mt-grid-3">
+            <div class="mt-grid mt-grid-2">
+              <button id="btn-m-replay" class="mt-btn mt-btn-replay">REPLAY 60s</button>
               <button id="btn-mt-speed" class="mt-btn">RATE 1×</button>
               <button id="btn-mt-reset" class="mt-btn">RESET 36R</button>
               <button id="btn-mt-portfolio" class="mt-btn mt-btn-hi">PORTFOLIO</button>
@@ -982,6 +988,7 @@
             <div><span>Camera / A220 Deck / HUD / Sidestick</span><span><kbd>C</kbd> <kbd>Z</kbd> <kbd>U</kbd> <kbd>Y</kbd></span></div>
             <div><span>A220 Cockpit Presets (in Cockpit)</span><span><kbd>1</kbd>–<kbd>6</kbd></span></div>
             <div><span>Free Drone Move (in Drone Cam)</span><span><kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> <kbd>O</kbd> <kbd>;</kbd></span></div>
+            <div><span>Instant Replay (Last 60s)</span><span><kbd>Backspace</kbd> · <kbd>Space</kbd> <kbd>←</kbd> <kbd>→</kbd></span></div>
             <div><span>HOTAS / Gamepad</span><span>Auto-Detected (Plug &amp; Fly)</span></div>
           </div>
         </div>
@@ -1122,6 +1129,52 @@
           <button id="btn-cp-panel-toggle" class="cpv-btn" title="Toggle 2D Bottom Flight Panel inside Cockpit">2D PANEL</button>
           <button id="btn-cp-ext" class="cpv-btn cpv-ext" title="Return to External Chase Camera [Z]">EXT VIEW</button>
         </div>
+
+        <!-- STUDIO AVIATION FDR 60-SECOND INSTANT REPLAY TRANSPORT BAR -->
+        <section id="replay-bar" class="hidden" aria-label="FDR 60-Second Instant Replay">
+          <div class="replay-head">
+            <div class="replay-head-left">
+              <span class="replay-badge"><span class="replay-live-dot" aria-hidden="true"></span>FDR REPLAY</span>
+              <strong id="replay-time-rel">-00:00.0</strong>
+              <span id="replay-time-abs" class="replay-time-abs">00:00.0 / 00:00.0</span>
+            </div>
+            <div id="replay-tele" class="replay-tele">0 KT · 0 FT · 0 FPM</div>
+            <div class="replay-head-right">
+              <div class="replay-cam-group" role="group" aria-label="Replay Camera Angle">
+                <button class="replay-cam-btn active" data-replay-cam="CHASE">CHASE</button>
+                <button class="replay-cam-btn" data-replay-cam="COCKPIT">COCKPIT</button>
+                <button class="replay-cam-btn" data-replay-cam="WING">WING</button>
+                <button class="replay-cam-btn" data-replay-cam="TOWER">TOWER</button>
+                <button class="replay-cam-btn" data-replay-cam="DRONE">DRONE</button>
+              </div>
+              <button id="btn-replay-exit" class="replay-exit-btn" title="Exit Replay &amp; Resume Flight [Esc]">EXIT REPLAY</button>
+            </div>
+          </div>
+
+          <div class="replay-scrub-wrap">
+            <div class="replay-track-bg">
+              <div id="replay-progress-fill"></div>
+            </div>
+            <div id="replay-markers" aria-hidden="true"></div>
+            <input type="range" id="replay-scrubber" min="0" max="1000" step="1" value="0" aria-label="Flight replay timeline" />
+          </div>
+
+          <div class="replay-controls">
+            <div class="replay-transport">
+              <button id="btn-replay-start" class="replay-ctrl-btn" title="Jump to Start">|&lt;</button>
+              <button id="btn-replay-back" class="replay-ctrl-btn" title="Step Back 10s [Left Arrow]">-10s</button>
+              <button id="btn-replay-play" class="replay-play-btn" title="Play / Pause [Space]">PAUSE</button>
+              <button id="btn-replay-fwd" class="replay-ctrl-btn" title="Step Forward 10s [Right Arrow]">+10s</button>
+              <button id="btn-replay-loop" class="replay-ctrl-btn" title="Toggle Loop Playback">LOOP</button>
+            </div>
+            <div class="replay-speed-group" role="group" aria-label="Replay Speed">
+              <button class="replay-spd-btn" data-replay-speed="0.5">0.5×</button>
+              <button class="replay-spd-btn active" data-replay-speed="1">1×</button>
+              <button class="replay-spd-btn" data-replay-speed="2">2×</button>
+              <button class="replay-spd-btn" data-replay-speed="4">4×</button>
+            </div>
+          </div>
+        </section>
 
         <!-- INTERACTIVE PHONE FLIGHT DECK (VIRTUAL SIDESTICK, GYRO FLY & SLIDE THROTTLE) -->
         <div id="mobile-controls" class="hidden">
@@ -1278,6 +1331,10 @@
                 <div id="crash-progress-fill"></div>
               </div>
               <div class="crash-actions">
+                <button id="btn-crash-replay" class="btn-crash-secondary">
+                  <span class="replay-rec-dot" aria-hidden="true"></span>
+                  <span>REPLAY LAST 60s</span>
+                </button>
                 <button id="btn-crash-reset" class="crash-btn-primary">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
                   <span>REPOSITION TO RWY 36R NOW</span>

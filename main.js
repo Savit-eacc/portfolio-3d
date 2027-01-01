@@ -17,6 +17,7 @@ import { InputManager } from './src/input/inputManager.js';
 import { CameraRig } from './src/camera/cameraRig.js';
 import { SpatialAudioEngine } from './src/audio/spatialAudio.js';
 import { AvionicsRenderer } from './src/ui/avionicsRenderer.js';
+import { FlightRecorder } from './src/replay/flightRecorder.js';
 import { buildStandardPortfolioHTML, portfolioContent } from './content.js';
 import {
   initAnalytics,
@@ -117,6 +118,17 @@ const els = {
   crashAc: document.getElementById('crash-ac'),
   crashCountdown: document.getElementById('crash-countdown'),
   crashProgressFill: document.getElementById('crash-progress-fill'),
+  replayBar: document.getElementById('replay-bar'),
+  replayScrubber: document.getElementById('replay-scrubber'),
+  replayProgressFill: document.getElementById('replay-progress-fill'),
+  replayMarkers: document.getElementById('replay-markers'),
+  replayTimeRel: document.getElementById('replay-time-rel'),
+  replayTimeAbs: document.getElementById('replay-time-abs'),
+  replayTele: document.getElementById('replay-tele'),
+  replayPlayBtn: document.getElementById('btn-replay-play'),
+  replayLoopBtn: document.getElementById('btn-replay-loop'),
+  replayExitBtn: document.getElementById('btn-replay-exit'),
+  replayToggleBtn: document.getElementById('btn-replay-toggle'),
   mobileControls: document.getElementById('mobile-controls'),
   mobileWarning: document.getElementById('mobile-warning'),
   mobileStickKnob: document.getElementById('mobile-stick-knob'),
@@ -171,6 +183,7 @@ const atc = new AtcController();
 const cameraRig = new CameraRig(camera, canvas);
 const spatialAudio = new SpatialAudioEngine();
 const avionics = new AvionicsRenderer();
+const flightRecorder = new FlightRecorder({ maxDurationSec: 60, sampleHz: 30 });
 
 // Dynamic 3D Tire Touchdown Smoke Pool (touchdown puffs ONLY — wingtip vortices now use AeroVaporSystem!)
 const smokeGroup = new THREE.Group();
@@ -221,6 +234,16 @@ let crashTimer = 0;
 let toastTimer = 0;
 let modalOpen = false;
 let radarOpen = false;
+let isReplaying = false;
+let replayPlaying = true;
+let replayCursorSec = 0;
+let replaySpeed = 1.0;
+let replayLoop = false;
+let replayEnteredFromCrash = false;
+let preReplayCameraMode = 'CHASE';
+let preReplayCockpitPreset = 'CAPT';
+let lastReplayTdSlot = -1;
+let replayScrubbing = false;
 const archPrevLocalZ = new Map();
 const archTriggeredSet = new Set();
 
@@ -359,6 +382,7 @@ function applySpawnPosition(mode = selectedSpawnMode) {
   }
   atc.syncSpawnState(fdm, mode);
   autopilot._atcRef = atc;
+  flightRecorder.clear();
   resetArchTriggers();
   _analyticsAirborne = false;
   _analyticsMaxAglM = 0;
@@ -855,12 +879,184 @@ function syncCameraModeUI() {
   });
   if (gameStarted) {
     const phone = isPhoneLayout();
-    const show2dPanel = !minimalHudMode && !phone && (!isCp || cockpit2dPanelOverride);
+    const show2dPanel = !isReplaying && !minimalHudMode && !phone && (!isCp || cockpit2dPanelOverride);
     els.cockpitPanel.classList.toggle('hidden', !show2dPanel);
     els.cockpitViewBar?.classList.toggle('hidden', !isCp || minimalHudMode);
+    els.cockpitViewBar?.classList.toggle('replay-offset', isReplaying && isCp && !minimalHudMode);
     els.navLockIndicator?.classList.toggle('phone-below-cpbar', phone && isCp);
     document.getElementById('btn-cp-panel-toggle')?.classList.toggle('active', cockpit2dPanelOverride);
   }
+  document.querySelectorAll('.replay-cam-btn[data-replay-cam]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.replayCam === mode);
+  });
+}
+
+function formatReplayClock(sec) {
+  const s = Math.max(0, sec);
+  const mins = Math.floor(s / 60);
+  const rem = s - mins * 60;
+  return `${String(mins).padStart(2, '0')}:${rem.toFixed(1).padStart(4, '0')}`;
+}
+
+function syncReplayTransportUI() {
+  if (els.replayPlayBtn) {
+    els.replayPlayBtn.textContent = replayPlaying ? 'PAUSE' : 'PLAY';
+    els.replayPlayBtn.classList.toggle('is-paused', !replayPlaying);
+  }
+  if (els.replayLoopBtn) {
+    els.replayLoopBtn.classList.toggle('active', replayLoop);
+  }
+  document.querySelectorAll('.replay-spd-btn[data-replay-speed]').forEach((b) => {
+    b.classList.toggle('active', Math.abs(parseFloat(b.dataset.replaySpeed) - replaySpeed) < 0.01);
+  });
+}
+
+function renderReplayMarkers() {
+  if (!els.replayMarkers) return;
+  const fracs = flightRecorder.getTouchdownFractions();
+  els.replayMarkers.innerHTML = fracs
+    .map((f) => `<span class="replay-td-marker" style="left:${(f * 100).toFixed(2)}%" title="Touchdown"></span>`)
+    .join('');
+}
+
+function applyReplayFrame(offsetSec, allowFx = false) {
+  const dur = flightRecorder.getDuration();
+  const clamped = THREE.MathUtils.clamp(offsetSec, 0, dur);
+  const info = flightRecorder.applyAtOffset(clamped, fdm);
+
+  if (allowFx && info.touchdown && info.slotIdx !== lastReplayTdSlot) {
+    lastReplayTdSlot = info.slotIdx;
+    const isWet = fdm.atmosphere.runwayCondition === 'wet' || fdm.atmosphere.rainIntensity > 0.15;
+    cameraRig.triggerTouchdownImpact(info.tdSinkMps);
+    spatialAudio.playTouchdown(info.tdSinkMps, info.tdGLoad, info.tdSpeedMps, isWet);
+    spawnTouchdownSmoke(fdm.position, 7, info.onRunway ? 0xe2e8f0 : 0xb49a74);
+  }
+
+  const pct = dur > 0.001 ? THREE.MathUtils.clamp((clamped / dur) * 100, 0, 100) : 0;
+  if (els.replayProgressFill) els.replayProgressFill.style.width = `${pct.toFixed(2)}%`;
+  if (els.replayScrubber && !replayScrubbing) {
+    els.replayScrubber.value = String(Math.round(pct * 10));
+  }
+  if (els.replayTimeRel) els.replayTimeRel.textContent = `-${formatReplayClock(Math.max(0, dur - clamped))}`;
+  if (els.replayTimeAbs) els.replayTimeAbs.textContent = `${formatReplayClock(clamped)} / ${formatReplayClock(dur)}`;
+  if (els.replayTele) {
+    const fpm = Math.round(fdm.vsiFpm);
+    const sign = fpm > 0 ? '+' : '';
+    const teleTxt = `${Math.round(fdm.iasKts)} KT · ${Math.round(fdm.baroAltFt)} FT · ${sign}${fpm} FPM`;
+    if (els.replayTele._prev !== teleTxt) {
+      els.replayTele.textContent = teleTxt;
+      els.replayTele._prev = teleTxt;
+    }
+  }
+}
+
+function enterReplay({ fromCrash = false } = {}) {
+  if (isReplaying || !gameStarted || !simReady) return false;
+  if (flightRecorder.getDuration() < 0.25) {
+    showToast('FLY A MOMENT FIRST · RECORDING LAST 60s');
+    return false;
+  }
+
+  if (fromCrash) {
+    crashTimer = 0;
+    els.crashScreen?.classList.add('hidden');
+    replayEnteredFromCrash = true;
+  } else {
+    replayEnteredFromCrash = false;
+  }
+
+  els.weatherDrawer?.classList.add('hidden');
+  toggleAtcPanel(false);
+  els.controlsPopover?.classList.add('hidden');
+  document.getElementById('mobile-tools-drawer')?.classList.add('hidden');
+  toggleRadar(false);
+  if (modalOpen) closeDossierModal();
+
+  flightRecorder.saveLiveState(fdm);
+  preReplayCameraMode = cameraRig.mode;
+  preReplayCockpitPreset = cameraRig.cockpitPreset;
+
+  isReplaying = true;
+  replayPlaying = true;
+  replayCursorSec = 0;
+  replaySpeed = 1.0;
+  replayScrubbing = false;
+  lastReplayTdSlot = -1;
+
+  if (aeroVapor) aeroVapor.reset();
+  if (els.replayExitBtn) els.replayExitBtn.textContent = replayEnteredFromCrash ? 'RESET 36R' : 'EXIT REPLAY';
+
+  els.cockpitPanel?.classList.add('hidden');
+  els.mobileControls?.classList.add('hidden');
+  els.cornerNav?.classList.add('hidden');
+  els.taxiGuidanceBar?.classList.add('hidden');
+  els.minimalHud?.classList.add('hidden');
+  els.stallWarn?.classList.add('hidden');
+  els.gpwsAlert?.classList.add('hidden');
+  els.overspeedAlert?.classList.add('hidden');
+  els.replayBar?.classList.remove('hidden');
+  els.replayToggleBtn?.classList.add('active');
+
+  renderReplayMarkers();
+  syncReplayTransportUI();
+  syncCameraModeUI();
+  applyReplayFrame(0, false);
+  floatingOrigin.update(fdm.position, worldRoot);
+  spatialAudio.setExternalMute(false);
+  showToast('FDR INSTANT REPLAY · SWITCH CAMERAS OR SCRUB TIMELINE', 3.4);
+  return true;
+}
+
+function exitReplay() {
+  if (!isReplaying) return;
+  isReplaying = false;
+  replayScrubbing = false;
+
+  els.replayBar?.classList.add('hidden');
+  els.cockpitViewBar?.classList.remove('replay-offset');
+  els.replayToggleBtn?.classList.remove('active');
+
+  if (els.staticPortfolio.classList.contains('hidden')) {
+    spatialAudio.setExternalMute(false);
+  }
+  if (aeroVapor) aeroVapor.reset();
+
+  cameraRig.setMode(preReplayCameraMode);
+  if (preReplayCameraMode === 'COCKPIT') {
+    cameraRig.setCockpitPreset(preReplayCockpitPreset);
+  }
+
+  const phone = isPhoneLayout();
+  els.cornerNav?.classList.toggle('hidden', minimalHudMode);
+  els.minimalHud?.classList.toggle('hidden', !minimalHudMode);
+  els.mobileControls?.classList.toggle('hidden', !phone || minimalHudMode);
+
+  if (replayEnteredFromCrash) {
+    replayEnteredFromCrash = false;
+    applySpawnPosition('runway');
+    showToast('REPOSITIONED TO RWY 36R · LIVE FLIGHT READY');
+  } else {
+    flightRecorder.restoreLiveState(fdm);
+    floatingOrigin.update(fdm.position, worldRoot);
+    syncFcuButtons(true);
+    showToast('LIVE FLIGHT RESUMED');
+  }
+  syncCameraModeUI();
+}
+
+function toggleReplay() {
+  if (isReplaying) exitReplay();
+  else enterReplay();
+}
+
+function seekReplay(offsetSec) {
+  if (!isReplaying) return;
+  const dur = flightRecorder.getDuration();
+  replayCursorSec = THREE.MathUtils.clamp(offsetSec, 0, dur);
+  lastReplayTdSlot = -1;
+  if (aeroVapor) aeroVapor.reset();
+  applyReplayFrame(replayCursorSec, false);
+  floatingOrigin.update(fdm.position, worldRoot);
 }
 
 function toggleMinimalHud() {
@@ -960,6 +1156,19 @@ const inputManager = new InputManager({
   onCycleCamera: () => cycleCamera(),
   onToggleCockpit: () => toggleCockpitView(),
   isDroneCamActive: () => cameraRig.mode === 'DRONE',
+  isReplaying: () => isReplaying,
+  onToggleReplay: () => toggleReplay(),
+  onReplayTogglePlay: () => {
+    if (!isReplaying) return;
+    if (!replayPlaying && replayCursorSec >= flightRecorder.getDuration() - 0.05) {
+      replayCursorSec = 0;
+      lastReplayTdSlot = -1;
+      if (aeroVapor) aeroVapor.reset();
+    }
+    replayPlaying = !replayPlaying;
+    syncReplayTransportUI();
+  },
+  onReplayStep: (deltaSec) => seekReplay(replayCursorSec + deltaSec),
   onCycleSky: () => {
     if (!skySystem) return;
     const hr = skySystem.togglePreset();
@@ -1203,6 +1412,67 @@ document.getElementById('btn-crash-reset')?.addEventListener('click', () => {
   applySpawnPosition('runway');
   showToast('REPOSITIONED TO MIRABEL CYMX RUNWAY 36R');
 });
+document.getElementById('btn-crash-replay')?.addEventListener('click', () => {
+  enterReplay({ fromCrash: true });
+});
+document.getElementById('btn-replay-toggle')?.addEventListener('click', toggleReplay);
+document.getElementById('btn-m-replay')?.addEventListener('click', () => {
+  document.getElementById('mobile-tools-drawer')?.classList.add('hidden');
+  enterReplay();
+});
+document.getElementById('btn-replay-exit')?.addEventListener('click', exitReplay);
+document.getElementById('btn-replay-play')?.addEventListener('click', () => {
+  if (!isReplaying) return;
+  if (!replayPlaying && replayCursorSec >= flightRecorder.getDuration() - 0.05) {
+    replayCursorSec = 0;
+    lastReplayTdSlot = -1;
+    if (aeroVapor) aeroVapor.reset();
+  }
+  replayPlaying = !replayPlaying;
+  syncReplayTransportUI();
+});
+document.getElementById('btn-replay-start')?.addEventListener('click', () => seekReplay(0));
+document.getElementById('btn-replay-back')?.addEventListener('click', () => seekReplay(replayCursorSec - 10));
+document.getElementById('btn-replay-fwd')?.addEventListener('click', () => seekReplay(replayCursorSec + 10));
+document.getElementById('btn-replay-loop')?.addEventListener('click', () => {
+  replayLoop = !replayLoop;
+  syncReplayTransportUI();
+});
+document.querySelectorAll('.replay-spd-btn[data-replay-speed]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    replaySpeed = parseFloat(btn.dataset.replaySpeed) || 1.0;
+    syncReplayTransportUI();
+  });
+});
+document.querySelectorAll('.replay-cam-btn[data-replay-cam]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const mode = btn.dataset.replayCam;
+    if (!mode) return;
+    cameraRig.setMode(mode);
+    if (mode === 'COCKPIT') {
+      scheduleCockpitPrewarm(0);
+      cockpit2dPanelOverride = false;
+      cameraRig.setCockpitPreset('CAPT');
+      document.querySelectorAll('.cpv-btn[data-cp-preset]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.cpPreset === 'CAPT');
+      });
+    }
+    syncCameraModeUI();
+  });
+});
+els.replayScrubber?.addEventListener('pointerdown', () => { replayScrubbing = true; });
+els.replayScrubber?.addEventListener('input', (e) => {
+  if (!isReplaying) return;
+  const frac = THREE.MathUtils.clamp((parseFloat(e.target.value) || 0) / 1000, 0, 1);
+  replayCursorSec = frac * flightRecorder.getDuration();
+  lastReplayTdSlot = -1;
+  applyReplayFrame(replayCursorSec, false);
+  floatingOrigin.update(fdm.position, worldRoot);
+});
+const endReplayScrub = () => { replayScrubbing = false; };
+els.replayScrubber?.addEventListener('pointerup', endReplayScrub);
+els.replayScrubber?.addEventListener('change', endReplayScrub);
+window.addEventListener('pointerup', endReplayScrub);
 document.getElementById('btn-help-toggle')?.addEventListener('click', () => els.controlsPopover.classList.toggle('hidden'));
 document.getElementById('btn-close-help')?.addEventListener('click', () => els.controlsPopover.classList.add('hidden'));
 document.getElementById('close-btn')?.addEventListener('click', closeDossierModal);
@@ -1679,7 +1949,7 @@ const _tcPos = new THREE.Vector3();
 const _tcTgt = new THREE.Vector3();
 
 function stepPhysics(dt) {
-  if (!gameStarted || modalOpen || crashTimer > 0 || !els.staticPortfolio.classList.contains('hidden')) return;
+  if (isReplaying || !gameStarted || modalOpen || crashTimer > 0 || !els.staticPortfolio.classList.contains('hidden')) return;
 
   const pilotInput = inputManager.sample(fdm.throttle, dt);
   if (autopilot.enabled && pilotInput.manualFlightInput && (Math.abs(pilotInput.pitch) > 0.35 || Math.abs(pilotInput.roll) > 0.35)) {
@@ -1692,6 +1962,7 @@ function stepPhysics(dt) {
   const apCmd = autopilot.compute(fdm, dt);
   const activeInputs = apCmd || pilotInput;
   const res = fdm.stepFixed(dt, activeInputs);
+  flightRecorder.tick(dt, fdm);
 
   if (!fdm.onGround) {
     if (fdm.aglM > _analyticsMaxAglM) _analyticsMaxAglM = fdm.aglM;
@@ -1726,6 +1997,7 @@ function stepPhysics(dt) {
   }
 
   if (res.crashed) {
+    flightRecorder.captureFrame(fdm);
     crashTimer = 4.2;
     autopilot.disengage();
     if (els.crashReason) els.crashReason.textContent = res.reason;
@@ -1962,7 +2234,7 @@ function animate(nowMs) {
 
   simClock += frameDt;
 
-  if (crashTimer > 0) {
+  if (crashTimer > 0 && !isReplaying) {
     crashTimer -= frameDt;
     if (els.crashCountdown) els.crashCountdown.textContent = `${Math.max(0, crashTimer).toFixed(1)}s`;
     if (els.crashProgressFill) els.crashProgressFill.style.transform = `scaleX(${Math.max(0, Math.min(1, crashTimer / 4.2)).toFixed(3)})`;
@@ -1972,18 +2244,40 @@ function animate(nowMs) {
     }
   }
 
-  // Step 120 Hz Fixed-Timestep 6-DoF FDM & capture sub-step interpolation alpha!
-  // Scale substep budget generously with simSpeedMult (16 @ 1x, 32 @ 2x, 64 @ 4x) -> zero alpha-reset micro-vibration!
-  fixedLoop.maxSubstepsPerFrame = Math.max(16, Math.ceil(simSpeedMult * 16));
-  const alpha = gameStarted ? fixedLoop.advance(frameDt, simSpeedMult, stepPhysics) : 1.0;
-
-  // Interpolate aircraft position & orientation smoothly between physics ticks (ZERO VSync micro-jerk!)
-  if (gameStarted && !modalOpen && crashTimer <= 0) {
-    _interpWorldPos.lerpVectors(fdm.prevPosition, fdm.position, alpha);
-    _interpQuat.slerpQuaternions(fdm.prevQuaternion, fdm.quaternion, alpha);
-  } else {
+  // Step 120 Hz Fixed-Timestep 6-DoF FDM OR advance 60s FDR Instant Replay!
+  if (isReplaying) {
+    const dur = flightRecorder.getDuration();
+    if (replayPlaying && !replayScrubbing) {
+      replayCursorSec += frameDt * replaySpeed;
+      if (replayCursorSec >= dur) {
+        if (replayLoop && dur > 0) {
+          replayCursorSec = 0;
+          lastReplayTdSlot = -1;
+          if (aeroVapor) aeroVapor.reset();
+        } else {
+          replayCursorSec = dur;
+          replayPlaying = false;
+          syncReplayTransportUI();
+        }
+      }
+    }
+    applyReplayFrame(replayCursorSec, replayPlaying && !replayScrubbing);
     _interpWorldPos.copy(fdm.position);
     _interpQuat.copy(fdm.quaternion);
+    spatialAudio.setExternalMute(!replayPlaying || replayScrubbing || !els.staticPortfolio.classList.contains('hidden'));
+  } else {
+    // Scale substep budget generously with simSpeedMult (16 @ 1x, 32 @ 2x, 64 @ 4x) -> zero alpha-reset micro-vibration!
+    fixedLoop.maxSubstepsPerFrame = Math.max(16, Math.ceil(simSpeedMult * 16));
+    const alpha = gameStarted ? fixedLoop.advance(frameDt, simSpeedMult, stepPhysics) : 1.0;
+
+    // Interpolate aircraft position & orientation smoothly between physics ticks (ZERO VSync micro-jerk!)
+    if (gameStarted && !modalOpen && crashTimer <= 0) {
+      _interpWorldPos.lerpVectors(fdm.prevPosition, fdm.position, alpha);
+      _interpQuat.slerpQuaternions(fdm.prevQuaternion, fdm.quaternion, alpha);
+    } else {
+      _interpWorldPos.copy(fdm.position);
+      _interpQuat.copy(fdm.quaternion);
+    }
   }
 
   // Double-precision Floating Origin rebase if aircraft flew > 2.5 km from local render origin
@@ -2024,7 +2318,7 @@ function animate(nowMs) {
   }
 
   // Track ATC progressive taxiway progression & automatic airborne radar control milestones
-  if (gameStarted) atc.update(fdm, autopilot, frameDt * simSpeedMult);
+  if (gameStarted && !isReplaying) atc.update(fdm, autopilot, frameDt * simSpeedMult);
 
   // Update World: Volumetric Clouds, Ephemeris Sky, Fresnel Water, Airports + Progressive Taxi Chevrons!
   _camWorldPos.set(
@@ -2113,7 +2407,7 @@ function animate(nowMs) {
     const camDist = camera.position.distanceTo(activeAircraft.root.position);
     spatialAudio.update(frameDt, fdm, cameraRig.isInterior, camDist);
 
-    const showDesktopGlass = !minimalHudMode && !isPhoneLayout() && (!cameraRig.isInterior || cockpit2dPanelOverride);
+    const showDesktopGlass = !isReplaying && !minimalHudMode && !isPhoneLayout() && (!cameraRig.isInterior || cockpit2dPanelOverride);
     avionics.updateAll(
       frameDt,
       fdm,
@@ -2128,9 +2422,16 @@ function animate(nowMs) {
       atc
     );
 
-    updateHudReadouts(frameDt);
-    updateWaypoints(frameDt);
-    recordFlightFrame(frameDt, cameraRig.mode);
+    if (isReplaying) {
+      if (toastTimer > 0) {
+        toastTimer -= frameDt;
+        if (toastTimer <= 0) els.toastBanner.classList.add('hidden');
+      }
+    } else {
+      updateHudReadouts(frameDt);
+      updateWaypoints(frameDt);
+      recordFlightFrame(frameDt, cameraRig.mode);
+    }
   }
 
   // Direct Single-Pass Native Hardware MSAA Render
@@ -2282,7 +2583,30 @@ function ensureSimulatorBooted({ fast = false, showOverlay = false } = {}) {
           _testCockpitCam = lx === null ? null : { lx, ly, lz, tx, ty, tz, fov };
         },
         setCockpitPreset: (p) => selectCockpitPreset(p),
-        toggleCockpit: () => toggleCockpitView()
+        toggleCockpit: () => toggleCockpitView(),
+        getReplayStats: () => ({
+          isReplaying,
+          replayPlaying,
+          replayCursorSec,
+          replaySpeed,
+          duration: flightRecorder.getDuration(),
+          frameCount: flightRecorder.getFrameCount(),
+          touchdowns: flightRecorder.getTouchdownFractions().length
+        }),
+        enterReplay: (opts) => enterReplay(opts),
+        exitReplay: () => exitReplay(),
+        seekReplay: (sec) => seekReplay(sec),
+        setReplayPlaying: (flag) => {
+          replayPlaying = Boolean(flag);
+          syncReplayTransportUI();
+        },
+        setReplaySpeed: (mult) => {
+          replaySpeed = mult;
+          syncReplayTransportUI();
+        },
+        setThrottleTest: (val) => {
+          fdm.throttle = val;
+        }
       };
 
       setSplashProgress(100, 'JAI HARYANA · READY FOR FLIGHT');

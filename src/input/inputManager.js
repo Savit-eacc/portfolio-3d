@@ -148,7 +148,20 @@ export class InputManager {
       if (!this._enabled) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       const k = e.key.toLowerCase();
-      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+      if (this.callbacks.isReplaying && this.callbacks.isReplaying()) {
+        if ([' ', 'arrowleft', 'arrowright', 'backspace'].includes(k)) {
+          e.preventDefault();
+        }
+        if (k === ' ' && this.callbacks.onReplayTogglePlay) this.callbacks.onReplayTogglePlay();
+        else if (k === 'arrowleft' && this.callbacks.onReplayStep) this.callbacks.onReplayStep(-5);
+        else if (k === 'arrowright' && this.callbacks.onReplayStep) this.callbacks.onReplayStep(5);
+        else if ((k === 'backspace' || k === 'escape') && this.callbacks.onToggleReplay) this.callbacks.onToggleReplay();
+        else if (k === 'c' && this.callbacks.onCycleCamera) this.callbacks.onCycleCamera();
+        else if (k === 'z' && this.callbacks.onToggleCockpit) this.callbacks.onToggleCockpit();
+        else if (k === 'm' && this.callbacks.onToggleAudio) this.callbacks.onToggleAudio();
+        return;
+      }
+      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'backspace'].includes(k)) {
         e.preventDefault();
       }
       if (!this.keys.has(k) || k === ',' || k === '.' || k === '<' || k === '>') {
@@ -370,6 +383,7 @@ export class InputManager {
     else if (k === 'x' && cb.onToggleAtc) cb.onToggleAtc();
     else if ((k === ',' || k === '<') && cb.onAdjustHeading) cb.onAdjustHeading(-5);
     else if ((k === '.' || k === '>') && cb.onAdjustHeading) cb.onAdjustHeading(5);
+    else if (k === 'backspace' && cb.onToggleReplay) cb.onToggleReplay();
     else if (k === 'escape' && cb.onEscape) cb.onEscape();
   }
 
