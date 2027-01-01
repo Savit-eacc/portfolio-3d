@@ -31,7 +31,8 @@ function loadSharedPilotHandsGLB() {
 const _vLocal = new THREE.Vector3();
 const _vTarget = new THREE.Vector3();
 const _vWrist = new THREE.Vector3();
-const _vShoulder = new THREE.Vector3();
+const _vLeftShoulder = new THREE.Vector3();
+const _vRightShoulder = new THREE.Vector3();
 const _vElbow = new THREE.Vector3();
 const _vToWrist = new THREE.Vector3();
 const _vDir = new THREE.Vector3();
@@ -45,15 +46,26 @@ const _qEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _zAxis = new THREE.Vector3(0, 0, 1);
 const _yAxis = new THREE.Vector3(0, 1, 0);
 
-// Fixed compact human arm segment lengths (NEVER Z-scaled -> ZERO rubber elongation!)
-const UPPER_ARM_LEN = 0.23;
-const FOREARM_LEN = 0.22;
-const MAX_REACH = UPPER_ARM_LEN + FOREARM_LEN - 0.024; // 0.426 m -> guarantees natural elbow bend!
-const MIN_REACH = 0.16;
+// Fixed realistic seated human arm segment lengths (NEVER Z-scaled -> ZERO rubber elongation!)
+const UPPER_ARM_LEN = 0.275;
+const FOREARM_LEN = 0.255;
+const MAX_REACH = UPPER_ARM_LEN + FOREARM_LEN - 0.022; // 0.508 m -> guarantees natural elbow bend!
+const MIN_REACH = 0.18;
 
 // Exact measured dual A/T DISC cylinder top surface in anim_throttle_L local coordinates:
 //   center = [+0.0275, 0.3303, 0.0614], radius = 0.0189 m, top Y = 0.3492 m, width = 0.108 m
 const THR_BAR_TOP_LOCAL = [0.0275, 0.3478, 0.0630];
+
+// Seated Captain seat coordinates in realDeckRoot space (measured from shifted a220_cockpit.glb):
+//   seat center X = -0.551, cushion top Y ≈ -0.165, front lip Z = -0.386, backrest Z ≈ +0.068..+0.113
+const SEAT_X = -0.551;
+const TORSO_PIVOT_X = SEAT_X;
+const TORSO_PIVOT_Y = -0.130;
+const TORSO_PIVOT_Z = 0.028;
+
+// Exact deltoid shoulder sockets rigidly attached to fpTorsoGroup (NEVER float off the body!)
+const LEFT_SOCKET_LOCAL = new THREE.Vector3(-0.180, 0.280, 0.028);
+const RIGHT_SOCKET_LOCAL = new THREE.Vector3(0.180, 0.280, 0.028);
 
 function hash2(x, y) {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -143,36 +155,208 @@ function upgradeHandGlbScene(gltfScene) {
 }
 
 /**
- * Fixed-length tapered aviator jacket upper arm (L1 = 0.23 m)
- * & forearm (L2 = 0.22 m) ending in a soft tapered oval dark-navy cuff hem that hugs
- * the sculpted wrist cleanly (NO poking torus ring, NO rigid white band, NO skin bulge!).
+ * Grounded Headless Seated Pilot Body (`Hasbulla_FP_Body`)
+ * Strictly below deck-local Y <= +0.24 (30 cm clear below CAPT eye at Y = +0.54).
+ * Fills the Captain seat naturally when looking down in CAPT / HUD / PEDESTAL views!
+ */
+function buildSeatedPilotBody(sleeveMat, cuffMat, clothBump) {
+  const bodyGroup = new THREE.Group();
+  bodyGroup.name = 'Hasbulla_FP_Body';
+
+  const trouserMat = new THREE.MeshStandardMaterial({
+    color: 0x1b202a,
+    bumpMap: clothBump || undefined,
+    bumpScale: 0.0022,
+    roughness: 0.90,
+    metalness: 0.02,
+    envMapIntensity: 0.20
+  });
+
+  const neckCapMat = new THREE.MeshStandardMaterial({
+    color: 0x12161e,
+    roughness: 0.95,
+    metalness: 0.0,
+    envMapIntensity: 0.10
+  });
+
+  const zipperMat = new THREE.MeshStandardMaterial({
+    color: 0xb8282c,
+    roughness: 0.72,
+    metalness: 0.08,
+    envMapIntensity: 0.28
+  });
+
+  const metalMat = new THREE.MeshStandardMaterial({
+    color: 0xcad2dc,
+    roughness: 0.28,
+    metalness: 0.85,
+    envMapIntensity: 0.75
+  });
+
+  const badgeMat = new THREE.MeshStandardMaterial({
+    color: 0xd4a843,
+    roughness: 0.34,
+    metalness: 0.76,
+    envMapIntensity: 0.65
+  });
+
+  // 1. Lower Body (fixed seated pelvis + contoured thighs + knees bending past seat front lip)
+  const lowerGroup = new THREE.Group();
+  lowerGroup.name = 'Hasbulla_FP_LowerBody';
+  const lowerParts = [];
+
+  // Seated pelvis pad resting flush on grey seat cushion (Y = -0.165..-0.07)
+  const pelvis = new THREE.SphereGeometry(0.162, 18, 12);
+  pelvis.scale(1.04, 0.40, 0.78);
+  pelvis.translate(SEAT_X, -0.125, -0.025);
+  lowerParts.push(pelvis);
+
+  // Twin contoured thighs extending forward over the cushion toward the rudder pedals
+  for (const side of [-1, 1]) {
+    const thigh = new THREE.CylinderGeometry(0.064, 0.078, 0.34, 16);
+    thigh.rotateX(Math.PI / 2 - 0.05);
+    thigh.rotateY(side * -0.10);
+    thigh.scale(1.04, 0.82, 1.0);
+    thigh.translate(SEAT_X + side * 0.090, -0.130, -0.215);
+    lowerParts.push(thigh);
+
+    const knee = new THREE.SphereGeometry(0.064, 14, 12);
+    knee.scale(1.02, 0.86, 1.04);
+    knee.translate(SEAT_X + side * 0.108, -0.142, -0.375);
+    lowerParts.push(knee);
+
+    // Upper calf dropping smoothly downward past the seat front lip (-0.386)
+    const calf = new THREE.CylinderGeometry(0.050, 0.060, 0.24, 14);
+    calf.rotateX(0.24);
+    calf.translate(SEAT_X + side * 0.110, -0.248, -0.402);
+    lowerParts.push(calf);
+  }
+
+  const lowerMesh = new THREE.Mesh(normMerge(lowerParts), trouserMat);
+  lowerMesh.name = 'Hasbulla_FP_Trousers';
+  lowerMesh.castShadow = false;
+  lowerMesh.receiveShadow = true;
+  lowerMesh.frustumCulled = false;
+  lowerGroup.add(lowerMesh);
+  bodyGroup.add(lowerGroup);
+
+  // 2. Pivoting Upper Torso & Broad Deltoid Shoulder Caps (pivoted at seated hips!)
+  const torsoGroup = new THREE.Group();
+  torsoGroup.name = 'Hasbulla_FP_Torso';
+  torsoGroup.position.set(TORSO_PIVOT_X, TORSO_PIVOT_Y, TORSO_PIVOT_Z);
+
+  const jacketParts = [];
+  // Lower jacket abdomen/waist
+  const waist = new THREE.CylinderGeometry(0.168, 0.156, 0.14, 20);
+  waist.scale(1.02, 1.0, 0.72);
+  waist.translate(0, 0.065, 0.010);
+  jacketParts.push(waist);
+
+  // Ribbed dark waist hem tucked cleanly against trousers/lap
+  const waistHem = new THREE.CylinderGeometry(0.160, 0.152, 0.036, 20);
+  waistHem.scale(1.04, 1.0, 0.74);
+  waistHem.translate(0, 0.008, 0.008);
+
+  // Broad upper chest expanding smoothly to shoulder line
+  const chest = new THREE.CylinderGeometry(0.194, 0.168, 0.19, 22);
+  chest.scale(1.04, 1.0, 0.68);
+  chest.translate(0, 0.210, 0.016);
+  jacketParts.push(chest);
+
+  // Rounded trapezius/shoulder yoke bridging smoothly across X = -0.18..+0.18
+  const yoke = new THREE.SphereGeometry(0.188, 22, 14);
+  yoke.scale(1.06, 0.30, 0.62);
+  yoke.translate(0, 0.282, 0.024);
+  jacketParts.push(yoke);
+
+  // Smooth rounded deltoid shoulder caps seamlessly enveloping LEFT/RIGHT_SOCKET_LOCAL!
+  for (const side of [-1, 1]) {
+    const delt = new THREE.SphereGeometry(0.060, 16, 14);
+    delt.scale(1.00, 0.94, 1.04);
+    delt.translate(side * 0.180, 0.280, 0.028);
+    jacketParts.push(delt);
+  }
+
+  // Subtle low folded dark-navy flight jacket collar (strictly below Y_rel <= 0.34 -> deck Y <= +0.21!)
+  const collarOuter = new THREE.CylinderGeometry(0.086, 0.102, 0.026, 22);
+  collarOuter.scale(1.06, 1.0, 0.94);
+  collarOuter.translate(0, 0.318, 0.020);
+  jacketParts.push(collarOuter);
+
+  const jacketMesh = new THREE.Mesh(normMerge(jacketParts), sleeveMat);
+  jacketMesh.name = 'Hasbulla_FP_Jacket';
+  jacketMesh.castShadow = false;
+  jacketMesh.receiveShadow = true;
+  jacketMesh.frustumCulled = false;
+
+  const hemMesh = new THREE.Mesh(normMerge([waistHem]), cuffMat);
+  hemMesh.name = 'Hasbulla_FP_WaistHem';
+  hemMesh.frustumCulled = false;
+
+  // Soft recessed dark crew-neck closure (never a flat stove-pipe lid!)
+  const neckCapGeo = new THREE.SphereGeometry(0.082, 18, 10);
+  neckCapGeo.scale(1.04, 0.26, 0.92);
+  neckCapGeo.translate(0, 0.320, 0.020);
+  const neckCapMesh = new THREE.Mesh(neckCapGeo, neckCapMat);
+  neckCapMesh.name = 'Hasbulla_FP_NeckCap';
+  neckCapMesh.frustumCulled = false;
+
+  // Flush vertical red center zipper matching Hasbulla's aviator jacket (NO protruding lapel spikes!)
+  const zipStrip = new THREE.BoxGeometry(0.014, 0.255, 0.010);
+  zipStrip.rotateX(-0.04);
+  zipStrip.translate(0, 0.155, -0.114);
+  const zipMesh = new THREE.Mesh(normMerge([zipStrip]), zipperMat);
+  zipMesh.name = 'Hasbulla_FP_Zipper';
+  zipMesh.frustumCulled = false;
+
+  const pullGeo = new THREE.BoxGeometry(0.010, 0.024, 0.008);
+  pullGeo.translate(0, 0.268, -0.120);
+  const pullMesh = new THREE.Mesh(pullGeo, metalMat);
+  pullMesh.frustumCulled = false;
+
+  const badgeGeo = new THREE.BoxGeometry(0.042, 0.011, 0.007);
+  badgeGeo.translate(-0.088, 0.228, -0.115);
+  const badgeCenter = new THREE.BoxGeometry(0.013, 0.016, 0.009);
+  badgeCenter.translate(-0.088, 0.228, -0.116);
+  const badgeMesh = new THREE.Mesh(normMerge([badgeGeo, badgeCenter]), badgeMat);
+  badgeMesh.frustumCulled = false;
+
+  torsoGroup.add(jacketMesh, hemMesh, neckCapMesh, zipMesh, pullMesh, badgeMesh);
+  bodyGroup.add(torsoGroup);
+
+  return { bodyGroup, lowerGroup, torsoGroup };
+}
+
+/**
+ * Fixed-length tapered aviator jacket upper arm (L1 = 0.275 m)
+ * & forearm (L2 = 0.255 m) ending in a rounded sleeve endcap inside the oval wrist collar.
  */
 function buildFixedArmGeos() {
-  const upperGeo = new THREE.CylinderGeometry(0.036, 0.043, UPPER_ARM_LEN, 16);
+  const upperGeo = new THREE.CylinderGeometry(0.037, 0.046, UPPER_ARM_LEN, 16);
   upperGeo.rotateX(Math.PI / 2);
   upperGeo.translate(0, 0, UPPER_ARM_LEN * 0.5);
 
-  const elbowCap = new THREE.SphereGeometry(0.0365, 14, 12);
+  const elbowCap = new THREE.SphereGeometry(0.0375, 14, 12);
   elbowCap.translate(0, 0, UPPER_ARM_LEN);
 
-  const backCap = new THREE.SphereGeometry(0.0425, 14, 10);
-  backCap.scale(1, 1, 0.55);
+  // Larger rounded shoulder ball tucked concentrically inside the torso deltoid cap!
+  const shoulderCap = new THREE.SphereGeometry(0.048, 16, 12);
 
-  // Main jacket sleeve barrel ending cleanly at FOREARM_LEN with rounded sleeve endcap
-  const foreGeo = new THREE.CylinderGeometry(0.032, 0.037, FOREARM_LEN - 0.022, 18);
+  // Main jacket sleeve barrel ending cleanly inside oval wrist collar (no z-fight!)
+  const foreGeo = new THREE.CylinderGeometry(0.0295, 0.0365, FOREARM_LEN - 0.026, 18);
   foreGeo.rotateX(Math.PI / 2);
-  foreGeo.translate(0, 0, (FOREARM_LEN - 0.022) * 0.5);
+  foreGeo.translate(0, 0, (FOREARM_LEN - 0.026) * 0.5);
 
-  const wristBallCap = new THREE.SphereGeometry(0.0315, 16, 12);
-  wristBallCap.translate(0, 0, FOREARM_LEN);
+  const wristBallCap = new THREE.SphereGeometry(0.0285, 16, 12);
+  wristBallCap.translate(0, 0, FOREARM_LEN - 0.002);
 
-  // Clean tapered knit cuff band terminating AT FOREARM_LEN (never stabbing past into wrist skin!)
-  const cuffHem = new THREE.CylinderGeometry(0.032, 0.0345, 0.032, 18);
+  // Clean tapered knit cuff band slightly nested inside the hand-aligned wrist collar (zero z-fight speckle!)
+  const cuffHem = new THREE.CylinderGeometry(0.0292, 0.0320, 0.028, 18);
   cuffHem.rotateX(Math.PI / 2);
-  cuffHem.translate(0, 0, FOREARM_LEN - 0.016);
+  cuffHem.translate(0, 0, FOREARM_LEN - 0.018);
 
   return {
-    upperAllGeo: normMerge([upperGeo, elbowCap, backCap]),
+    upperAllGeo: normMerge([upperGeo, elbowCap, shoulderCap]),
     foreJacketGeo: normMerge([foreGeo, wristBallCap]),
     cuffHemGeo: normMerge([cuffHem])
   };
@@ -199,26 +383,20 @@ function buildWristCollarMesh(cuffMat, cx, cy, cz, scaleX, scaleY) {
 }
 
 /**
- * Analytical Law-of-Cosines 2-Bone IK Solver (fixed lengths L1, L2 — ZERO stretching!)
- * Also leans shoulder smoothly forward whenever target exceeds comfortable reach.
+ * Rigid-Socket Analytical Law-of-Cosines 2-Bone IK Solver (fixed lengths L1, L2 — ZERO stretching,
+ * ZERO floating shoulder drift!). If wristPos exceeds MAX_REACH, clamps outWrist along the
+ * shoulder -> wrist ray so upper arm, forearm, wrist, and hand remain 100% physically attached.
  */
-function solveTwoBoneArm(shoulderRest, wristPos, poleDir, maxLeanX, maxLeanY, maxLeanZ, outShoulder, outElbow) {
-  outShoulder.copy(shoulderRest);
-  _vToWrist.subVectors(wristPos, outShoulder);
-  let dist = _vToWrist.length();
+function solveTwoBoneArmRigid(shoulderPos, wristPos, poleDir, outElbow, outClampedWrist) {
+  _vToWrist.subVectors(wristPos, shoulderPos);
+  const rawDist = _vToWrist.length();
+  const invRaw = 1 / Math.max(1e-4, rawDist);
+  const fwd = _vDir.copy(_vToWrist).multiplyScalar(invRaw);
 
-  const comfortReach = MAX_REACH - 0.030;
-  if (dist > comfortReach) {
-    const needed = dist - comfortReach;
-    const dir = _vDir.copy(_vToWrist).multiplyScalar(1 / Math.max(1e-4, dist));
-    outShoulder.x += THREE.MathUtils.clamp(dir.x * needed * 1.15, -maxLeanX, maxLeanX);
-    outShoulder.y += THREE.MathUtils.clamp(dir.y * needed * 0.90, -maxLeanY, maxLeanY);
-    outShoulder.z += THREE.MathUtils.clamp(dir.z * needed * 1.35, -maxLeanZ, maxLeanZ);
+  const dist = THREE.MathUtils.clamp(rawDist, MIN_REACH, MAX_REACH);
+  if (outClampedWrist) {
+    outClampedWrist.copy(shoulderPos).addScaledVector(fwd, dist);
   }
-
-  _vToWrist.subVectors(wristPos, outShoulder);
-  dist = THREE.MathUtils.clamp(_vToWrist.length(), MIN_REACH, MAX_REACH);
-  const fwd = _vDir.copy(_vToWrist).multiplyScalar(1 / Math.max(1e-4, _vToWrist.length()));
 
   const a = (UPPER_ARM_LEN * UPPER_ARM_LEN - FOREARM_LEN * FOREARM_LEN + dist * dist) / (2 * dist);
   const hSq = Math.max(0.0004, UPPER_ARM_LEN * UPPER_ARM_LEN - a * a);
@@ -228,7 +406,7 @@ function solveTwoBoneArm(shoulderRest, wristPos, poleDir, maxLeanX, maxLeanY, ma
   if (_vPerp.lengthSq() < 1e-5) _vPerp.set(0, -1, 0);
   _vPerp.normalize();
 
-  outElbow.copy(outShoulder).addScaledVector(fwd, a).addScaledVector(_vPerp, h);
+  outElbow.copy(shoulderPos).addScaledVector(fwd, a).addScaledVector(_vPerp, h);
 
   const cosAngle = THREE.MathUtils.clamp(
     (UPPER_ARM_LEN * UPPER_ARM_LEN + FOREARM_LEN * FOREARM_LEN - dist * dist) / (2 * UPPER_ARM_LEN * FOREARM_LEN),
@@ -236,6 +414,8 @@ function solveTwoBoneArm(shoulderRest, wristPos, poleDir, maxLeanX, maxLeanY, ma
   );
   return {
     dist,
+    rawDist,
+    clamped: rawDist > MAX_REACH,
     elbowDeg: Math.round(THREE.MathUtils.radToDeg(Math.acos(cosAngle)))
   };
 }
@@ -255,18 +435,18 @@ function orientSegment(group, startPos, endPos) {
 /**
  * Compute coaxial yaw so the sculpted hand flows naturally straight ahead of the forearm
  * (eliminating any broken sideways wrist kink!).
- * Fingers point along local -Z; rotating by yaw around +Y steers -Z toward (-sin(yaw), -cos(yaw)).
  */
 function computeCoaxialHandYaw(elbowPos, wristPos, blend, minYaw, maxYaw) {
   const dx = wristPos.x - elbowPos.x;
-  const fwd = -(wristPos.z - elbowPos.z); // positive toward windshield (-Z)
+  const fwd = -(wristPos.z - elbowPos.z);
   if (dx * dx + fwd * fwd < 1e-5) return 0;
   const rawYaw = Math.atan2(-dx, Math.max(0.04, fwd));
   return THREE.MathUtils.clamp(rawYaw * blend, minYaw, maxYaw);
 }
 
 /**
- * Build Captain Hasbulla's Real Sculpted PBR Hands & Zero-Elongation Coaxial 2-Bone IK Arms
+ * Build Captain Hasbulla's Grounded Headless Seated Body + Real Sculpted PBR Hands
+ * + Rigid-Socket Zero-Elongation Coaxial 2-Bone IK Aviator Arms
  */
 export function buildHasbullaPilotHands(isHeadless = false) {
   const root = new THREE.Group();
@@ -291,6 +471,10 @@ export function buildHasbullaPilotHands(isHeadless = false) {
     metalness: 0.02,
     envMapIntensity: 0.20
   });
+
+  // 0. Grounded Headless Seated Pilot Body (fills Captain seat, provides rigid shoulder sockets!)
+  const body = buildSeatedPilotBody(sleeveMat, cuffMat, clothBump);
+  root.add(body.bodyGroup);
 
   // 1. Left Sculpted Hand Group (sidestick wrap) + hand-aligned oval wrist collar
   const leftHandGroup = new THREE.Group();
@@ -327,7 +511,7 @@ export function buildHasbullaPilotHands(isHeadless = false) {
     }
   });
 
-  // 3. Fixed-Length 2-Bone IK Aviator Jacket Arms + Soft Tapered Navy Cuff Hem
+  // 3. Fixed-Length 2-Bone IK Aviator Jacket Arms locked strictly to torso deltoid sockets!
   const armGeos = buildFixedArmGeos();
   const makeTwoBoneArm = (sideTag) => {
     const upper = new THREE.Mesh(armGeos.upperAllGeo, sleeveMat);
@@ -348,27 +532,30 @@ export function buildHasbullaPilotHands(isHeadless = false) {
   const leftArm = makeTwoBoneArm('L');
   const rightArm = makeTwoBoneArm('R');
 
-  // Rest shoulder anchors at real ergonomic seated Captain height (forearm approaches bar nearly level!)
-  const leftShoulderRest = new THREE.Vector3(-0.74, 0.15, 0.10);
-  const rightShoulderRest = new THREE.Vector3(-0.38, 0.17, 0.18);
-  const leftPole = new THREE.Vector3(-0.52, -0.80, 0.25).normalize();
-  const rightPole = new THREE.Vector3(0.42, -0.78, 0.35).normalize();
+  const leftPole = new THREE.Vector3(-0.48, -0.82, 0.30).normalize();
+  const rightPole = new THREE.Vector3(0.36, -0.82, 0.44).normalize();
 
   // Concentric ball-jointed wrist anchors inside each hand-aligned oval cuff collar
   const leftWristLocal = new THREE.Vector3(-0.0146, 0.0281, 0.078);
   const rightWristLocal = new THREE.Vector3(0.0143, 0.0256, 0.060);
 
   const leftCurPos = new THREE.Vector3(-0.984, 0.101, -0.376);
-  const rightCurPos = new THREE.Vector3(0.0, 0.092, -0.079);
+  const rightCurPos = new THREE.Vector3(0.0, 0.089, -0.077);
   const leftCurQuat = new THREE.Quaternion();
   const rightCurQuat = new THREE.Quaternion();
 
-  const _leftShoulder = leftShoulderRest.clone();
-  const _rightShoulder = rightShoulderRest.clone();
-  let lastLeftInfo = { dist: 0.34, elbowDeg: 112 };
-  let lastRightInfo = { dist: 0.35, elbowDeg: 116 };
+  const _vClampedWrist = new THREE.Vector3();
+  const _vDelta = new THREE.Vector3();
+
+  let torsoPitchCur = 0;
+  let torsoYawCur = 0;
+  let torsoRollCur = 0;
+  let lastLeftInfo = { dist: 0.46, elbowDeg: 112 };
+  let lastRightInfo = { dist: 0.38, elbowDeg: 98 };
   let lastRightYawDeg = 0;
   let lastLeftYawDeg = 0;
+  let lastLeftGap = 0;
+  let lastRightGap = 0;
 
   let activeLeftCtrl = null;
   let activeRightCtrl = null;
@@ -416,6 +603,28 @@ export function buildHasbullaPilotHands(isHeadless = false) {
     }
   };
 
+  const updateTorsoSockets = (dt, t, roll, breath) => {
+    const k = 1 - Math.exp(-Math.min(0.05, Math.max(0.001, dt)) * 10.0);
+    // Natural forward lean & slight right twist whenever right hand reaches forward (TOGA / Gear / FCP)
+    const reachForward = Math.max(0, -0.06 - rightCurPos.z);
+    const reachRight = Math.max(0, rightCurPos.x - 0.0);
+    const targetPitch = -THREE.MathUtils.clamp(reachForward * 0.72, 0, 0.38) + breath * 0.008;
+    // Positive Y rotation swings right shoulder (+X) forward toward -Z pedestal/panel!
+    const targetYaw = THREE.MathUtils.clamp(reachForward * 0.50 + reachRight * 0.15, 0, 0.26);
+    const targetRoll = -roll * 0.04;
+
+    torsoPitchCur += (targetPitch - torsoPitchCur) * k;
+    torsoYawCur += (targetYaw - torsoYawCur) * k;
+    torsoRollCur += (targetRoll - torsoRollCur) * k;
+
+    body.torsoGroup.position.set(TORSO_PIVOT_X, TORSO_PIVOT_Y + breath * 0.0022, TORSO_PIVOT_Z);
+    body.torsoGroup.rotation.set(torsoPitchCur, torsoYawCur, torsoRollCur, 'YXZ');
+
+    // Compute exact deck-local world coordinates of the rigidly attached deltoid shoulder sockets
+    _vLeftShoulder.copy(LEFT_SOCKET_LOCAL).applyQuaternion(body.torsoGroup.quaternion).add(body.torsoGroup.position);
+    _vRightShoulder.copy(RIGHT_SOCKET_LOCAL).applyQuaternion(body.torsoGroup.quaternion).add(body.torsoGroup.position);
+  };
+
   const update = (dt, state = {}, animNodes = {}) => {
     const preset = state.cockpitPreset || 'CAPT';
     const show = Boolean(state.isInterior) && (preset === 'CAPT' || preset === 'HUD' || preset === 'PEDESTAL');
@@ -424,9 +633,14 @@ export function buildHasbullaPilotHands(isHeadless = false) {
 
     const k = 1 - Math.exp(-Math.min(0.05, Math.max(0.001, dt)) * 13.0);
     const t = state.simTime || 0;
-    const breath = Math.sin(t * 1.57) * 0.0018;
+    const roll = state.ctrlRoll || 0;
+    const breath = Math.sin(t * 1.57);
+    const breathHand = breath * 0.0016;
 
-    // 1. Left Hand Target (sidestick grip or ground tiller) + Coaxial Wrist Yaw
+    // 1. Update grounded torso lean/twist FIRST so both shoulder sockets are authoritative
+    updateTorsoSockets(dt, t, roll, breath);
+
+    // 2. Left Hand Target (sidestick grip or ground tiller) + Coaxial Wrist Yaw
     const leftTargetId = activeLeftCtrl === 'tiller' ? 'tiller' : 'sidestick';
     if (leftTargetId === 'tiller') {
       evalNodeGrip(animNodes.tillerL, [0.0, 0.026, 0.0], [-1.078, 0.046, -0.303], _vTarget, _qBase);
@@ -436,20 +650,19 @@ export function buildHasbullaPilotHands(isHeadless = false) {
       evalNodeGrip(animNodes.sidestickL, [-0.021, 0.114, 0.060], [-0.984, 0.102, -0.376], _vTarget, _qBase);
     }
 
-    // Estimate elbow once to compute natural coaxial left wrist yaw
     _vWrist.copy(leftWristLocal).applyQuaternion(_qBase).add(_vTarget);
-    solveTwoBoneArm(leftShoulderRest, _vWrist, leftPole, 0.16, 0.08, 0.24, _vShoulder, _vElbow);
-    const leftCoaxYaw = computeCoaxialHandYaw(_vElbow, _vWrist, 0.55, -0.22, 0.30);
+    solveTwoBoneArmRigid(_vLeftShoulder, _vWrist, leftPole, _vElbow, _vClampedWrist);
+    const leftCoaxYaw = computeCoaxialHandYaw(_vElbow, _vClampedWrist, 0.55, -0.22, 0.30);
     lastLeftYawDeg = Math.round(THREE.MathUtils.radToDeg(leftCoaxYaw));
     _qYaw.setFromAxisAngle(_yAxis, leftCoaxYaw);
     _qTarget.copy(_qBase).multiply(_qYaw);
 
     leftCurPos.lerp(_vTarget, k);
     leftCurQuat.slerp(_qTarget, k);
-    leftHandGroup.position.set(leftCurPos.x, leftCurPos.y + breath, leftCurPos.z);
+    leftHandGroup.position.set(leftCurPos.x, leftCurPos.y + breathHand, leftCurPos.z);
     leftHandGroup.quaternion.copy(leftCurQuat);
 
-    // 2. Right Hand Target (active control, brief reach hold, else tangent on TOP of dual A/T DISC bar)
+    // 3. Right Hand Target (active control, brief reach hold, else tangent on TOP of dual A/T DISC bar)
     if (activeRightCtrl) {
       rightReachId = activeRightCtrl;
     } else if (rightReachTimer > 0) {
@@ -478,7 +691,6 @@ export function buildHasbullaPilotHands(isHeadless = false) {
     } else {
       // Rest palm underside strictly tangent to TOP of dual PW1500G A/T DISC bar (0.000 m clipping!)
       evalNodeGrip(animNodes.throttleL, THR_BAR_TOP_LOCAL, [0.0, 0.0885, -0.077], _vTarget, _qBase);
-      // Slight gentle nose-down pitch over the front curvature of the cylinder feels natural & relaxed
       _qEuler.set(0.10, 0.0, 0.0);
       _qBase.multiply(new THREE.Quaternion().setFromEuler(_qEuler));
       rightYawBlend = 0.72;
@@ -486,31 +698,40 @@ export function buildHasbullaPilotHands(isHeadless = false) {
       rightMaxYaw = 0.15;
     }
 
-    // Solve preliminary elbow to orient right hand coaxially straight out of the forearm cuff!
     _vWrist.copy(rightWristLocal).applyQuaternion(_qBase).add(_vTarget);
-    solveTwoBoneArm(rightShoulderRest, _vWrist, rightPole, 0.22, 0.14, 0.34, _vShoulder, _vElbow);
-    const rightCoaxYaw = computeCoaxialHandYaw(_vElbow, _vWrist, rightYawBlend, rightMinYaw, rightMaxYaw);
+    solveTwoBoneArmRigid(_vRightShoulder, _vWrist, rightPole, _vElbow, _vClampedWrist);
+    const rightCoaxYaw = computeCoaxialHandYaw(_vElbow, _vClampedWrist, rightYawBlend, rightMinYaw, rightMaxYaw);
     lastRightYawDeg = Math.round(THREE.MathUtils.radToDeg(rightCoaxYaw));
     _qYaw.setFromAxisAngle(_yAxis, rightCoaxYaw);
     _qTarget.copy(_qBase).multiply(_qYaw);
 
     rightCurPos.lerp(_vTarget, k);
     rightCurQuat.slerp(_qTarget, k);
-    rightHandGroup.position.set(rightCurPos.x, rightCurPos.y + breath, rightCurPos.z);
+    rightHandGroup.position.set(rightCurPos.x, rightCurPos.y + breathHand, rightCurPos.z);
     rightHandGroup.quaternion.copy(rightCurQuat);
 
-    // 3. Final fixed-length 2-bone IK pass (ZERO Z-scaling, exact cuff-to-wrist seating!)
+    // 4. Final rigid-socket 2-bone IK pass! Upper arms ALWAYS start AT torso deltoid sockets (0.000 m gap!).
+    //    If a far target (gear/FCP) exceeds MAX_REACH, pull hand smoothly onto the reachable sphere so
+    //    arm, cuff, wrist, and hand remain 100% physically attached.
     _vWrist.copy(leftWristLocal).applyQuaternion(leftHandGroup.quaternion).add(leftHandGroup.position);
-    lastLeftInfo = solveTwoBoneArm(leftShoulderRest, _vWrist, leftPole, 0.16, 0.08, 0.24, _vShoulder, _vElbow);
-    _leftShoulder.copy(_vShoulder);
-    orientSegment(leftArm.upper, _vShoulder, _vElbow);
-    orientSegment(leftArm.fore, _vElbow, _vWrist);
+    lastLeftInfo = solveTwoBoneArmRigid(_vLeftShoulder, _vWrist, leftPole, _vElbow, _vClampedWrist);
+    if (lastLeftInfo.clamped) {
+      _vDelta.subVectors(_vClampedWrist, _vWrist);
+      leftHandGroup.position.add(_vDelta);
+    }
+    orientSegment(leftArm.upper, _vLeftShoulder, _vElbow);
+    orientSegment(leftArm.fore, _vElbow, _vClampedWrist);
+    lastLeftGap = leftArm.upper.position.distanceTo(_vLeftShoulder);
 
     _vWrist.copy(rightWristLocal).applyQuaternion(rightHandGroup.quaternion).add(rightHandGroup.position);
-    lastRightInfo = solveTwoBoneArm(rightShoulderRest, _vWrist, rightPole, 0.22, 0.14, 0.34, _vShoulder, _vElbow);
-    _rightShoulder.copy(_vShoulder);
-    orientSegment(rightArm.upper, _vShoulder, _vElbow);
-    orientSegment(rightArm.fore, _vElbow, _vWrist);
+    lastRightInfo = solveTwoBoneArmRigid(_vRightShoulder, _vWrist, rightPole, _vElbow, _vClampedWrist);
+    if (lastRightInfo.clamped) {
+      _vDelta.subVectors(_vClampedWrist, _vWrist);
+      rightHandGroup.position.add(_vDelta);
+    }
+    orientSegment(rightArm.upper, _vRightShoulder, _vElbow);
+    orientSegment(rightArm.fore, _vElbow, _vClampedWrist);
+    lastRightGap = rightArm.upper.position.distanceTo(_vRightShoulder);
   };
 
   const getStats = () => ({
@@ -524,8 +745,12 @@ export function buildHasbullaPilotHands(isHeadless = false) {
     rightElbowDeg: lastRightInfo.elbowDeg,
     leftCoaxYawDeg: lastLeftYawDeg,
     rightCoaxYawDeg: lastRightYawDeg,
-    leftShoulderPos: _leftShoulder.toArray().map((v) => +v.toFixed(3)),
-    rightShoulderPos: _rightShoulder.toArray().map((v) => +v.toFixed(3)),
+    torsoPitchDeg: Math.round(THREE.MathUtils.radToDeg(torsoPitchCur)),
+    torsoYawDeg: Math.round(THREE.MathUtils.radToDeg(torsoYawCur)),
+    leftShoulderGap: +lastLeftGap.toFixed(4),
+    rightShoulderGap: +lastRightGap.toFixed(4),
+    leftShoulderPos: _vLeftShoulder.toArray().map((v) => +v.toFixed(3)),
+    rightShoulderPos: _vRightShoulder.toArray().map((v) => +v.toFixed(3)),
     rightReachId
   });
 
