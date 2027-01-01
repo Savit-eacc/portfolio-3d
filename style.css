@@ -5455,7 +5455,7 @@ kbd {
   }
 }
 
-/* On-Demand 3D Simulator Boot Overlay (Phone deferred launch) */
+/* On-Demand 3D Simulator Boot Overlay (Phone deferred launch — Royal Haryana Emerald & Gold) */
 #sim-boot-overlay {
   position: fixed;
   inset: 0;
@@ -5464,43 +5464,52 @@ kbd {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: radial-gradient(ellipse 90% 55% at 50% 42%, rgba(255, 255, 255, 0.07) 0%, rgba(12, 18, 30, 0.50) 48%, #05080e 100%), #05080e;
+  background:
+    radial-gradient(ellipse 78% 60% at 50% 45%, rgba(232, 198, 116, 0.12) 0%, rgba(5, 19, 11, 0.62) 48%, rgba(3, 11, 7, 0.90) 100%),
+    linear-gradient(180deg, rgba(4, 15, 10, 0.72) 0%, rgba(3, 12, 8, 0.86) 100%),
+    url('/haryana-fields.webp') center 58% / cover no-repeat,
+    #041009;
 }
 
 .sim-boot-card {
-  width: min(100%, 320px);
+  width: min(100%, 332px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding: 28px 24px;
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(13, 19, 30, 0.96) 0%, rgba(7, 11, 18, 0.98) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  gap: 15px;
+  padding: 30px 26px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(7, 26, 16, 0.94) 0%, rgba(4, 15, 9, 0.97) 100%);
+  border: 1px solid rgba(232, 198, 116, 0.36);
+  border-top-color: rgba(255, 240, 190, 0.50);
+  box-shadow: 0 28px 68px rgba(0, 0, 0, 0.68), inset 0 0 0 1px rgba(232, 198, 116, 0.10), inset 0 1px 0 rgba(255, 244, 204, 0.16);
   text-align: center;
 }
 
 .sim-boot-logo {
   width: 48px;
   height: 48px;
-  border-radius: 13px;
+  border-radius: 12px;
   padding: 6px;
+  background: linear-gradient(180deg, rgba(16, 52, 33, 0.92) 0%, rgba(5, 20, 12, 0.96) 100%);
+  border: 1px solid rgba(232, 198, 116, 0.42);
 }
 
 .sim-boot-title {
-  font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-family: 'Cinzel', Georgia, 'Times New Roman', serif;
+  font-size: 1.06rem;
   font-weight: 600;
-  letter-spacing: -0.015em;
-  color: #f8fafc;
+  letter-spacing: 0.10em;
+  color: #fff9e8;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
 }
 
 .sim-boot-track {
   width: 100%;
-  height: 3px;
+  height: 2.5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(232, 198, 116, 0.18);
+  box-shadow: 0 0 0 1px rgba(232, 198, 116, 0.10);
   overflow: hidden;
 }
 
@@ -5508,7 +5517,7 @@ kbd {
   width: 100%;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #0d5c4e 0%, #f4c856 55%, #ea6d15 100%);
+  background: linear-gradient(90deg, #a87924 0%, #f0ca6b 58%, #fff4cc 100%);
   transform-origin: left center;
   transform: scaleX(0.08);
   transition: transform 0.25s ease-out;
@@ -5517,9 +5526,9 @@ kbd {
 #sim-boot-status {
   font-family: var(--font-mono);
   font-size: 0.60rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: rgba(203, 213, 225, 0.72);
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  color: rgba(245, 225, 175, 0.80);
 }
 
 @media (max-width: 680px), ((max-width: 860px) and (pointer: coarse)), ((max-height: 520px) and (pointer: coarse)) {
