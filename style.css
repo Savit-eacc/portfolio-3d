@@ -188,16 +188,16 @@ button:focus-visible {
 }
 
 .intro-logo-mark {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 4px;
-  background: linear-gradient(180deg, rgba(21, 30, 46, 0.90) 0%, rgba(7, 11, 18, 0.94) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  background: radial-gradient(circle at 50% 45%, rgba(232, 198, 116, 0.20) 0%, rgba(14, 46, 29, 0.94) 62%, rgba(4, 15, 9, 0.98) 100%);
+  border: 1px solid rgba(232, 198, 116, 0.52);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52), 0 0 20px rgba(232, 198, 116, 0.18), inset 0 0 0 1px rgba(232, 198, 116, 0.14), inset 0 1px 0 rgba(255, 244, 204, 0.30);
   flex-shrink: 0;
 }
 
@@ -4965,13 +4965,17 @@ kbd {
     right: 0;
     bottom: auto;
     width: 100%;
+    z-index: 80;
+    isolation: isolate;
     border-radius: 0;
     border-left: none;
     border-right: none;
     border-top: none;
-    background: linear-gradient(180deg, rgba(7, 11, 19, 0.95) 0%, rgba(5, 8, 15, 0.97) 100%);
-    backdrop-filter: blur(18px) saturate(135%);
-    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    background: #060a12;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.78);
   }
   .ed-topbar-inner {
     height: auto;
@@ -5042,7 +5046,7 @@ kbd {
     grid-template-columns: 1fr;
     gap: 24px;
     padding: 52px 0;
-    scroll-margin-top: 96px;
+    scroll-margin-top: 120px;
   }
   .ed-rail {
     position: static;
@@ -5228,7 +5232,7 @@ kbd {
   .ed-section {
     gap: 18px;
     padding: 40px 0;
-    scroll-margin-top: 108px;
+    scroll-margin-top: 120px;
   }
   .ed-rail-title {
     font-size: 1.08rem;
@@ -5322,7 +5326,7 @@ kbd {
   .ed-figure {
     padding: 12px 12px 10px;
     border-radius: 10px;
-    scroll-margin-top: 108px;
+    scroll-margin-top: 120px;
   }
   .ed-fig-cap {
     flex-wrap: wrap;
@@ -5531,9 +5535,8 @@ kbd {
   color: rgba(245, 225, 175, 0.80);
 }
 
-/* Phone-only royal emerald & burnished-gold border frame + Haryana map crest (hidden on desktop) */
-.intro-royal-frame,
-.intro-logo-mark .intro-logo-haryana {
+/* Phone-only royal emerald & burnished-gold border frame (hidden on desktop) */
+.intro-royal-frame {
   display: none;
 }
 
@@ -5637,9 +5640,6 @@ kbd {
       0 0 28px rgba(232, 198, 116, 0.16),
       inset 0 0 0 1px rgba(232, 198, 116, 0.14),
       inset 0 1px 0 rgba(255, 244, 204, 0.28);
-  }
-  .intro-logo-plane {
-    display: none !important;
   }
   .intro-logo-haryana {
     display: block !important;
