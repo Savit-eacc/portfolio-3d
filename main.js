@@ -14,6 +14,8 @@ import { SkyAtmosphereSystem } from './src/world/sky.js';
 import { VolumetricCloudWeatherSystem } from './src/world/clouds.js';
 import { buildAirports } from './src/world/airports.js';
 import { AeroVaporSystem } from './src/world/aeroVapor.js';
+import { TouchdownSmokeSystem } from './src/world/touchdownSmoke.js';
+import { ImpactBlastSystem } from './src/world/impactBlast.js';
 import { InputManager } from './src/input/inputManager.js';
 import { CameraRig } from './src/camera/cameraRig.js';
 import { SpatialAudioEngine } from './src/audio/spatialAudio.js';
@@ -163,6 +165,8 @@ let skySystem = null;
 let cloudWeather = null;
 let airportsSystem = null;
 let aeroVapor = null;
+let touchdownSmoke = null;
+let impactBlast = null;
 let activeAircraft = null;
 
 let activeAircraftId = 'a220';
@@ -186,26 +190,6 @@ const cameraRig = new CameraRig(camera, canvas);
 const spatialAudio = new SpatialAudioEngine();
 const avionics = new AvionicsRenderer();
 const flightRecorder = new FlightRecorder({ maxDurationSec: 60, sampleHz: 30 });
-
-// Dynamic 3D Tire Touchdown Smoke Pool (touchdown puffs ONLY — wingtip vortices now use AeroVaporSystem!)
-const smokeGroup = new THREE.Group();
-scene.add(smokeGroup);
-const smokeGeo = new THREE.SphereGeometry(1.1, 7, 7);
-const smokeParticles = [];
-function spawnTouchdownSmoke(worldPos, count = 6, colorHex = 0xe2e8f0) {
-  const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.48, depthWrite: false });
-  for (let i = 0; i < count; i++) {
-    const m = new THREE.Mesh(smokeGeo, mat.clone());
-    floatingOrigin.worldToLocal(
-      worldPos.x + (Math.random() - 0.5) * 4.0,
-      worldPos.y - fdm.spec.dimensions.gearHeight + 0.6,
-      worldPos.z + (Math.random() - 0.5) * 4.0,
-      m.position
-    );
-    smokeGroup.add(m);
-    smokeParticles.push({ mesh: m, vy: 1.4 + Math.random() * 2.0, life: 0, maxLife: 1.3 + Math.random() * 0.7 });
-  }
-}
 
 // Configure native-1x crisp backing resolutions for bottom cockpit PFD & Mini-ND (4x fewer CPU pixels, zero redraw hitch!)
 function configureCanvasSize(el, cssW, cssH, dprCap = 1) {
@@ -233,6 +217,8 @@ let gameStarted = false;
 let minimalHudMode = false;
 let simSpeedMult = 1;
 let crashTimer = 0;
+let crashOverlayDelay = 0;
+let crashHideAircraftTimer = 0;
 let toastTimer = 0;
 let modalOpen = false;
 let radarOpen = false;
@@ -391,6 +377,12 @@ function applySpawnPosition(mode = selectedSpawnMode) {
   _analyticsAirborne = false;
   _analyticsMaxAglM = 0;
   if (aeroVapor) aeroVapor.reset();
+  if (touchdownSmoke) touchdownSmoke.reset();
+  if (impactBlast) impactBlast.reset();
+  crashTimer = 0;
+  crashOverlayDelay = 0;
+  crashHideAircraftTimer = 0;
+  if (activeAircraft?.root) activeAircraft.root.visible = true;
   if (renderer?.shadowMap?.enabled) renderer.shadowMap.needsUpdate = true;
   syncFcuButtons(true);
 }
@@ -904,7 +896,15 @@ function formatReplayClock(sec) {
 
 function syncReplayTransportUI() {
   if (els.replayPlayBtn) {
-    els.replayPlayBtn.textContent = replayPlaying ? 'PAUSE' : 'PLAY';
+    const iconEl = els.replayPlayBtn.querySelector('.replay-play-icon');
+    const lblEl = els.replayPlayBtn.querySelector('.replay-play-lbl');
+    if (iconEl) {
+      iconEl.innerHTML = replayPlaying
+        ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2"/></svg>'
+        : '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4L19.5 12 7 4.8z"/></svg>';
+    }
+    if (lblEl) lblEl.textContent = replayPlaying ? 'PAUSE' : 'PLAY';
+    else els.replayPlayBtn.textContent = replayPlaying ? 'PAUSE' : 'PLAY';
     els.replayPlayBtn.classList.toggle('is-paused', !replayPlaying);
   }
   if (els.replayLoopBtn) {
@@ -933,7 +933,12 @@ function applyReplayFrame(offsetSec, allowFx = false) {
     const isWet = fdm.atmosphere.runwayCondition === 'wet' || fdm.atmosphere.rainIntensity > 0.15;
     cameraRig.triggerTouchdownImpact(info.tdSinkMps);
     spatialAudio.playTouchdown(info.tdSinkMps, info.tdGLoad, info.tdSpeedMps, isWet);
-    spawnTouchdownSmoke(fdm.position, 7, info.onRunway ? 0xe2e8f0 : 0xb49a74);
+    touchdownSmoke?.emitMainTouchdown(fdm.position, fdm.quaternion, fdm.velocity, floatingOrigin, {
+      sinkMps: info.tdSinkMps,
+      speedMps: info.tdSpeedMps,
+      onRunway: info.onRunway,
+      isWet
+    });
   }
 
   const pct = dur > 0.001 ? THREE.MathUtils.clamp((clamped / dur) * 100, 0, 100) : 0;
@@ -963,6 +968,8 @@ function enterReplay({ fromCrash = false } = {}) {
 
   if (fromCrash) {
     crashTimer = 0;
+    crashOverlayDelay = 0;
+    crashHideAircraftTimer = 0;
     els.crashScreen?.classList.add('hidden');
     replayEnteredFromCrash = true;
   } else {
@@ -988,6 +995,9 @@ function enterReplay({ fromCrash = false } = {}) {
   lastReplayTdSlot = -1;
 
   if (aeroVapor) aeroVapor.reset();
+  if (touchdownSmoke) touchdownSmoke.reset();
+  if (impactBlast) impactBlast.reset();
+  if (activeAircraft?.root) activeAircraft.root.visible = true;
   if (els.replayExitBtn) els.replayExitBtn.textContent = replayEnteredFromCrash ? 'RESET 36R' : 'EXIT REPLAY';
 
   els.cockpitPanel?.classList.add('hidden');
@@ -1024,6 +1034,9 @@ function exitReplay() {
     spatialAudio.setExternalMute(false);
   }
   if (aeroVapor) aeroVapor.reset();
+  if (touchdownSmoke) touchdownSmoke.reset();
+  if (impactBlast) impactBlast.reset();
+  if (activeAircraft?.root) activeAircraft.root.visible = true;
 
   cameraRig.setMode(preReplayCameraMode);
   if (preReplayCameraMode === 'COCKPIT') {
@@ -1542,6 +1555,7 @@ els.replayScrubber?.addEventListener('input', (e) => {
   const frac = THREE.MathUtils.clamp((parseFloat(e.target.value) || 0) / 1000, 0, 1);
   replayCursorSec = frac * flightRecorder.getDuration();
   lastReplayTdSlot = -1;
+  touchdownSmoke?.reset();
   applyReplayFrame(replayCursorSec, false);
   floatingOrigin.update(fdm.position, worldRoot);
 });
@@ -2060,7 +2074,12 @@ function stepPhysics(dt) {
     const isWet = fdm.atmosphere.runwayCondition === 'wet' || fdm.atmosphere.rainIntensity > 0.15;
     cameraRig.triggerTouchdownImpact(fdm.touchdownSinkMps);
     spatialAudio.playTouchdown(fdm.touchdownSinkMps, fdm.touchdownGLoad, fdm.touchdownSpeedMps, isWet);
-    spawnTouchdownSmoke(fdm.position, 7, fdm.onRunway ? 0xe2e8f0 : 0xb49a74);
+    touchdownSmoke?.emitMainTouchdown(fdm.position, fdm.quaternion, fdm.velocity, floatingOrigin, {
+      sinkMps: fdm.touchdownSinkMps,
+      speedMps: fdm.touchdownSpeedMps,
+      onRunway: fdm.onRunway,
+      isWet
+    });
     if (_analyticsAirborne && _analyticsMaxAglM >= 8) {
       trackLanding(fdm.touchdownSinkMps);
     }
@@ -2070,6 +2089,11 @@ function stepPhysics(dt) {
   if (fdm.justNoseTouchedDown) {
     const isWet = fdm.atmosphere.runwayCondition === 'wet' || fdm.atmosphere.rainIntensity > 0.15;
     spatialAudio.playNoseTouchdown(fdm.speedMps, isWet);
+    touchdownSmoke?.emitNoseTouchdown(fdm.position, fdm.quaternion, fdm.velocity, floatingOrigin, {
+      speedMps: fdm.speedMps,
+      onRunway: fdm.onRunway,
+      isWet
+    });
   }
   if (fdm.gearJustLocked) {
     spatialAudio.playGearLock(fdm.gearJustLocked);
@@ -2082,8 +2106,18 @@ function stepPhysics(dt) {
 
   if (res.crashed) {
     flightRecorder.captureFrame(fdm);
-    crashTimer = 4.2;
+    crashTimer = 6.2;
+    crashOverlayDelay = 2.2;
+    crashHideAircraftTimer = 0.12;
     autopilot.disengage();
+    const gY = getTerrainHeight(fdm.position.x, fdm.position.z);
+    impactBlast?.trigger(fdm.position, fdm.velocity, gY, floatingOrigin, { speedMps: fdm.speedMps });
+    spatialAudio.playCrashExplosion(fdm.speedMps);
+    cameraRig.triggerBlastShake(1.0);
+    if (cameraRig.isInterior) {
+      cameraRig.setMode('CHASE');
+      syncCameraModeUI();
+    }
     if (els.crashReason) els.crashReason.textContent = res.reason;
     if (els.crashVs) {
       const fpm = Math.round(fdm.vsiFpm);
@@ -2092,9 +2126,8 @@ function stepPhysics(dt) {
     if (els.crashIas) els.crashIas.textContent = `${Math.round(fdm.iasKts)} KIAS`;
     if (els.crashAtt) els.crashAtt.textContent = `${fdm.pitchDeg >= 0 ? '+' : ''}${Math.round(fdm.pitchDeg)}° / ${Math.round(fdm.rollDeg)}°`;
     if (els.crashAc) els.crashAc.textContent = (fdm.spec?.shortName || fdm.spec?.name || 'AIRBUS A220').toUpperCase();
-    if (els.crashCountdown) els.crashCountdown.textContent = '4.2s';
+    if (els.crashCountdown) els.crashCountdown.textContent = '4.0s';
     if (els.crashProgressFill) els.crashProgressFill.style.transform = 'scaleX(1)';
-    els.crashScreen.classList.remove('hidden');
   } else {
     checkRunwayArchCrossing();
   }
@@ -2319,9 +2352,22 @@ function animate(nowMs) {
   simClock += frameDt;
 
   if (crashTimer > 0 && !isReplaying) {
+    if (crashHideAircraftTimer > 0) {
+      crashHideAircraftTimer -= frameDt;
+      if (crashHideAircraftTimer <= 0 && activeAircraft?.root) {
+        activeAircraft.root.visible = false;
+      }
+    }
+    if (crashOverlayDelay > 0) {
+      crashOverlayDelay -= frameDt;
+      if (crashOverlayDelay <= 0) {
+        els.crashScreen.classList.remove('hidden');
+      }
+    }
     crashTimer -= frameDt;
-    if (els.crashCountdown) els.crashCountdown.textContent = `${Math.max(0, crashTimer).toFixed(1)}s`;
-    if (els.crashProgressFill) els.crashProgressFill.style.transform = `scaleX(${Math.max(0, Math.min(1, crashTimer / 4.2)).toFixed(3)})`;
+    const remShow = Math.min(4.0, Math.max(0, crashTimer));
+    if (els.crashCountdown) els.crashCountdown.textContent = `${remShow.toFixed(1)}s`;
+    if (els.crashProgressFill) els.crashProgressFill.style.transform = `scaleX(${Math.max(0, Math.min(1, remShow / 4.0)).toFixed(3)})`;
     if (crashTimer <= 0) {
       els.crashScreen.classList.add('hidden');
       applySpawnPosition('runway');
@@ -2367,6 +2413,8 @@ function animate(nowMs) {
   // Double-precision Floating Origin rebase if aircraft flew > 2.5 km from local render origin
   if (floatingOrigin.update(_interpWorldPos, worldRoot)) {
     cameraRig.onOriginRebase(floatingOrigin.lastShiftX, floatingOrigin.lastShiftY, floatingOrigin.lastShiftZ);
+    touchdownSmoke?.onOriginRebase(floatingOrigin.lastShiftX, floatingOrigin.lastShiftY, floatingOrigin.lastShiftZ);
+    impactBlast?.onOriginRebase(floatingOrigin.lastShiftX, floatingOrigin.lastShiftY, floatingOrigin.lastShiftZ);
   }
 
   // Sync 3D Aircraft Transform, Open Wheel Bins, Night Lights & Control-Surface Rig!
@@ -2462,19 +2510,14 @@ function animate(nowMs) {
     );
   }
 
-  // Update Touchdown Tire Smoke puffs
-  for (let i = smokeParticles.length - 1; i >= 0; i--) {
-    const sp = smokeParticles[i];
-    sp.life += frameDt;
-    sp.mesh.position.y += sp.vy * frameDt;
-    sp.mesh.scale.setScalar(1 + sp.life * 3.2);
-    sp.mesh.material.opacity = Math.max(0, 0.48 * (1 - sp.life / sp.maxLife));
-    if (sp.life >= sp.maxLife) {
-      smokeGroup.remove(sp.mesh);
-      sp.mesh.material.dispose();
-      smokeParticles.splice(i, 1);
-    }
-  }
+  // Update Volumetric Twin-Bogie Touchdown Tire Smoke & Ground-Impact Blast FX
+  touchdownSmoke?.update(frameDt, skySystem.state, {
+    pos: _interpWorldPos,
+    quat: _interpQuat,
+    vel: fdm.velocity,
+    onGround: fdm.onGround
+  }, floatingOrigin);
+  impactBlast?.update(frameDt, skySystem.state);
 
   // Ground-Only 30 Hz Shadow Map Updates on Desktop (0 shadow passes/sec when parked on intro screen!)
   if (renderer.shadowMap.enabled) {
@@ -2601,6 +2644,8 @@ function ensureSimulatorBooted({ fast = false, showOverlay = false } = {}) {
       setSplashProgress(86, 'ASSEMBLING HARYANA AIRWAYS A220...');
       await y(24);
       aeroVapor = new AeroVaporSystem(scene);
+      touchdownSmoke = new TouchdownSmokeSystem(scene);
+      impactBlast = new ImpactBlastSystem(scene);
       mountAircraft('a220', false);
       applySpawnPosition(selectedSpawnMode);
       applyWeatherPreset('scattered');
@@ -2663,6 +2708,40 @@ function ensureSimulatorBooted({ fast = false, showOverlay = false } = {}) {
         getAircraftPos: () => ({ x: fdm.position.x, y: fdm.position.y, z: fdm.position.z }),
         setWindSpeed: (kts) => { fdm.atmosphere.surfaceWindSpeedKts = kts; },
         advanceWaterTime: (sec) => { waterSystem?.advanceAdvection?.(sec); },
+        triggerTouchdownTest: (sinkMps = 1.9, speedMps = 68, isWet = false) => {
+          const fwdVel = new THREE.Vector3(0, 0, -speedMps).applyQuaternion(fdm.quaternion);
+          fdm.onGround = true;
+          fdm.velocity.copy(fwdVel);
+          cameraRig.triggerTouchdownImpact(sinkMps);
+          spatialAudio.playTouchdown(sinkMps, 1.45, speedMps, isWet);
+          touchdownSmoke?.emitMainTouchdown(fdm.position, fdm.quaternion, fwdVel, floatingOrigin, { sinkMps, speedMps, onRunway: true, isWet });
+          touchdownSmoke?.emitNoseTouchdown(fdm.position, fdm.quaternion, fwdVel, floatingOrigin, { speedMps, onRunway: true, isWet });
+        },
+        triggerImpactBlastTest: (speedMps = 72) => {
+          const fwdVel = new THREE.Vector3(0, -12, -speedMps).applyQuaternion(fdm.quaternion);
+          const gY = getTerrainHeight(fdm.position.x, fdm.position.z);
+          impactBlast?.trigger(fdm.position, fwdVel, gY, floatingOrigin, { speedMps });
+          spatialAudio.playCrashExplosion(speedMps);
+          cameraRig.triggerBlastShake(1.0);
+          if (activeAircraft?.root) activeAircraft.root.visible = false;
+        },
+        stepFxTest: (dtSec = 0.05, steps = 1) => {
+          for (let i = 0; i < steps; i++) {
+            touchdownSmoke?.update(dtSec, skySystem.state, {
+              pos: fdm.position, quat: fdm.quaternion, vel: fdm.velocity, onGround: fdm.onGround
+            }, floatingOrigin);
+            impactBlast?.update(dtSec, skySystem.state);
+          }
+        },
+        resetBlastTest: () => {
+          impactBlast?.reset();
+          touchdownSmoke?.reset();
+          if (activeAircraft?.root) activeAircraft.root.visible = true;
+        },
+        seedAndEnterReplayTest: () => {
+          for (let i = 0; i < 45; i++) flightRecorder.tick(0.05, fdm);
+          return enterReplay();
+        },
         getHasbullaStats: () => activeAircraft?.cockpit?.captainHasbulla?.getStats?.() ?? null,
         setCockpitTestCamera: (lx, ly, lz, tx, ty, tz, fov = 40) => {
           _testCockpitCam = lx === null ? null : { lx, ly, lz, tx, ty, tz, fov };

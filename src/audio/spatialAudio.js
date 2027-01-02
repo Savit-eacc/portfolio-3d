@@ -131,6 +131,14 @@ export class SpatialAudioEngine {
       for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
       this._noiseBuf = noiseBuf;
 
+      // Precomputed soft-clipping WaveShaper curve for organic vulcanized rubber tire chirps & crash transients
+      const tireCurve = new Float32Array(256);
+      for (let i = 0; i < 256; i++) {
+        const x = (i / 127.5) - 1.0;
+        tireCurve[i] = Math.tanh(x * 2.2);
+      }
+      this._tireClipCurve = tireCurve;
+
       // Clean Modern Airbus A220 ANR Headset VHF Transceiver Bus:
       // Warm 185 Hz - 4.4 kHz natural broadcast bandwidth, gentle +1.2 dB clarity lift & transparent limiting
       // so human HD neural ATC voices sound authentically human over cockpit radio — zero tinny distortion!
@@ -403,10 +411,12 @@ export class SpatialAudioEngine {
   }
 
   /**
-   * Layered Physics-Driven Main-Gear Touchdown:
-   * - Twin-bogie staggered sharp vulcanized rubber tire chirps (filtered resonant bandpass noise + screech harmonic)
-   * - Low-frequency oleo/airframe structural impact thud scaled by vertical descent rate & peak G-load
-   * - Optional wet-runway water spray burst
+   * Multi-Stage Physics-Driven Main-Gear Touchdown Acoustics:
+   * - Stage 1 (Dry): Staggered twin-bogie vulcanized rubber spin-up chirps (WaveShaper-saturated noise
+   *   through dual parallel high-Q formant bandpass filters) + tread-slap transient + gritty scrub tail
+   * - Stage 2: Deep oleo-pneumatic strut compression & fuselage floor thump + firm-landing cabin rattle
+   * - Stage 3 (+55 ms): Ground-spoiler auto-deployment hydraulic thump & aerodynamic rush
+   * - Stage 4 (Wet): Dual-band high-pressure hydroplane water-sheet spray burst
    */
   playTouchdown(sinkMps = 1.5, gLoad = 1.35, speedMps = 65, isWet = false) {
     if (!this.initialized || this.isSilenced || !this.ctx || !this._noiseBuf) return;
@@ -416,82 +426,163 @@ export class SpatialAudioEngine {
     const intensity = THREE.MathUtils.clamp(sinkNorm * 0.62 + gNorm * 0.38, 0.18, 1.0);
     const spdScale = THREE.MathUtils.clamp(speedMps / 66, 0.55, 1.25);
 
-    // 1. Twin Main-Gear Bogie Rubber Tire Chirps (Left & Right staggered by 32-54 ms!)
-    const bogieOffsets = [0, 0.032 + Math.random() * 0.022];
-    bogieOffsets.forEach((off, bIdx) => {
-      const t0 = now + off;
-      const chirpDur = 0.11 + intensity * 0.09;
-      const bogieAmp = (bIdx === 0 ? 1.0 : 0.78) * (0.24 + intensity * 0.32) * spdScale;
+    // Stage 1: Staggered Twin Main-Gear Bogie Rubber Spin-Up Chirps (dry runway)
+    if (!isWet) {
+      const bogieOffsets = [0, 0.022 + Math.random() * 0.044];
+      bogieOffsets.forEach((off, bIdx) => {
+        const t0 = now + off;
+        const chirpDur = 0.085 + intensity * 0.080;
+        const bogieAmp = (bIdx === 0 ? 1.0 : 0.80) * (0.20 + intensity * 0.28) * spdScale;
 
-      // Resonant high-Q noise rubber bite ("SKRRT!" against grooved asphalt)
-      const nSrc = this.ctx.createBufferSource();
-      nSrc.buffer = this._noiseBuf;
-      const bp = this.ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.setValueAtTime((1920 + bIdx * 160) * spdScale, t0);
-      bp.frequency.exponentialRampToValueAtTime(920, t0 + chirpDur);
-      bp.Q.value = 6.2;
-      const ng = this.ctx.createGain();
-      ng.gain.setValueAtTime(0.001, t0);
-      ng.gain.linearRampToValueAtTime(bogieAmp, t0 + 0.012);
-      ng.gain.exponentialRampToValueAtTime(0.001, t0 + chirpDur);
-      nSrc.connect(bp).connect(ng).connect(this.cabinFilter);
-      nSrc.start(t0, Math.random() * 0.6, chirpDur + 0.02);
+        // Saturated noise fed into dual parallel high-Q vulcanized-rubber formants (ZERO triangle osc!)
+        const nSrc = this.ctx.createBufferSource();
+        nSrc.buffer = this._noiseBuf;
+        const shaper = this.ctx.createWaveShaper();
+        shaper.curve = this._tireClipCurve || null;
+        const driveGain = this.ctx.createGain();
+        driveGain.gain.value = 1.35;
 
-      // Subtle rubber spin-up squeal overtone
-      const sq = this.ctx.createOscillator();
-      sq.type = 'triangle';
-      sq.frequency.setValueAtTime(1480 - bIdx * 110, t0);
-      sq.frequency.exponentialRampToValueAtTime(680, t0 + chirpDur * 0.85);
-      const sg = this.ctx.createGain();
-      sg.gain.setValueAtTime(bogieAmp * 0.22, t0);
-      sg.gain.exponentialRampToValueAtTime(0.0008, t0 + chirpDur * 0.85);
-      sq.connect(sg).connect(this.cabinFilter);
-      sq.start(t0);
-      sq.stop(t0 + chirpDur + 0.01);
-    });
+        const f1 = this.ctx.createBiquadFilter();
+        f1.type = 'bandpass';
+        f1.frequency.setValueAtTime((2380 + bIdx * 140) * spdScale, t0);
+        f1.frequency.exponentialRampToValueAtTime(1650, t0 + chirpDur);
+        f1.Q.value = 9.5;
+        const g1 = this.ctx.createGain();
+        g1.gain.setValueAtTime(0.001, t0);
+        g1.gain.linearRampToValueAtTime(bogieAmp * 0.85, t0 + 0.008);
+        g1.gain.exponentialRampToValueAtTime(0.001, t0 + chirpDur);
 
-    // 2. Heavy Low-Frequency Oleo Strut & Fuselage Floor Impact Thud (scaled sharply with sink & G-load!)
-    const thudAmp = THREE.MathUtils.clamp(0.28 + intensity * 0.72, 0.25, 1.0);
+        const f2 = this.ctx.createBiquadFilter();
+        f2.type = 'bandpass';
+        f2.frequency.setValueAtTime((1460 - bIdx * 95) * spdScale, t0);
+        f2.frequency.exponentialRampToValueAtTime(960, t0 + chirpDur * 1.1);
+        f2.Q.value = 6.8;
+        const g2 = this.ctx.createGain();
+        g2.gain.setValueAtTime(0.001, t0);
+        g2.gain.linearRampToValueAtTime(bogieAmp * 0.62, t0 + 0.008);
+        g2.gain.exponentialRampToValueAtTime(0.001, t0 + chirpDur * 1.1);
+
+        nSrc.connect(driveGain).connect(shaper);
+        shaper.connect(f1).connect(g1).connect(this.cabinFilter);
+        shaper.connect(f2).connect(g2).connect(this.cabinFilter);
+        nSrc.start(t0, Math.random() * 0.7, chirpDur + 0.04);
+
+        // Crisp 22 ms rubber tread-slap transient (260 Hz)
+        const slap = this.ctx.createBufferSource();
+        slap.buffer = this._noiseBuf;
+        const slapBp = this.ctx.createBiquadFilter();
+        slapBp.type = 'bandpass';
+        slapBp.frequency.value = 260;
+        slapBp.Q.value = 1.8;
+        const slapG = this.ctx.createGain();
+        slapG.gain.setValueAtTime(0.001, t0);
+        slapG.gain.linearRampToValueAtTime(bogieAmp * 0.75, t0 + 0.004);
+        slapG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.026);
+        slap.connect(slapBp).connect(slapG).connect(this.cabinFilter);
+        slap.start(t0, Math.random() * 0.6, 0.04);
+
+        // Gritty rubber-scrub tail on grooved asphalt (820 Hz, 140 ms)
+        const scrub = this.ctx.createBufferSource();
+        scrub.buffer = this._noiseBuf;
+        const scrubBp = this.ctx.createBiquadFilter();
+        scrubBp.type = 'bandpass';
+        scrubBp.frequency.value = 820;
+        scrubBp.Q.value = 2.2;
+        const scrubG = this.ctx.createGain();
+        scrubG.gain.setValueAtTime(0.001, t0 + 0.012);
+        scrubG.gain.linearRampToValueAtTime(bogieAmp * 0.38, t0 + 0.028);
+        scrubG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.155);
+        scrub.connect(scrubBp).connect(scrubG).connect(this.cabinFilter);
+        scrub.start(t0, Math.random() * 0.5, 0.18);
+      });
+    }
+
+    // Stage 2: Deep Oleo-Pneumatic Strut Compression & Airframe Floor Thump
+    const thudAmp = THREE.MathUtils.clamp(0.32 + intensity * 0.72, 0.28, 1.0);
     const subOsc = this.ctx.createOscillator();
     subOsc.type = 'sine';
-    subOsc.frequency.setValueAtTime(84 + intensity * 22, now);
-    subOsc.frequency.exponentialRampToValueAtTime(28, now + 0.26);
+    subOsc.frequency.setValueAtTime(62 + intensity * 14, now);
+    subOsc.frequency.exponentialRampToValueAtTime(24, now + 0.30);
     const subG = this.ctx.createGain();
-    subG.gain.setValueAtTime(thudAmp * 0.85, now);
-    subG.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    subG.gain.setValueAtTime(thudAmp * 0.92, now);
+    subG.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
     subOsc.connect(subG).connect(this.masterGain);
     subOsc.start(now);
-    subOsc.stop(now + 0.30);
+    subOsc.stop(now + 0.34);
 
-    // Broadband low-passed airframe cabin floor compression shock
+    // Structural bulkhead compression shock
     const bodyNoise = this.ctx.createBufferSource();
     bodyNoise.buffer = this._noiseBuf;
     const bodyLp = this.ctx.createBiquadFilter();
     bodyLp.type = 'lowpass';
-    bodyLp.frequency.setValueAtTime(195 + intensity * 110, now);
-    bodyLp.frequency.exponentialRampToValueAtTime(55, now + 0.24);
+    bodyLp.frequency.setValueAtTime(175 + intensity * 95, now);
+    bodyLp.frequency.exponentialRampToValueAtTime(46, now + 0.26);
     const bodyG = this.ctx.createGain();
     bodyG.gain.setValueAtTime(0.001, now);
-    bodyG.gain.linearRampToValueAtTime(thudAmp * 0.72, now + 0.010);
-    bodyG.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    bodyG.gain.linearRampToValueAtTime(thudAmp * 0.78, now + 0.008);
+    bodyG.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
     bodyNoise.connect(bodyLp).connect(bodyG).connect(this.masterGain);
-    bodyNoise.start(now, Math.random() * 0.7, 0.27);
+    bodyNoise.start(now, Math.random() * 0.7, 0.30);
 
-    // 3. Wet Runway Tire Spray Splash Burst
+    // Firm-landing cabin trim / overhead-bin micro-rattle (proportional to intensity > 0.25)
+    const rattleAmt = Math.max(0, intensity - 0.25);
+    if (rattleAmt > 0.02) {
+      const rat = this.ctx.createBufferSource();
+      rat.buffer = this._noiseBuf;
+      const ratBp = this.ctx.createBiquadFilter();
+      ratBp.type = 'bandpass';
+      ratBp.frequency.value = 640;
+      ratBp.Q.value = 1.6;
+      const ratG = this.ctx.createGain();
+      ratG.gain.setValueAtTime(0.001, now + 0.015);
+      ratG.gain.linearRampToValueAtTime(rattleAmt * 0.28, now + 0.032);
+      ratG.gain.exponentialRampToValueAtTime(0.001, now + 0.175);
+      rat.connect(ratBp).connect(ratG).connect(this.masterGain);
+      rat.start(now + 0.012, Math.random() * 0.5, 0.19);
+    }
+
+    // Stage 3: Ground-Spoiler Auto-Deployment Hydraulic Thump & Aerodynamic Rush (+55 ms)
+    const spT = now + 0.055;
+    const spSrc = this.ctx.createBufferSource();
+    spSrc.buffer = this._noiseBuf;
+    const spBp = this.ctx.createBiquadFilter();
+    spBp.type = 'bandpass';
+    spBp.frequency.value = 290;
+    spBp.Q.value = 0.85;
+    const spG = this.ctx.createGain();
+    spG.gain.setValueAtTime(0.001, spT);
+    spG.gain.linearRampToValueAtTime(0.20 * spdScale, spT + 0.04);
+    spG.gain.exponentialRampToValueAtTime(0.001, spT + 0.38);
+    spSrc.connect(spBp).connect(spG).connect(this.cabinFilter);
+    spSrc.start(spT, Math.random() * 0.6, 0.42);
+
+    // Stage 4: Wet Runway Dual-Band Hydroplane Spray Burst
     if (isWet) {
-      const wetSrc = this.ctx.createBufferSource();
-      wetSrc.buffer = this._noiseBuf;
-      const wetBp = this.ctx.createBiquadFilter();
-      wetBp.type = 'bandpass';
-      wetBp.frequency.value = 3400;
-      wetBp.Q.value = 0.7;
-      const wetG = this.ctx.createGain();
-      wetG.gain.setValueAtTime(0.001, now);
-      wetG.gain.linearRampToValueAtTime(0.24 * spdScale, now + 0.025);
-      wetG.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
-      wetSrc.connect(wetBp).connect(wetG).connect(this.cabinFilter);
-      wetSrc.start(now, Math.random() * 0.4, 0.48);
+      const wetHi = this.ctx.createBufferSource();
+      wetHi.buffer = this._noiseBuf;
+      const whBp = this.ctx.createBiquadFilter();
+      whBp.type = 'bandpass';
+      whBp.frequency.value = 2650;
+      whBp.Q.value = 0.65;
+      const whG = this.ctx.createGain();
+      whG.gain.setValueAtTime(0.001, now);
+      whG.gain.linearRampToValueAtTime(0.28 * spdScale, now + 0.025);
+      whG.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
+      wetHi.connect(whBp).connect(whG).connect(this.cabinFilter);
+      wetHi.start(now, Math.random() * 0.4, 0.65);
+
+      const wetLo = this.ctx.createBufferSource();
+      wetLo.buffer = this._noiseBuf;
+      const wlBp = this.ctx.createBiquadFilter();
+      wlBp.type = 'bandpass';
+      wlBp.frequency.value = 860;
+      wlBp.Q.value = 0.8;
+      const wlG = this.ctx.createGain();
+      wlG.gain.setValueAtTime(0.001, now);
+      wlG.gain.linearRampToValueAtTime(0.24 * spdScale, now + 0.020);
+      wlG.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+      wetLo.connect(wlBp).connect(wlG).connect(this.cabinFilter);
+      wetLo.start(now, Math.random() * 0.5, 0.60);
     }
   }
 
@@ -505,27 +596,130 @@ export class SpatialAudioEngine {
 
     const osc = this.ctx.createOscillator();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(118, now);
-    osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+    osc.frequency.setValueAtTime(98, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + 0.16);
     const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.32 * spd, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    g.gain.setValueAtTime(0.36 * spd, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     osc.connect(g).connect(this.masterGain);
     osc.start(now);
-    osc.stop(now + 0.17);
+    osc.stop(now + 0.20);
 
+    // Punchy cockpit floorboard noise shock (210 Hz)
+    const floor = this.ctx.createBufferSource();
+    floor.buffer = this._noiseBuf;
+    const floorBp = this.ctx.createBiquadFilter();
+    floorBp.type = 'bandpass';
+    floorBp.frequency.value = 210;
+    floorBp.Q.value = 1.4;
+    const fg = this.ctx.createGain();
+    fg.gain.setValueAtTime(0.001, now);
+    fg.gain.linearRampToValueAtTime(0.30 * spd, now + 0.006);
+    fg.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    floor.connect(floorBp).connect(fg).connect(this.masterGain);
+    floor.start(now, Math.random() * 0.5, 0.15);
+
+    // Light nose-tire scuff or wet splash
     const nSrc = this.ctx.createBufferSource();
     nSrc.buffer = this._noiseBuf;
     const bp = this.ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(isWet ? 2900 : 2150, now);
-    bp.frequency.exponentialRampToValueAtTime(1150, now + 0.09);
-    bp.Q.value = isWet ? 1.2 : 5.5;
+    bp.frequency.setValueAtTime(isWet ? 2900 : 1900, now);
+    bp.frequency.exponentialRampToValueAtTime(isWet ? 1400 : 1120, now + 0.09);
+    bp.Q.value = isWet ? 1.1 : 5.8;
     const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(0.16 * spd, now);
-    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.10);
+    ng.gain.setValueAtTime(0.15 * spd, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
     nSrc.connect(bp).connect(ng).connect(this.cabinFilter);
-    nSrc.start(now, Math.random() * 0.5, 0.12);
+    nSrc.start(now, Math.random() * 0.5, 0.13);
+  }
+
+  /**
+   * Cinematic Ground-Impact / Jet-A Crash Explosion Acoustics
+   * - 0 ms: Supersonic pressure crack + metallic fuselage crumple crunch
+   * - 0-1.9 s: Sub-bass detonation boom + low-passed thunderous shockwave roar
+   * - 0.08-2.9 s: Turbulent fuel fireball whoosh + staggered crackling secondary pops
+   */
+  playCrashExplosion(impactSpeedMps = 70) {
+    if (!this.initialized || this.isSilenced || !this.ctx || !this._noiseBuf) return;
+    const now = this.ctx.currentTime;
+    const mag = THREE.MathUtils.clamp(impactSpeedMps / 70, 0.65, 1.35);
+
+    // 1. Supersonic pressure crack + metallic crumple crunch (1.2-3.6 kHz saturated transient)
+    const crack = this.ctx.createBufferSource();
+    crack.buffer = this._noiseBuf;
+    const crackShaper = this.ctx.createWaveShaper();
+    crackShaper.curve = this._tireClipCurve || null;
+    const crackBp = this.ctx.createBiquadFilter();
+    crackBp.type = 'bandpass';
+    crackBp.frequency.setValueAtTime(2800, now);
+    crackBp.frequency.exponentialRampToValueAtTime(740, now + 0.24);
+    crackBp.Q.value = 0.85;
+    const crackG = this.ctx.createGain();
+    crackG.gain.setValueAtTime(0.001, now);
+    crackG.gain.linearRampToValueAtTime(0.75 * mag, now + 0.006);
+    crackG.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+    crack.connect(crackShaper).connect(crackBp).connect(crackG).connect(this.masterGain);
+    crack.start(now, Math.random() * 0.5, 0.34);
+
+    // 2. Earth-shaking sub-bass detonation boom (54 -> 16 Hz)
+    const boomOsc = this.ctx.createOscillator();
+    boomOsc.type = 'sine';
+    boomOsc.frequency.setValueAtTime(54, now);
+    boomOsc.frequency.exponentialRampToValueAtTime(16, now + 1.55);
+    const boomG = this.ctx.createGain();
+    boomG.gain.setValueAtTime(0.001, now);
+    boomG.gain.linearRampToValueAtTime(0.95 * mag, now + 0.015);
+    boomG.gain.exponentialRampToValueAtTime(0.001, now + 1.85);
+    boomOsc.connect(boomG).connect(this.masterGain);
+    boomOsc.start(now);
+    boomOsc.stop(now + 1.92);
+
+    // Deep thunderous shockwave roar (115 Hz lowpass)
+    const roar = this.ctx.createBufferSource();
+    roar.buffer = this._noiseBuf;
+    const roarLp = this.ctx.createBiquadFilter();
+    roarLp.type = 'lowpass';
+    roarLp.frequency.setValueAtTime(260, now);
+    roarLp.frequency.exponentialRampToValueAtTime(68, now + 1.8);
+    const roarG = this.ctx.createGain();
+    roarG.gain.setValueAtTime(0.001, now);
+    roarG.gain.linearRampToValueAtTime(0.88 * mag, now + 0.025);
+    roarG.gain.exponentialRampToValueAtTime(0.001, now + 2.05);
+    roar.connect(roarLp).connect(roarG).connect(this.masterGain);
+    roar.start(now, Math.random() * 0.4, 2.1);
+
+    // 3. Turbulent Jet-A fuel fireball whoosh (0.08-2.9 s)
+    const whoosh = this.ctx.createBufferSource();
+    whoosh.buffer = this._noiseBuf;
+    const wBp = this.ctx.createBiquadFilter();
+    wBp.type = 'bandpass';
+    wBp.frequency.setValueAtTime(680, now + 0.06);
+    wBp.frequency.exponentialRampToValueAtTime(220, now + 2.65);
+    wBp.Q.value = 0.65;
+    const wG = this.ctx.createGain();
+    wG.gain.setValueAtTime(0.001, now + 0.05);
+    wG.gain.linearRampToValueAtTime(0.54 * mag, now + 0.16);
+    wG.gain.exponentialRampToValueAtTime(0.001, now + 2.85);
+    whoosh.connect(wBp).connect(wG).connect(this.masterGain);
+    whoosh.start(now + 0.05, Math.random() * 0.3, 2.95);
+
+    // 4. Staggered secondary fuel/debris crackling pops
+    [0.24, 0.56, 0.94].forEach((delay, idx) => {
+      const pt = now + delay;
+      const pop = this.ctx.createBufferSource();
+      pop.buffer = this._noiseBuf;
+      const popBp = this.ctx.createBiquadFilter();
+      popBp.type = 'bandpass';
+      popBp.frequency.value = 420 + idx * 240;
+      popBp.Q.value = 1.6;
+      const popG = this.ctx.createGain();
+      popG.gain.setValueAtTime(0.001, pt);
+      popG.gain.linearRampToValueAtTime((0.34 - idx * 0.07) * mag, pt + 0.008);
+      popG.gain.exponentialRampToValueAtTime(0.001, pt + 0.22);
+      pop.connect(popBp).connect(popG).connect(this.masterGain);
+      pop.start(pt, Math.random() * 0.6, 0.26);
+    });
   }
 
   /**

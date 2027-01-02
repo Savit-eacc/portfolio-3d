@@ -4338,6 +4338,12 @@ kbd {
 }
 
 .m-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  line-height: 1;
   background: var(--btn-obsidian);
   border: 1px solid rgba(148, 163, 184, 0.26);
   border-top-color: rgba(255, 255, 255, 0.22);
@@ -4420,6 +4426,10 @@ kbd {
 
 .m-stick-lbl {
   position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 0.48rem;
   letter-spacing: 0.08em;
@@ -4470,6 +4480,11 @@ kbd {
 }
 
 .m-rud-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1;
   flex: 1;
   height: 30px;
   font-size: 0.60rem;
@@ -4563,6 +4578,12 @@ kbd {
 .mt-grid-2 { grid-template-columns: repeat(2, 1fr); }
 
 .mt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  line-height: 1;
   background: linear-gradient(180deg, #242e40 0%, #161d2a 52%, #0f141e 100%);
   border: 1px solid rgba(148, 163, 184, 0.22);
   border-top-color: rgba(255, 255, 255, 0.18);
@@ -4612,6 +4633,11 @@ kbd {
 }
 
 .m-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 5px;
@@ -4663,6 +4689,11 @@ kbd {
 /* Tactile Backlit Korry-Style Mobile Avionics Buttons */
 .m-act-btn {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1;
   background: linear-gradient(180deg, #242e40 0%, #161d2a 52%, #0f141e 100%);
   border: 1px solid rgba(148, 163, 184, 0.22);
   border-top-color: rgba(255, 255, 255, 0.18);
@@ -6322,6 +6353,11 @@ kbd {
   border: 1px solid rgba(255, 255, 255, 0.10);
 }
 .replay-cam-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1;
   appearance: none;
   border: 1px solid transparent;
   background: transparent;
@@ -6347,6 +6383,11 @@ kbd {
   box-shadow: inset 0 1px 0 rgba(186, 230, 253, 0.28), 0 0 10px rgba(56, 189, 248, 0.18);
 }
 .replay-exit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1;
   appearance: none;
   border: 1px solid rgba(250, 204, 21, 0.44);
   border-top-color: rgba(254, 240, 138, 0.44);
@@ -6457,6 +6498,12 @@ kbd {
 }
 .replay-ctrl-btn,
 .replay-spd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  line-height: 1;
   appearance: none;
   background: linear-gradient(180deg, #242e40 0%, #161d2a 52%, #0f141e 100%);
   border: 1px solid rgba(148, 163, 184, 0.22);
@@ -6473,6 +6520,20 @@ kbd {
   white-space: nowrap;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 1.5px 0 #06090f, 0 3px 8px rgba(0, 0, 0, 0.42);
   transition: transform 0.1s var(--btn-ease), border-color 0.15s var(--btn-ease), background 0.15s var(--btn-ease), color 0.15s var(--btn-ease), box-shadow 0.15s var(--btn-ease);
+}
+.replay-ctrl-btn svg,
+.replay-play-btn svg,
+.replay-cam-btn svg,
+.replay-exit-btn svg,
+.replay-spd-btn svg,
+.m-act-btn svg,
+.m-pill-btn svg,
+.m-rud-btn svg,
+.mt-btn svg,
+.cpv-btn svg,
+.cmd-btn svg {
+  display: block;
+  flex-shrink: 0;
 }
 .replay-ctrl-btn:hover,
 .replay-spd-btn:hover {
@@ -6494,8 +6555,14 @@ kbd {
   box-shadow: inset 0 1px 0 rgba(186, 230, 253, 0.28), 0 0 12px rgba(56, 189, 248, 0.24);
 }
 .replay-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  text-align: center;
+  line-height: 1;
   appearance: none;
-  min-width: 78px;
+  min-width: 82px;
   background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
   border: 1px solid rgba(252, 165, 165, 0.68);
   border-top-color: rgba(254, 226, 226, 0.62);
@@ -6524,6 +6591,12 @@ kbd {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 1.5px 0 #04283d, 0 0 16px rgba(56, 189, 248, 0.36);
 }
 
+.replay-play-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 @media (max-width: 760px) {
   #cockpit-view-bar.replay-offset {
     bottom: auto;
@@ -6532,60 +6605,92 @@ kbd {
   #replay-bar {
     width: calc(100vw - 12px);
     bottom: max(10px, calc(env(safe-area-inset-bottom) + 4px));
-    padding: 10px 10px 10px;
+    padding: 10px 10px 11px;
     gap: 8px;
     border-radius: 13px;
   }
   .replay-head {
+    display: flex;
     flex-wrap: wrap;
-    row-gap: 6px;
+    align-items: center;
+    justify-content: space-between;
+    row-gap: 7px;
+  }
+  .replay-head-left {
+    order: 1;
+    flex: 1;
+    min-width: 0;
+    justify-content: flex-start;
   }
   .replay-tele {
     display: none;
   }
   .replay-time-abs {
-    font-size: 0.57rem;
-  }
-  .replay-head-right {
-    width: 100%;
-    justify-content: space-between;
-    gap: 6px;
-  }
-  .replay-cam-group {
-    overflow-x: auto;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    max-width: calc(100% - 92px);
-  }
-  .replay-cam-group::-webkit-scrollbar {
     display: none;
   }
-  .replay-cam-btn {
-    font-size: 0.54rem;
-    padding: 4px 6px;
+  .replay-head-right {
+    display: contents;
   }
   .replay-exit-btn {
+    order: 2;
     font-size: 0.56rem;
-    padding: 5px 8px;
+    padding: 5px 9px;
+    height: 26px;
+  }
+  .replay-cam-group {
+    order: 3;
+    width: 100%;
+    max-width: none;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 3px;
+    padding: 3px;
+    border-radius: 9px;
+  }
+  .replay-cam-btn {
+    font-size: 0.53rem;
+    letter-spacing: 0.04em;
+    padding: 5px 2px;
+    height: 26px;
+    border-radius: 6px;
   }
   .replay-controls {
-    flex-wrap: wrap;
-    justify-content: space-between;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+  }
+  .replay-transport {
+    display: flex;
+    width: 100%;
+    justify-content: center;
+    align-items: center;
     gap: 6px;
   }
-  .replay-transport,
   .replay-speed-group {
-    gap: 4px;
+    display: flex;
+    width: 100%;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
   }
-  .replay-ctrl-btn,
-  .replay-spd-btn {
-    font-size: 0.56rem;
-    padding: 5px 7px;
+  .replay-ctrl-btn {
+    height: 32px;
+    font-size: 0.58rem;
+    padding: 0 9px;
   }
   .replay-play-btn {
-    min-width: 64px;
-    font-size: 0.60rem;
-    padding: 5px 10px;
+    height: 32px;
+    min-width: 80px;
+    font-size: 0.62rem;
+    padding: 0 13px;
+  }
+  .replay-spd-btn {
+    height: 28px;
+    min-width: 50px;
+    font-size: 0.58rem;
+    padding: 0 10px;
   }
 }
 

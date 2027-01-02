@@ -68,9 +68,10 @@ export class CameraRig {
     this.dronePitch = -0.18;
     this._droneKeys = new Set();
 
-    // Dynamic Head Motion Physics (G-load sag + ground/touchdown shake + turbulence!)
+    // Dynamic Head Motion Physics (G-load sag + ground/touchdown shake + turbulence + blast shake!)
     this._gSagY = 0;
     this._touchShake = 0;
+    this._blastShake = 0;
     this._smoothPos = new THREE.Vector3();
     this._smoothLook = new THREE.Vector3();
     this._smoothChaseYaw = 0;
@@ -141,6 +142,10 @@ export class CameraRig {
 
   triggerTouchdownImpact(sinkMps) {
     this._touchShake = Math.min(1.0, 0.25 + sinkMps * 0.22);
+  }
+
+  triggerBlastShake(intensity = 1.0) {
+    this._blastShake = Math.max(this._blastShake, Math.min(1.6, intensity));
   }
 
   recenterLook() {
@@ -320,6 +325,8 @@ export class CameraRig {
     const acPos = aircraftMesh.position;
     const acQuat = aircraftMesh.quaternion;
     this._touchShake = Math.max(0, this._touchShake - dt * 2.4);
+    this._blastShake = Math.max(0, this._blastShake - dt * 0.72);
+    const blastShakeAmp = this._blastShake * this._blastShake;
 
     // Cinematic Intro Hangar Orbit Showcase (low-angle hero shot framed directly into the blazing sunset horizon!)
     if (isIntro) {
@@ -510,6 +517,11 @@ export class CameraRig {
     clampAboveGround(this._smoothPos, floatingOrigin, 1.8);
 
     this.camera.position.copy(this._smoothPos);
+    if (blastShakeAmp > 0.002) {
+      this.camera.position.x += Math.sin(time * 43.0) * blastShakeAmp * 1.45;
+      this.camera.position.y += Math.cos(time * 51.0) * blastShakeAmp * 1.25;
+      this.camera.position.z += Math.sin(time * 37.0 + 1.1) * blastShakeAmp * 0.85;
+    }
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this._smoothLook.x, this._smoothLook.y + 1.5, this._smoothLook.z);
     if (Math.abs(this.camera.fov - 52) > 0.01 || Math.abs(this.camera.near - 1.5) > 0.01) {

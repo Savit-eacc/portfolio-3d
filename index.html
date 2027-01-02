@@ -1282,11 +1282,25 @@
 
           <div class="replay-controls">
             <div class="replay-transport">
-              <button id="btn-replay-start" class="replay-ctrl-btn" title="Jump to Start">|&lt;</button>
-              <button id="btn-replay-back" class="replay-ctrl-btn" title="Step Back 10s [Left Arrow]">-10s</button>
-              <button id="btn-replay-play" class="replay-play-btn" title="Play / Pause [Space]">PAUSE</button>
-              <button id="btn-replay-fwd" class="replay-ctrl-btn" title="Step Forward 10s [Right Arrow]">+10s</button>
-              <button id="btn-replay-loop" class="replay-ctrl-btn" title="Toggle Loop Playback">LOOP</button>
+              <button id="btn-replay-start" class="replay-ctrl-btn" title="Jump to Start" aria-label="Jump to Start">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="5" width="2.8" height="14" rx="1"/><path d="M19.5 6.2 9.5 12l10 5.8V6.2z"/></svg>
+              </button>
+              <button id="btn-replay-back" class="replay-ctrl-btn" title="Step Back 10s [Left Arrow]" aria-label="Step Back 10 seconds">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.5 6.4 3.5 12l8 5.6V6.4zm9 0L12.5 12l8 5.6V6.4z"/></svg>
+                <span>10s</span>
+              </button>
+              <button id="btn-replay-play" class="replay-play-btn" title="Play / Pause [Space]" aria-label="Play or Pause">
+                <span class="replay-play-icon" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2"/></svg></span>
+                <span class="replay-play-lbl">PAUSE</span>
+              </button>
+              <button id="btn-replay-fwd" class="replay-ctrl-btn" title="Step Forward 10s [Right Arrow]" aria-label="Step Forward 10 seconds">
+                <span>10s</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.5 6.4 11.5 12l-8 5.6V6.4zm9 0L20.5 12l-8 5.6V6.4z"/></svg>
+              </button>
+              <button id="btn-replay-loop" class="replay-ctrl-btn" title="Toggle Loop Playback" aria-label="Toggle Loop Playback">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+                <span>LOOP</span>
+              </button>
             </div>
             <div class="replay-speed-group" role="group" aria-label="Replay Speed">
               <button class="replay-spd-btn" data-replay-speed="0.5">0.5×</button>
