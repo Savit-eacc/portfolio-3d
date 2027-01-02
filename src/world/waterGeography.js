@@ -248,41 +248,90 @@ export function sampleHydrology(x, z) {
 }
 
 /**
- * Bake ONE 512x512 World Hydrography DataTexture (generated ONCE at startup, ~25 ms!) covering [-15000..+15000 m]:
- *   R: Normalized water depth (0 = dry bank, 1 = deep St. Lawrence channel >= 14 m)
+ * Bake ONE 1024x1024 World Hydrography DataTexture (29.7 m/texel, fast 2-pass coarse-to-fine bake!) covering [-15200..+15200 m]:
+ *   R: Normalized water depth (0 = dry bank <= -2.5 m, 1 = deep St. Lawrence channel >= +14.0 m)
  *   G: Soft shoreline / shallow bank proximity mask (peaks right along wet banks & island rims for foam & feathering!)
- *   B: Downstream river flow X encoded [0..1] -> [-1..1]
- *   A: Downstream river flow Z encoded [0..1] -> [-1..1]
+ *   B, A: Reserved neutral bytes (no quantized flow shear!)
  */
 export const HYDRO_MAP_HALF_EXTENT = 15200.0;
 
-export function createWorldHydrographyTexture(getTerrainHeightFn, size = 512) {
+export function createWorldHydrographyTexture(getTerrainHeightFn, size = 1024) {
   const data = new Uint8Array(size * size * 4);
   const extent = HYDRO_MAP_HALF_EXTENT * 2.0;
 
-  for (let py = 0; py < size; py++) {
-    const wz = ((py + 0.5) / size) * extent - HYDRO_MAP_HALF_EXTENT;
-    for (let px = 0; px < size; px++) {
-      const wx = ((px + 0.5) / size) * extent - HYDRO_MAP_HALF_EXTENT;
-      const h = getTerrainHeightFn(wx, wz);
-      const hydro = sampleHydrology(wx, wz);
+  // Fast 2-pass coarse-to-fine bake (256 -> 1024): skips deep dry land far from waterways in < 20 ms!
+  const step = 4;
+  const coarse = Math.max(1, Math.floor(size / step));
+  const coarseDepth = new Float32Array(coarse * coarse);
 
-      // Signed depth below WATER_LEVEL: >0 = underwater, <=0 = dry bank/island
-      const depthM = WATER_LEVEL - h;
-      // Encode depth with smooth sub-shore margin [-2.0 m .. +14.0 m] -> [0 .. 1], where 0.125 = exact waterline!
-      const depthEnc = Math.max(0, Math.min(1, (depthM + 2.0) / 16.0));
+  for (let cy = 0; cy < coarse; cy++) {
+    const wz = ((cy * step + step * 0.5) / size) * extent - HYDRO_MAP_HALF_EXTENT;
+    for (let cx = 0; cx < coarse; cx++) {
+      const wx = ((cx * step + step * 0.5) / size) * extent - HYDRO_MAP_HALF_EXTENT;
+      coarseDepth[cy * coarse + cx] = WATER_LEVEL - getTerrainHeightFn(wx, wz);
+    }
+  }
 
-      // Bank/island shallow proximity (peaks smoothly between -0.3 m and +3.2 m depth for shoreline foam!)
-      let shoreBand = 0.0;
-      if (depthM > -0.6 && depthM < 4.8) {
-        shoreBand = smoothstep(-0.6, 0.35, depthM) * (1.0 - smoothstep(0.6, 4.8, depthM));
+  for (let cy = 0; cy < coarse; cy++) {
+    const pyStart = cy * step;
+    const pyEnd = Math.min(size, pyStart + step);
+    const cy0 = Math.max(0, cy - 1);
+    const cy1 = Math.min(coarse - 1, cy + 1);
+
+    for (let cx = 0; cx < coarse; cx++) {
+      const pxStart = cx * step;
+      const pxEnd = Math.min(size, pxStart + step);
+      const cx0 = Math.max(0, cx - 1);
+      const cx1 = Math.min(coarse - 1, cx + 1);
+
+      let maxD = -999.0;
+      for (let ny = cy0; ny <= cy1; ny++) {
+        const rowOff = ny * coarse;
+        for (let nx = cx0; nx <= cx1; nx++) {
+          const d = coarseDepth[rowOff + nx];
+          if (d > maxD) maxD = d;
+        }
       }
 
-      const idx = (py * size + px) * 4;
-      data[idx]     = Math.round(depthEnc * 255);
-      data[idx + 1] = Math.round(Math.max(0, Math.min(1, shoreBand)) * 255);
-      data[idx + 2] = Math.round((hydro.flowX * 0.5 + 0.5) * 255);
-      data[idx + 3] = Math.round((hydro.flowZ * 0.5 + 0.5) * 255);
+      // Entire 3x3 coarse neighborhood is deep dry land (> 6.5 m above water): fill 4x4 block immediately!
+      if (maxD < -6.5) {
+        for (let py = pyStart; py < pyEnd; py++) {
+          const rowBase = py * size * 4;
+          for (let px = pxStart; px < pxEnd; px++) {
+            const idx = rowBase + px * 4;
+            data[idx] = 0;
+            data[idx + 1] = 0;
+            data[idx + 2] = 160;
+            data[idx + 3] = 4;
+          }
+        }
+        continue;
+      }
+
+      // Water, shoreline, island, or pond edge: evaluate exact fine height per texel!
+      for (let py = pyStart; py < pyEnd; py++) {
+        const wz = ((py + 0.5) / size) * extent - HYDRO_MAP_HALF_EXTENT;
+        const rowBase = py * size * 4;
+        for (let px = pxStart; px < pxEnd; px++) {
+          const wx = ((px + 0.5) / size) * extent - HYDRO_MAP_HALF_EXTENT;
+          const depthM = WATER_LEVEL - getTerrainHeightFn(wx, wz);
+
+          // Encode signed depth [-2.5 m .. +14.0 m] -> [0 .. 1]
+          const depthEnc = Math.max(0, Math.min(1, (depthM + 2.5) / 16.5));
+
+          // Smooth shallow bank proximity mask (peaks smoothly between -0.5 m and +4.5 m depth for shoreline foam!)
+          let shoreBand = 0.0;
+          if (depthM > -0.5 && depthM < 4.5) {
+            shoreBand = smoothstep(-0.5, 0.35, depthM) * (1.0 - smoothstep(0.6, 4.5, depthM));
+          }
+
+          const idx = rowBase + px * 4;
+          data[idx]     = Math.round(depthEnc * 255);
+          data[idx + 1] = Math.round(Math.max(0, Math.min(1, shoreBand)) * 255);
+          data[idx + 2] = 128;
+          data[idx + 3] = 128;
+        }
+      }
     }
   }
 

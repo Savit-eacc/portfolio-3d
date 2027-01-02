@@ -2560,7 +2560,7 @@ function ensureSimulatorBooted({ fast = false, showOverlay = false } = {}) {
         powerPreference: 'high-performance',
         stencil: false
       });
-      const dprCap = isMobileGpu ? 1.0 : 1.5;
+      const dprCap = isMobileGpu ? 1.25 : 1.5;
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
       const initW = els.gameContainer?.clientWidth || window.innerWidth;
       const initH = els.gameContainer?.clientHeight || window.innerHeight;
@@ -2662,6 +2662,7 @@ function ensureSimulatorBooted({ fast = false, showOverlay = false } = {}) {
         },
         getAircraftPos: () => ({ x: fdm.position.x, y: fdm.position.y, z: fdm.position.z }),
         setWindSpeed: (kts) => { fdm.atmosphere.surfaceWindSpeedKts = kts; },
+        advanceWaterTime: (sec) => { waterSystem?.advanceAdvection?.(sec); },
         getHasbullaStats: () => activeAircraft?.cockpit?.captainHasbulla?.getStats?.() ?? null,
         setCockpitTestCamera: (lx, ly, lz, tx, ty, tz, fov = 40) => {
           _testCockpitCam = lx === null ? null : { lx, ly, lz, tx, ty, tz, fov };
